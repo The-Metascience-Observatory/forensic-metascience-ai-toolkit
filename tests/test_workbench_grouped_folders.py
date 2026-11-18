@@ -75,3 +75,57 @@ def test_paper_path_and_titles_follow_a_moved_folder(tmp_path):
         assert {r['dir']: r.get('title') for r in rows} == {'stays': 'Stays put', 'moves': 'Was moved'}
     finally:
         c.close()
+
+
+def test_papers_page_reports_and_filters_grouping_folders(tmp_path):
+    """The papers table shows each paper's triage group and can list one group:
+    `folder_group` per row, `groups` counts (top level first), `group` filter."""
+    root = tmp_path / 'project'
+    for d, title in (('lead', 'Lead'), ('inn', 'Innocent'), ('art1', 'Artefact 1'), ('art2', 'Artefact 2')):
+        _paper(root / d, title)
+    c = Catalog(tmp_path / 'cache.sqlite3')
+    try:
+        c.register_root('project', root)
+        for d in ('lead', 'inn', 'art1', 'art2'):
+            c.map_paper('project', d, root / d)
+        (root / 'likely_innocent').mkdir()
+        (root / 'screen_artefacts').mkdir()
+        (root / 'inn').rename(root / 'likely_innocent' / 'inn')
+        for d in ('art1', 'art2'):
+            (root / d).rename(root / 'screen_artefacts' / d)
+        repo = Repository(c)
+        repo.refresh('project', 'latest', None)
+
+        def page(**kw):
+            return repo.papers_page({'project': 'project', 'limit': 10, 'offset': 0, **kw})
+
+        everything = page()
+        assert {r['dir']: r['folder_group'] for r in everything['papers']} == {
+            'lead': None, 'inn': 'likely_innocent', 'art1': 'screen_artefacts', 'art2': 'screen_artefacts'}
+        assert everything['groups'] == [{'name': None, 'n': 1}, {'name': 'likely_innocent', 'n': 1},
+                                        {'name': 'screen_artefacts', 'n': 2}]
+        assert [r['dir'] for r in page(group='top')['papers']] == ['lead']
+        assert sorted(r['dir'] for r in page(group='screen_artefacts')['papers']) == ['art1', 'art2']
+        assert page(group='screen_artefacts')['pagination']['total'] == 2
+        # Counts follow the search; the group filter applies after them.
+        searched = page(q='artefact 1', group='top')
+        assert searched['groups'] == [{'name': None, 'n': 0}, {'name': 'screen_artefacts', 'n': 1}]
+        assert searched['papers'] == []
+    finally:
+        c.close()
+
+
+def test_a_project_without_groups_reports_none(tmp_path):
+    root = tmp_path / 'project'
+    _paper(root / 'a', 'A')
+    c = Catalog(tmp_path / 'cache.sqlite3')
+    try:
+        c.register_root('project', root)
+        c.map_paper('project', 'a', root / 'a')
+        repo = Repository(c)
+        repo.refresh('project', 'latest', None)
+        got = repo.papers_page({'project': 'project', 'limit': 10, 'offset': 0, 'group': 'top'})
+        assert got['groups'] == [] and [r['dir'] for r in got['papers']] == ['a']
+        assert got['papers'][0]['folder_group'] is None
+    finally:
+        c.close()

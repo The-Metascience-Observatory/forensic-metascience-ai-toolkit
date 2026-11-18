@@ -15,7 +15,15 @@ export const REFRESH_CHUNK = 100;
 /** Search waits this long after the last keystroke. */
 export const SEARCH_DEBOUNCE_MS = 300;
 
-type PapersReply = { papers: Paper[]; pagination: { total: number } };
+/** Papers per grouping folder (`name` null = the top level); empty when
+ *  the project files no paper in a group. */
+export type FolderGroup = { name: string | null; n: number };
+type PapersReply = { papers: Paper[]; pagination: { total: number }; groups?: FolderGroup[] };
+
+/** Label for a grouping folder in the selector. */
+export function groupLabel(name: string | null): string {
+  return name == null ? "Top level" : name.replace(/_/g, " ");
+}
 
 /** The project's papers: the first 50 load at once and more load in 50s as
  *  the reader nears the bottom, up to 1,000. The 30-second refresh (and
@@ -31,6 +39,11 @@ export function PapersPage({ project }: { project: string }) {
     [loading, setLoading] = useState(false),
     [reloading, setReloading] = useState(false);
   const [sort, setSort] = useState<SortState | null>({ key: "findings", dir: "desc" });
+  // Triage sorts file papers into grouping folders (likely_innocent/,
+  // screen_artefacts/): the list opens on the top level, the papers still
+  // to look at. In a project without groups "top" is every paper.
+  const [group, setGroup] = useState("top"),
+    [groups, setGroups] = useState<FolderGroup[]>([]);
   const rows = useRef<Paper[]>([]);
   rows.current = papers;
   // A generation per (project, search, sort): replies from an older one are
@@ -52,14 +65,14 @@ export function PapersPage({ project }: { project: string }) {
     async (offset: number, signal?: AbortSignal, size: number = PAGE) => {
       const params = new URLSearchParams({
         method: "papers", project, offset: String(offset), limit: String(size), q,
-        sort: sort?.key || "findings", direction: sort?.dir || "desc",
+        sort: sort?.key || "findings", direction: sort?.dir || "desc", group,
       });
       const r = await fetch(`/api/workbench?${params}`, { signal });
       const b = await r.json();
       if (!r.ok) throw new Error(b.error);
       return b as PapersReply;
     },
-    [project, q, sort],
+    [project, q, sort, group],
   );
 
   useEffect(() => {
@@ -82,6 +95,7 @@ export function PapersPage({ project }: { project: string }) {
         fresh.current = false;
         setPapers(pages.flatMap((p) => p.papers).slice(0, n));
         setTotal(pages[pages.length - 1].pagination.total);
+        setGroups(pages[pages.length - 1].groups || []);
         setReloading(false);
         setError("");
       } catch (e) {
@@ -155,6 +169,20 @@ export function PapersPage({ project }: { project: string }) {
           style={{ minWidth: 280 }}
         />
       </label>{" "}
+      {groups.length > 0 && (
+        <label>
+          Folder{" "}
+          <select value={group} onChange={(e) => setGroup(e.target.value)} data-folder-group-select
+                  aria-label="Show the papers of one grouping folder">
+            {groups.map((g) => (
+              <option key={g.name ?? ""} value={g.name ?? "top"}>
+                {groupLabel(g.name)} ({g.n})
+              </option>
+            ))}
+            <option value="">All ({groups.reduce((a, g) => a + g.n, 0)})</option>
+          </select>
+        </label>
+      )}{" "}
       <span data-papers-count>{papers.length} of {total}</span>
       {error && <p role="alert">{error}</p>}
       <div aria-busy={reloading} style={reloading && papers.length ? { opacity: 0.6 } : undefined}>

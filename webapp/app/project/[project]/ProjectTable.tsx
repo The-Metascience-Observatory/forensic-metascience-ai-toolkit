@@ -275,7 +275,8 @@ export function ProjectTable({
                 )}
               </td>
               <td>{p.year ?? "—"}</td>
-              <td className="mono" style={{ fontSize: 11 }} title={folder}>
+              <td className="mono" style={{ fontSize: 11 }} title={p.folder_group ? `${p.folder_group}/${folder}` : folder}>
+                {p.folder_group && <span className="muted" data-folder-group>{p.folder_group}/</span>}
                 {folder}
               </td>
               <td className="mono" title={whenTitle} style={{ fontSize: 12 }}>

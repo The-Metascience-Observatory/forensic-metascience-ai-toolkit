@@ -154,6 +154,7 @@ class Repository(SharedImageQueueMixin):
         self.paper_pages={}
         self.feed_pages={}
         self._grouped={}
+        self._root_paths={}
         self.version=version
         self.scope=scope
 
@@ -472,6 +473,24 @@ class Repository(SharedImageQueueMixin):
             groups[project]=found
         return groups[project].get(directory)
 
+    def folder_group(self, project, directory, stored=None):
+        """The grouping folder a paper's folder is filed in, one level below
+        a project root (a triage sort such as `likely_innocent/` or
+        `screen_artefacts/`); None for a folder at the top level of its root,
+        or one not on disk here."""
+        folder=self.paper_folder(project,directory,stored)
+        if not folder: return None
+        roots=getattr(self,'_root_paths',None)
+        if roots is None: roots=self._root_paths={}
+        if project not in roots:
+            roots[project]=[Path(r['path']).resolve() for r in self.catalog.roots(project) if r['available']]
+        folder=Path(folder).resolve()
+        for root in roots[project]:
+            if folder.is_relative_to(root):
+                parts=folder.relative_to(root).parts
+                return parts[0] if len(parts)==2 else None
+        return None
+
     def paper_row(self, p):
         project=self.project_name(p) or p.get('local_project')
         directory=p.get('dir') or f"@{p['id']}"
@@ -515,6 +534,7 @@ class Repository(SharedImageQueueMixin):
         if reset: image_complete=False
         return {**local,**{k:v for k,v in p.items() if v is not None and k not in ('sources','metadata','authors')},
                 'paper_id':p.get('paper_slug') or Path(directory).name,'shared_id':p['id'],'dir':directory,
+                'folder_group':self.folder_group(project,directory,local_path),
                 'viewed':viewed,'image_status':('awaiting a new analysis' if reset else image_state or image_channel.get('state') or 'not run'),
                 'authors':authors or local.get('authors'),'volume':meta.get('volume') or local.get('volume'),
                 'issue':meta.get('issue') or local.get('issue'),'channels':self.channels.get(db_primary_key(latest),{}) if latest else {},
@@ -544,6 +564,14 @@ class Repository(SharedImageQueueMixin):
         search=str(args.get('q') or '').lower()
         if search: rows=[r for r in rows if search in ' '.join(str(r.get(k) or '') for k in ('title','doi','dir','authors')).lower()
                         or matches_paper_folder({'paper': {'dir': r.get('dir')}}, search)]
+        # Grouping folders (triage sorts): counted over the searched rows, then
+        # `group` narrows to one ('top' = papers not filed in any group).
+        counts=Counter(r.get('folder_group') for r in rows)
+        groups=[]
+        if counts.keys()-{None}:
+            groups=[{'name':None,'n':counts.pop(None,0)}]+[{'name':g,'n':n} for g,n in sorted(counts.items())]
+        group=str(args.get('group') or '')
+        if group: rows=[r for r in rows if (r.get('folder_group') is None if group=='top' else r.get('folder_group')==group)]
         key=args.get('sort') or 'findings'; field={'author':'first_author','folder':'dir','run':'analysed_at','version':'pipeline_version','findings':'n_non_image_findings','image':'n_image_findings','rng':'n_rng_findings','sev9':'worst_severity_9'}.get(key,key)
         reverse=args.get('direction','desc')=='desc'
         numeric=field in ('n_non_image_findings','n_findings','n_image_findings','n_rng_findings','worst_severity_9','year')
@@ -552,7 +580,7 @@ class Repository(SharedImageQueueMixin):
         rows.sort(key=lambda r:((float(r.get(field) or 0) if str(r.get(field) or '').replace('.','',1).isdigit() else 0) if numeric else str(r.get(field) or '').lower(),r['dir']),reverse=reverse)
         rows.extend(sorted(missing,key=lambda r:r['dir']))
         result,pagination=page(rows,args)
-        return dict(papers=result,pagination=pagination,sync=self.catalog.status())
+        return dict(papers=result,pagination=pagination,groups=groups,sync=self.catalog.status())
 
     def rng_paper_counts(self):
         """Per project, papers whose newest eligible seeded-RNG run kept a

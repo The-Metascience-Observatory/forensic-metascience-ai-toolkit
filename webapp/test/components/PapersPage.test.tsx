@@ -100,3 +100,40 @@ test(`the refresh re-reads loaded rows ${REFRESH_CHUNK} at a time`, async () => 
   expect(seen.map((s) => [s.offset, s.limit])).toEqual([[0, 100], [100, 100]]);
   await waitFor(() => expect(count()).toBe("120 of 120"));
 });
+
+test("grouping folders: opens on the top level, the selector lists each group with its count", async () => {
+  const user = userEvent.setup();
+  const asked: string[] = [];
+  const groups = [{ name: null, n: 2 }, { name: "likely_innocent", n: 1 }, { name: "screen_artefacts", n: 3 }];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const p = new URL(url, "http://x").searchParams;
+    if (p.get("method") !== "papers") return new Response(JSON.stringify({ feed: { pagination: { total: 0 } } }), { status: 200 });
+    const g = p.get("group") || "";
+    asked.push(g);
+    const n = g === "top" ? 2 : g === "screen_artefacts" ? 3 : g === "likely_innocent" ? 1 : 6;
+    const papers = Array.from({ length: n }, (_, i) => ({
+      paper_id: `${g}${i}`, dir: `${g}${i}`, title: `P ${i}`, review: {}, runs: [], sources: {}, findings: [],
+      folder_group: g === "top" ? null : g || "screen_artefacts",
+    }));
+    return new Response(JSON.stringify({ papers, pagination: { total: n }, groups }), { status: 200 });
+  }));
+  render(<PapersPage project="rng_europepmc_screen_pdfs" />);
+  await waitFor(() => expect(count()).toBe("2 of 2"));
+  expect(asked[0]).toBe("top");
+  const select = screen.getByRole("combobox", { name: /grouping folder/ }) as HTMLSelectElement;
+  expect([...select.options].map((o) => o.textContent)).toEqual(
+    ["Top level (2)", "likely innocent (1)", "screen artefacts (3)", "All (6)"]);
+  await user.selectOptions(select, "screen_artefacts");
+  await waitFor(() => expect(count()).toBe("3 of 3"));
+  expect(asked).toContain("screen_artefacts");
+  expect(document.querySelector("[data-folder-group]")?.textContent).toBe("screen_artefacts/");
+  await user.selectOptions(select, "");
+  await waitFor(() => expect(count()).toBe("6 of 6"));
+});
+
+test("no selector when the project files no paper in a group", async () => {
+  serve(3);
+  render(<PapersPage project="flat" />);
+  await waitFor(() => expect(count()).toBe("3 of 3"));
+  expect(screen.queryByRole("combobox", { name: /grouping folder/ })).toBeNull();
+});

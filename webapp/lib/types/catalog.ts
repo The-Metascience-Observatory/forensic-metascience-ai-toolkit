@@ -85,6 +85,9 @@ export interface Paper {
   /** Findings of the seeded-RNG detector's own run (`rng_track`); absent or
    *  null when no RNG screen covered the paper (shown as a dash, not 0). */
   n_rng_findings?: number | null;
+  /** The grouping folder the paper's folder is filed in one level below the
+   *  project root (a triage sort such as `likely_innocent`); null at the top. */
+  folder_group?: string | null;
   /** Release that produced the latest run (run_meta.json `version`). */
   pipeline_version?: string | null;
   /** Has anyone OPENED this paper's review page? Absent on an index written

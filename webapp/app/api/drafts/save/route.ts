@@ -1,7 +1,8 @@
 import { identity } from "@/lib/auth";
 import { jsonError } from "@/lib/err";
 import { rejectCrossOrigin } from "@/lib/mutation";
-import { saveDraft, type DraftEdit } from "@/lib/paperDrafts";
+import { recordSent, saveDraft, type DraftEdit } from "@/lib/paperDrafts";
+import { pyModuleJson } from "@/lib/python";
 import { guard } from "@/lib/routeGuard";
 import { paperAbsDir } from "@/lib/store";
 
@@ -23,6 +24,14 @@ export async function POST(req: Request) {
     const paperAbs = await paperAbsDir(body.project, body.dir);
     const who = identity(req)?.name || String(body.reviewer || "");
     const { to, cc, subject, body: text, sent } = body;
-    return Response.json(await saveDraft(paperAbs, body.name, { to, cc, subject, body: text, sent }, who));
+    let draft = await saveDraft(paperAbs, body.name, { to, cc, subject, body: text, sent }, who);
+    // An email marked sent (or unmarked) becomes status events in the
+    // findings database and a refreshed site snapshot; the draft says how
+    // that went. Nothing is pushed anywhere.
+    if (typeof sent === "boolean" && draft.kind === "email") {
+      draft = await recordSent(paperAbs, draft, sent, who,
+        (args) => pyModuleJson("forensic_metascience_ai_toolkit.draft_sent", args, { timeoutMs: 120_000 }));
+    }
+    return Response.json(draft);
   } catch (e) { return jsonError(e); }
 }

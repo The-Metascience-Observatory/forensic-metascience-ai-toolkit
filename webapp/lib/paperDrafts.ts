@@ -43,6 +43,16 @@ export interface Contact {
   verified: boolean; check: string; selected: boolean;
 }
 export interface AuthorAddress { email: string; selected: boolean; corresponding?: boolean; added?: boolean }
+/** What `draft_sent.py` did with a sent mark: the status events added (or
+ *  voided) and the site snapshot it refreshed, or why it could not. */
+export interface SentRecord {
+  at?: string;
+  events?: string[];
+  error?: string;
+  snapshot?: { dir: string; papers?: number };
+  snapshot_error?: string;
+}
+
 export interface Draft {
   name: string;
   kind: DraftKind;
@@ -61,8 +71,9 @@ export interface Draft {
   citation?: { plain?: string; html?: string };
   /** The sender's footer under their name, plain and formatted line for line. */
   footer?: { plain?: string[]; html?: string[] };
-  /** Marked by the reviewer once they sent the email or posted the comment. */
-  sent: { at: string; by: string } | null;
+  /** Marked by the reviewer once they sent the email or posted the comment;
+   *  `db` is how recording it in the findings database went (email only). */
+  sent: { at: string; by: string; db?: SentRecord } | null;
   edited?: { at: string; by: string };
 }
 
@@ -237,4 +248,18 @@ export async function saveDraft(paperAbs: string, name: string, edit: DraftEdit,
   void _omit;
   await writeJson(file, stored);
   return { ...d, name };
+}
+
+/** Record a sent (or unsent) email in the findings database and refresh the
+ *  site snapshot (`draft_sent.py`). A failure is shown on the draft, never
+ *  thrown: the sent mark itself is already saved. */
+export async function recordSent(paperAbs: string, draft: Draft, sent: boolean, who: string,
+                                 run: (args: string[]) => Promise<unknown>): Promise<Draft> {
+  let result: SentRecord;
+  try {
+    result = await run([paperAbs, draft.name, sent ? "--sent" : "--unsent", "--who", who.replace(/[\r\n]+/g, " ").slice(0, 80)]) as SentRecord;
+  } catch (e) {
+    result = { error: `The findings database was not updated: ${e instanceof Error ? e.message : e}`.slice(0, 400) };
+  }
+  return sent && draft.sent ? { ...draft, sent: { ...draft.sent, db: result } } : draft;
 }

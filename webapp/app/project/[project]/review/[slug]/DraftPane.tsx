@@ -7,6 +7,7 @@ import { MAILTO_SAFE_LENGTH, emailHtml, gmailUrl, mailtoUrl, pubpeerSearchUrl, t
 import { errorMessage, postJson } from "@/lib/getJson";
 import { jobBusy, type Draft, type DraftJob, type DraftKind, type DraftsView } from "@/lib/useDrafts";
 import { CopyButton } from "./CopyButton";
+import type { SentRecord } from "@/lib/paperDrafts";
 
 const TITLE: Record<DraftKind, string> = { email: "Email to the journal and authors", pubpeer: "PubPeer comment" };
 const STEP: Record<string, string> = {
@@ -230,14 +231,47 @@ function DraftEditor({ project, dir, draft, onSaved }: {
             )}
           </>
         )}
-        <label className="draft-sent" title={email ? "Record that you sent this email" : "Record that you posted this comment"}>
-          <input type="checkbox" checked={!!draft.sent} disabled={busy}
-                 onChange={(e) => post({ sent: e.target.checked })} />
-          {email ? "Sent" : "Posted"}
-          {draft.sent && <span className="muted"> by {draft.sent.by} on {draft.sent.at.slice(0, 10)}</span>}
-        </label>
+        {email ? (
+          <span className="draft-sent" data-email-sent>
+            {draft.sent ? (
+              <>
+                <span>Sent <span className="muted">by {draft.sent.by} on {draft.sent.at.slice(0, 10)}</span></span>
+                <button disabled={busy} onClick={() => post({ sent: false })}
+                        title="Clear the sent mark and take this email's events off the findings database">Undo</button>
+              </>
+            ) : (
+              <button className="primary" disabled={busy} onClick={() => post({ sent: true })}
+                      title={"Saves the draft as it stands and records that you sent it: marks it sent, adds 'Journal emailed' / 'Authors emailed' to the findings database and refreshes the findings site's data (not pushed)"}>
+                {busy ? "Recording…" : "Email sent"}
+              </button>
+            )}
+          </span>
+        ) : (
+          <label className="draft-sent" title="Record that you posted this comment">
+            <input type="checkbox" checked={!!draft.sent} disabled={busy}
+                   onChange={(e) => post({ sent: e.target.checked })} />
+            Posted
+            {draft.sent && <span className="muted"> by {draft.sent.by} on {draft.sent.at.slice(0, 10)}</span>}
+          </label>
+        )}
       </div>
+      {email && draft.sent?.db && <SentRecordLine rec={draft.sent.db} />}
     </div>
+  );
+}
+
+const EVENT: Record<string, string> = { journal_emailed: "Journal emailed", authors_emailed: "Authors emailed" };
+
+/** How recording the sent email went: the database events, the site data. */
+function SentRecordLine({ rec }: { rec: SentRecord }) {
+  if (rec.error) return <p className="draft-small" role="alert" style={{ color: "var(--sev-impossible)" }}>{rec.error}</p>;
+  const events = (rec.events || []).map((k) => EVENT[k] || k);
+  return (
+    <p className="muted draft-small" data-sent-record>
+      {events.length ? `Recorded in the findings database: ${events.join(", ")}.` : "No recipient was ticked, so no event was recorded."}
+      {rec.snapshot ? " Findings site data refreshed (not pushed)." : ""}
+      {rec.snapshot_error && <span style={{ color: "var(--sev-impossible)" }}> {rec.snapshot_error}</span>}
+    </p>
   );
 }
 

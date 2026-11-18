@@ -86,7 +86,8 @@ test("unverified addresses start unticked; the mail links follow the ticks", () 
 });
 
 test("edits are saved and the draft can be marked sent", async () => {
-  const calls = stubFetch((c) => ({ ...EMAIL, ...(c.body.sent ? { sent: { at: "2026-11-17T12:00:00Z", by: "Dan" } } : {}), body: String(c.body.body) }));
+  const calls = stubFetch((c) => ({ ...EMAIL, body: String(c.body.body), ...(c.body.sent ? { sent: { at: "2026-11-17T12:00:00Z", by: "Dan",
+    db: { events: ["journal_emailed", "authors_emailed"], snapshot: { dir: "/site/data", papers: 221 } } } } : {}) }));
   render(<Harness start={view([EMAIL])} />);
   const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
   expect(save.disabled).toBe(true);
@@ -98,10 +99,21 @@ test("edits are saved and the draft can be marked sent", async () => {
   await waitFor(() => expect(calls.length).toBe(1));
   expect(calls[0]).toMatchObject({ url: "/api/drafts/save", body: { name: EMAIL.name, body: "Shorter." } });
   expect((calls[0].body.cc as { email: string }[]).map((r) => r.email)).toEqual(["yan@uni.edu", "new@uni.edu"]);
-  fireEvent.click(screen.getByRole("checkbox", { name: /Sent/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Email sent" }));
   await waitFor(() => expect(calls.length).toBe(2));
   expect(calls[1].body.sent).toBe(true);
   await screen.findByText(/by Dan on 2026-11-17/);
+  expect(screen.getByText(/Recorded in the findings database: Journal emailed, Authors emailed\. Findings site data refreshed \(not pushed\)/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(calls.length).toBe(3));
+  expect(calls[2].body.sent).toBe(false);
+  await screen.findByRole("button", { name: "Email sent" });
+});
+
+test("a database failure is shown under a sent email", () => {
+  stubFetch(() => ({}));
+  render(<Harness start={view([{ ...EMAIL, sent: { at: "2026-11-17T12:00:00Z", by: "Dan", db: { error: "The findings database was not updated: connection refused" } } }])} />);
+  expect(screen.getByRole("alert").textContent).toMatch(/connection refused/);
 });
 
 test("a PubPeer draft has no recipients to send to, only the authors to notify", () => {

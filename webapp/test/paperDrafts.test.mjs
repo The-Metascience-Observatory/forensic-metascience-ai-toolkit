@@ -6,7 +6,7 @@ import { afterAll, test } from "vitest";
 
 import { emailHtml, gmailUrl, mailtoUrl, pubpeerSearchUrl, ticked } from "../lib/draftLinks.ts";
 import {
-  jobArgv, jobFile, listDrafts, paperXmlAddresses, readJob, saveDraft, startJob,
+  jobArgv, jobFile, listDrafts, paperXmlAddresses, readJob, recordSent, saveDraft, startJob,
 } from "../lib/paperDrafts.ts";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "paper-drafts-"));
@@ -149,4 +149,17 @@ test("the formatted email: citation, code block, links, and escaping", () => {
   assert.match(html, /<p>Best,<br>Dan<\/p>$/);
   // An edited opening sentence stays as typed (plain).
   assert.doesNotMatch(emailHtml(body.replace("13, 1", "13, 2"), citation), /<i>J<\/i>/);
+});
+
+test("recordSent passes the draft to draft_sent.py and keeps its outcome on the draft", async () => {
+  const d = { name: "email-1.json", kind: "email", sent: { at: "2026-11-17T12:00:00Z", by: "Dan" } };
+  const seen = [];
+  const out = await recordSent("/p/10.1--x", d, true, "Dan\nElton", async (args) => { seen.push(args); return { events: ["journal_emailed"] }; });
+  assert.deepEqual(seen[0], ["/p/10.1--x", "email-1.json", "--sent", "--who", "Dan Elton"]);
+  assert.deepEqual(out.sent.db, { events: ["journal_emailed"] });
+  const failed = await recordSent("/p", d, true, "Dan", async () => { throw new Error("python exited 1"); });
+  assert.match(failed.sent.db.error, /not updated: python exited 1/);
+  const undone = await recordSent("/p", { ...d, sent: null }, false, "Dan", async (args) => { seen.push(args); return {}; });
+  assert.equal(seen[1][2], "--unsent");
+  assert.equal(undone.sent, null);
 });

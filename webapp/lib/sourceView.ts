@@ -3,10 +3,11 @@
  * Kept DOM-free on purpose: `test/smoke.mjs` imports these directly under
  * `node --experimental-strip-types`, the same reason `haystack.ts` is pure.
  *
- * The rule the whole module exists for: a paper that ships publisher XML and a
- * PDF opens in the XML. The XML is the publisher's own text, it reflows, and
- * its tables are real `<table>` markup rather than pixels. The PDF stays one
- * click away because it is the document of record for how the page LOOKED.
+ * A paper that ships both a PDF and publisher XML opens in the PDF: it is the
+ * document of record, and the page with the finding's figure or table is
+ * highlighted there. The XML stays one click away (it reflows, and its tables
+ * are real `<table>` markup). A finding anchored in the PDF only always opens
+ * the PDF, since the XML would have nothing to highlight.
  */
 
 import { jumpable, type Target } from "./targets.ts";
@@ -54,20 +55,32 @@ export function availableViews(
   return out;
 }
 
+/** Where the finding can be highlighted: a jumpable PDF / XML target. */
+export function findingAnchors(targets: Target[] | undefined): { pdf: boolean; xml: boolean } {
+  const all = (targets || []).filter((t) => jumpable(t));
+  return {
+    pdf: all.some((t) => String(t.kind || "").startsWith("pdf_")),
+    xml: all.some((t) => String(t.kind || "").startsWith("xml_")),
+  };
+}
+
 /** The surface to draw, absent an explicit per-target jump.
  *
  * A sheet artefact keeps the priority it has always had: the finding names a
- * spreadsheet, so the spreadsheet is the evidence. Otherwise a stored choice
- * wins, and with nothing stored the XML wins over the PDF.
+ * spreadsheet, so the spreadsheet is the evidence. A finding anchored in the
+ * PDF only opens the PDF. Otherwise a stored choice wins, and with nothing
+ * stored the PDF wins over the XML.
  */
 export function defaultView(
   available: Surface[],
   stored: Surface | null,
+  anchors?: { pdf: boolean; xml: boolean },
 ): Surface {
   if (available.includes("sheet")) return "sheet";
+  if (anchors?.pdf && !anchors.xml && available.includes("pdf")) return "pdf";
   if (stored && available.includes(stored)) return stored;
-  if (available.includes("xml")) return "xml";
   if (available.includes("pdf")) return "pdf";
+  if (available.includes("xml")) return "xml";
   return "none";
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Issue, IssueGroup, IssueReview, ReviewState } from "@/lib/types/review";
-import { useEffect, useState, useRef } from "react";
+import { Fragment, useEffect, useState, useRef } from "react";
 
 import { displayName, legacyToNine, sev9Color, sev9Label } from "@/lib/constants.gen";
 import { SEV_COLOR } from "@/lib/severity";
@@ -92,8 +92,7 @@ function GroupHeader({ group, open, onOpen }: {
     <div data-group-header={group.id} onClick={onOpen}
          style={{
            display: "flex", gap: 6, alignItems: "baseline", cursor: "pointer",
-           border: "1px solid var(--line)", borderRadius: 4, padding: "6px 8px",
-           marginBottom: open ? 4 : 8, background: "var(--panel)",
+           padding: "6px 8px", background: "var(--panel)",
            borderLeft: `3px solid ${typeof group.severity_9 === "number"
              ? sev9Color(group.severity_9) : "var(--line)"}`,
          }}>
@@ -231,6 +230,9 @@ export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump
           </span>
         )}
       </div>
+      {/* One continuous list: rows are divided by rules (.finding-list in
+          globals.css), not drawn as separate cards. */}
+      <div className="finding-list" data-finding-list>
       {visible.map(({ iss, i }) => {
         const gid = iss.group?.id as string | undefined;
         // At the group's first VISIBLE finding: "Hide below" may hide its first.
@@ -258,21 +260,24 @@ export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump
         const focusKey = focusTarget ? passageKey(focusTarget)
           : focusTargetId ? passageKey({ id: focusTargetId }) : null;
         return (
-          <div key={iss.id} style={gid ? { marginLeft: 12 } : undefined}>
+          <Fragment key={iss.id}>
           {header}
+          <div className="finding-row" style={gid ? { marginLeft: 12 } : undefined}>
           <article
             // A click toggles the card: open it, or close the open one. Its
             // quote, feedback checkboxes and jump buttons stop the click.
             onClick={() => (focused ? setEngaged(false) : focus(i))}
             aria-expanded={focused}
             style={{
-              border: `1px solid ${focused ? "var(--accent)" : "var(--line)"}`,
               borderLeft: `3px solid ${
                 typeof iss.severity_9 === "number"
                   ? sev9Color(iss.severity_9)
                   : SEV_COLOR[iss.severity ?? ""] || "var(--line)"}`,
-              borderRadius: 4, padding: 8, marginBottom: 8,
+              padding: 8,
               background: focused ? "var(--focus)" : "transparent",
+              // The open finding keeps its accent outline, drawn inside the
+              // row so it does not shift the dividers.
+              boxShadow: focused ? "inset 0 0 0 1px var(--accent)" : undefined,
               cursor: "pointer",
               opacity: iss.adjudication_action === "discarded" ? 0.65 : 1,
             }}
@@ -443,8 +448,10 @@ export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump
             )}
           </article>
           </div>
+          </Fragment>
         );
       })}
+      </div>
     </div>
   );
 }

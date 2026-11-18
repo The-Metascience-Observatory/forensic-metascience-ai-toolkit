@@ -13,7 +13,7 @@ import { caughtUpHref, reviewHref, type NavRef } from "@/lib/nav";
 import { primaryJumpTarget, surfaceOf, type Target } from "@/lib/targets";
 import {
   availableViews, BESIDE_PDF_KEY, besidePdf, canToggle, defaultView,
-  extraPdfArtefact, parseStoredView, sheetArtefact, VIEW_KEY, type Surface,
+  extraPdfArtefact, findingAnchors, parseStoredView, sheetArtefact, VIEW_KEY, type Surface,
 } from "@/lib/sourceView";
 import { DraftPane } from "./DraftPane";
 import { PaperVerdictButtons } from "./PaperVerdictButtons";
@@ -129,11 +129,9 @@ export function Reviewer({ project, slug, dir }: {
       !!sheetArtefact(issue)?.found,
       !!extraPdfArtefact(issue, article)?.found,
     );
-    const pref = defaultView(available, viewPref);
-    const t = primaryJumpTarget(
-      issueId ? locById.get(issueId)?.targets : undefined,
-      pref === "none" ? null : pref,
-    );
+    const targets = issueId ? locById.get(issueId)?.targets : undefined;
+    const pref = defaultView(available, viewPref, findingAnchors(targets));
+    const t = primaryJumpTarget(targets, pref === "none" ? null : pref);
     setFocusTargetId(t ? t.id : null);
     setForceSurface(null);
   }, [locById, issues, data, viewPref]);
@@ -184,7 +182,7 @@ export function Reviewer({ project, slug, dir }: {
   // target lands in the PDF pane instead.
   const surface: Surface = beside.shown && beside.main
     ? (forceSurface && forceSurface !== "pdf" ? forceSurface : beside.main)
-    : forceSurface ?? defaultView(available, viewPref);
+    : forceSurface ?? defaultView(available, viewPref, findingAnchors(loc?.targets));
   const onSurface = (s: Surface) => {
     setViewPref(s);
     window.localStorage.setItem(VIEW_KEY, s);
@@ -297,6 +295,7 @@ export function Reviewer({ project, slug, dir }: {
               <PaperVerdictButtons paper={review?.paper as PaperReviewState | undefined}
                                    onVerdict={(v) => save({ decision: v, paper: { status: "complete", verdict: v } })} />
               <button
+                className="edge-strong"
                 onClick={() => goPaper(data.nav?.next ?? "caught-up")}
                 title={data.nav?.next
                   ? "Next paper with findings (→)"
@@ -338,7 +337,9 @@ export function Reviewer({ project, slug, dir }: {
             </p>
           )}
           <RepoSummary info={repoView.info} readmeOpen={readmeOpen}
-                       onReadme={() => setReadmeOpen((o) => !o)} />
+                       onReadme={() => setReadmeOpen((o) => !o)}
+                       project={project} dir={repoDir ? String(repoDir) : undefined}
+                       onInfo={repoView.set} />
           <div className="findings-card" data-findings-card>
           <IssueList
             issues={issues}

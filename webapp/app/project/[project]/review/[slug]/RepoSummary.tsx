@@ -1,6 +1,10 @@
 "use client";
 
+import { useState } from "react";
 
+import { readReviewer } from "@/app/ReviewerChip";
+import { errorMessage, postJson } from "@/lib/getJson";
+import { useMe } from "@/lib/useMe";
 import type { RepoView } from "@/lib/useRepo";
 import { CopyButton } from "./CopyButton";
 import { Markdown } from "./Markdown";
@@ -8,7 +12,8 @@ import { Markdown } from "./Markdown";
 /** What the repository's state adds up to, in the reader's words. */
 export function repoNotes(repo: NonNullable<RepoView["repo"]>): string[] {
   const notes: string[] = [];
-  if (!repo.hasRemote) notes.push("not on GitHub yet");
+  if (repo.deleted) notes.push("GitHub repo deleted; the local copy is kept");
+  else if (!repo.hasRemote) notes.push("not on GitHub yet");
   else if (!repo.inOrg) notes.push("remote is outside the reproductions organisation");
   if (repo.readmeDirty) notes.push("README saved, not committed");
   if (repo.otherDirty.length) notes.push(`${repo.otherDirty.length} other uncommitted file${repo.otherDirty.length === 1 ? "" : "s"}`);
@@ -17,6 +22,7 @@ export function repoNotes(repo: NonNullable<RepoView["repo"]>): string[] {
 }
 
 export function VisibilityPill({ repo }: { repo: NonNullable<RepoView["repo"]> }) {
+  if (repo.deleted) return <span className="pill" data-visibility="deleted">Deleted from GitHub</span>;
   if (!repo.hasRemote) return <span className="pill" data-visibility="local">Local only</span>;
   const v = repo.visibility;
   return (
@@ -27,10 +33,113 @@ export function VisibilityPill({ repo }: { repo: NonNullable<RepoView["repo"]> }
   );
 }
 
+type GhAction = "publish" | "private" | "delete";
+
+/** "Make GH repo public" / "Delete GH repo" beside the visibility badge.
+ *  Admins only (the routes refuse anyone else too), and the server runs `gh`.
+ *  Making public is one click, no dialog (Dan, 2026-11-17: "I would rather
+ *  not have it"); the button is enabled only on a clean, fully pushed tree.
+ *  Deleting still opens a dialog that needs the repository's name typed. */
+function GhActions({ project, dir, info, onInfo }: {
+  project: string; dir: string; info: RepoView; onInfo: (next: RepoView) => void;
+}) {
+  const { isAdmin } = useMe();
+  const [open, setOpen] = useState<GhAction | null>(null);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const repo = info.repo;
+  if (!isAdmin || !repo || !repo.hasRemote || !repo.inOrg) return done ? <span className="repo-notes" role="status">{done}</span> : null;
+  const clean = !repo.readmeDirty && !repo.otherDirty.length && repo.ahead === 0;
+  const show = (what: GhAction) => { setOpen(what); setTyped(""); setErr(null); setDone(null); };
+  const close = () => { if (!busy) { setOpen(null); setTyped(""); setErr(null); } };
+  const go = async (what: GhAction, confirm: string) => {
+    setBusy(true); setErr(null); setDone(null);
+    try {
+      const next = await postJson<RepoView>(what === "delete" ? "/api/repo/delete" : "/api/repo/publish",
+        { project, dir, reviewer: readReviewer(), confirm, ...(what === "private" ? { to: "private" } : {}) });
+      onInfo(next);
+      // A visibility change needs no message: the badge beside the button says it.
+      setDone(what === "delete" ? "The GitHub repository was deleted." : null);
+      setOpen(null); setTyped("");
+    } catch (e) { setErr(errorMessage(e)); }
+    finally { setBusy(false); }
+  };
+  return (
+    <>
+      {repo.visibility === "PRIVATE" && (
+        <button className="edge-strong" data-gh-publish disabled={!clean || busy}
+                onClick={() => go("publish", repo.name)}
+                title={!clean ? "Commit and push everything first: what becomes public must be what is on GitHub"
+                  : info.embargoed ? "Make the GitHub repository visible to everyone, at once. An EMBARGO.json covers this paper's folder: the corpus is marked as not to be published from."
+                  : "Make the GitHub repository visible to everyone, at once (no confirmation)"}>
+          {busy && !open ? "Making public…" : "Make GH repo public"}
+        </button>
+      )}
+      {repo.visibility === "PUBLIC" && (
+        <button className="edge-strong" data-gh-private disabled={busy}
+                onClick={() => go("private", repo.name)}
+                title="Make the GitHub repository private again, at once. Copies others made while it was public stay out.">
+          {busy && !open ? "Making private…" : "Make GH repo private"}
+        </button>
+      )}
+      <button className="danger" data-gh-delete onClick={() => show("delete")}
+              title="Delete the repository on GitHub. The local copy in the paper folder is kept.">
+        Delete GH repo
+      </button>
+      {done && <span className="repo-notes" role="status">{done}</span>}
+      {err && !open && <span role="alert" style={{ color: "var(--sev-impossible)", fontSize: 12 }}>{err}</span>}
+      {open && (
+        <div className="readme-confirm repo-confirm" role="dialog" aria-modal="true"
+             aria-label={open === "publish" ? "Make repository public" : "Delete repository"}
+             onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+          <div className="readme-confirm-box">
+            <h3>{open === "publish" ? "Make this repository public?" : "Delete this GitHub repository?"}</h3>
+            {open === "publish" ? (
+              <p>
+                <a href={repo.url} target="_blank" rel="noreferrer">{repo.name}</a> and its whole commit history will be
+                visible to everyone on GitHub. GitHub can make it private again, but copies made in the meantime stay out.
+              </p>
+            ) : (
+              <p>
+                <a href={repo.url} target="_blank" rel="noreferrer">{repo.name}</a> will be <strong>permanently
+                deleted</strong> from GitHub, with its issues and settings. This cannot be undone from here. The local
+                repository in the paper folder is kept; its GitHub remote is renamed to <code>deleted-origin</code>.
+              </p>
+            )}
+            {open === "publish" && info.embargoed && (
+              <p style={{ color: "var(--sev-highly)" }}>
+                An EMBARGO.json covers this paper&apos;s folder: the corpus is marked as not to be published from.
+              </p>
+            )}
+            <label>
+              Type the repository&apos;s name to confirm:
+              <input value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus spellCheck={false}
+                     placeholder={repo.name} aria-label="Repository name" />
+            </label>
+            {err && <p role="alert" style={{ color: "var(--sev-impossible)" }}>{err}</p>}
+            <div className="readme-confirm-actions">
+              <button onClick={close} disabled={busy}>Cancel</button>
+              <button className={open === "publish" ? "primary" : "danger"}
+                      disabled={typed.trim() !== repo.name || busy} onClick={() => go(open, typed)}>
+                {open === "publish" ? (busy ? "Making public…" : "Make public")
+                  : (busy ? "Deleting…" : "Delete repository")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Above the findings list: the summary the reproduction repo's README opens
  *  with, or the triage note for a paper that has no repo (or no summary). */
-export function RepoSummary({ info, readmeOpen, onReadme }: {
+export function RepoSummary({ info, readmeOpen, onReadme, project, dir, onInfo }: {
   info: RepoView | undefined; readmeOpen: boolean; onReadme: () => void;
+  /** For the GitHub actions; without them the buttons are not shown. */
+  project?: string; dir?: string; onInfo?: (next: RepoView) => void;
 }) {
   if (!info) return null;
   const { repo } = info;
@@ -52,6 +161,7 @@ export function RepoSummary({ info, readmeOpen, onReadme }: {
               ? <a className="button-link" href={repo.url} target="_blank" rel="noreferrer" title={repo.name}>View Repo on GitHub</a>
               : <button disabled title="This repository has not been pushed to GitHub yet">View Repo on GitHub</button>}
             <VisibilityPill repo={repo} />
+            {project && dir && onInfo && <GhActions project={project} dir={dir} info={info} onInfo={onInfo} />}
             {notes.length > 0 && <span className="repo-notes">{notes.join(" · ")}</span>}
           </div>}
           {/* Sent to admins and in local mode only (`/api/repo`). */}

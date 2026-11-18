@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, test } from "vitest";
 
 import {
-  ORG, commitAndPush, commitMessage, dirtyPaths, findRepo, githubSlug, makePublic, makePublicArgv,
+  DELETED_REMOTE, ORG, makePrivate, makePrivateArgv, commitAndPush, commitMessage, deleteRepo, deleteRepoArgv, dirtyPaths, findRepo, githubSlug, makePublic, makePublicArgv,
   readReadme, repoState, saveReadme, sha256, visibilityLogLine,
 } from "../lib/reproRepo.ts";
 
@@ -138,4 +138,55 @@ test("makePublic reports a change GitHub did not make, and logs nothing", async 
   const { run } = runner(name, (argv) => (argv[2] === "edit" ? "" : "PRIVATE\n"));
   await assert.rejects(makePublic(repo, name, "Dan", paper, run), /reports the repository as PRIVATE after the change/);
   assert.equal(fs.existsSync(path.join(paper, "REPO_VISIBILITY.tsv")), false);
+});
+
+test("deleteRepo: typed name, one gh delete, origin kept as deleted-origin, a log line", async () => {
+  const { paper, repo, name, bare } = paperWithRepo("Del-2024-PMC3-10.1--z-words");
+  const { run, calls } = runner(name);
+  const deletes = () => calls.filter((c) => c[0] === "gh" && c[2] === "delete");
+
+  await assert.rejects(deleteRepo(repo, "wrong-name", "Dan", paper, run), /does not match/);
+  assert.deepEqual(deletes(), [], "a refused request deletes nothing");
+  assert.equal(fs.existsSync(path.join(paper, "REPO_VISIBILITY.tsv")), false);
+
+  assert.deepEqual(await deleteRepo(repo, ` ${name} `, "Dan Elton", paper, run),
+    { deleted: true, url: `https://github.com/${ORG}/${name}` });
+  assert.deepEqual(deletes(), [deleteRepoArgv(name)]);
+  assert.deepEqual(deleteRepoArgv(name), ["gh", "repo", "delete", `${ORG}/${name}`, "--yes"]);
+  assert.equal(git(repo, "remote").trim(), DELETED_REMOTE);
+  assert.equal(git(repo, "remote", "get-url", DELETED_REMOTE).trim(), bare);
+  assert.ok(fs.existsSync(path.join(repo, "README.md")), "the local repository is kept");
+  const line = fs.readFileSync(path.join(paper, "REPO_VISIBILITY.tsv"), "utf8").trim().split("\t");
+  assert.deepEqual(line.slice(1), [path.basename(paper), `https://github.com/${ORG}/${name}`, "deleted", "Dan Elton"]);
+
+  const after = await repoState(repo);
+  assert.equal(after.hasRemote, false);
+  assert.equal(after.deleted, true);
+});
+
+test("deleteRepo: a failed gh delete changes nothing locally", async () => {
+  const { paper, repo, name } = paperWithRepo("Del-2024-PMC4-10.1--w-words");
+  const { run } = runner(name, (argv) => { if (argv[2] === "delete") throw new Error("gh repo delete: needs delete_repo scope"); return "PRIVATE\n"; });
+  await assert.rejects(deleteRepo(repo, name, "Dan", paper, run), /delete_repo scope/);
+  assert.equal(git(repo, "remote").trim(), "origin");
+  assert.equal(fs.existsSync(path.join(paper, "REPO_VISIBILITY.tsv")), false);
+});
+
+test("makePrivate: one gh edit, no clean-tree condition, a 'private' log line", async () => {
+  const { paper, repo, name } = paperWithRepo("Back-2024-PMC3-10.1--z-words");
+  let vis = "PUBLIC";
+  const { run, calls } = runner(name, (argv) => { if (argv[2] === "edit") { vis = "PRIVATE"; return ""; } return vis + "\n"; });
+  // An uncommitted edit does not hold up taking the repository out of public view.
+  fs.writeFileSync(path.join(repo, "README.md"), "# Title\n\nedited\n");
+  assert.deepEqual(await makePrivate(repo, "Dan Elton", paper, run),
+    { visibility: "PRIVATE", url: `https://github.com/${ORG}/${name}` });
+  assert.deepEqual(calls.filter((c) => c[0] === "gh" && c[2] === "edit"), [makePrivateArgv(name)]);
+  assert.deepEqual(makePrivateArgv("r").slice(4, 6), ["--visibility", "private"]);
+  const line = fs.readFileSync(path.join(paper, "REPO_VISIBILITY.tsv"), "utf8").trim().split("\t");
+  assert.deepEqual(line.slice(3), ["private", "Dan Elton"]);
+
+  // GitHub did not make the change: say so, log nothing more.
+  const stuck = runner(name, (argv) => (argv[2] === "edit" ? "" : "PUBLIC\n"));
+  await assert.rejects(makePrivate(repo, "Dan", paper, stuck.run), /reports the repository as PUBLIC after the change/);
+  assert.equal(fs.readFileSync(path.join(paper, "REPO_VISIBILITY.tsv"), "utf8").trim().split("\n").length, 1);
 });

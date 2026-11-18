@@ -54,7 +54,8 @@ export const RULES: readonly Rule[] = [
   { path: "/api/images/sync", method: "POST", admin: true, why: "pulls shared records" },
   { path: "/api/admin/", method: "GET", prefix: true, admin: true, why: "users and project sources" },
   { path: "/api/admin/", method: "POST", prefix: true, admin: true, why: "users and project sources" },
-  { path: "/api/repo/publish", method: "POST", admin: true, why: "makes a GitHub repository public" },
+  { path: "/api/repo/publish", method: "POST", admin: true, why: "makes a GitHub repository public or private" },
+  { path: "/api/repo/delete", method: "POST", admin: true, why: "deletes a GitHub repository" },
   { path: "/api/reveal", method: "POST", forbidden: true, why: "opens a file manager on the server" },
 ];
 

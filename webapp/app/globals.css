@@ -10,6 +10,7 @@
   --on-accent: #fff;
   --hover: #eef1f5;
   --focus: #e7f0fa;
+  --edge-strong: #000;
   --media-bg: #e8eaed;
   --sev-impossible: #b42318;
   --sev-highly: #c2410c;
@@ -29,6 +30,7 @@ html[data-theme="dark"] {
   --on-accent: #fff;
   --hover: #1d242c;
   --focus: #1a222b;
+  --edge-strong: #e8edf2;
   --media-bg: #0b0e11;
   --sev-impossible: #ff6b6b;
   --sev-highly: #ff8a65;
@@ -261,6 +263,24 @@ table.sheet td.hit { background: rgba(224, 176, 74, 0.35); outline: 1px solid va
 }
 .pdf-zoom button + button { border-left: 0; }
 .journal-title { font-style: italic; }
+/* The findings list: one bordered list, rows separated by rules. */
+.finding-list {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.finding-list > * + * { border-top: 1px solid var(--line); }
+/* Round the end rows' fills to the frame (no overflow clip: a wide open
+   finding may still spill past the pane as before). */
+.finding-list > :first-child,
+.finding-list > :first-child > article {
+  border-top-left-radius: 3px;
+  border-top-right-radius: 3px;
+}
+.finding-list > :last-child,
+.finding-list > :last-child > article {
+  border-bottom-left-radius: 3px;
+  border-bottom-right-radius: 3px;
+}
 .finding-flags {
   display: grid;
   grid-template-columns: max-content max-content max-content;
@@ -592,6 +612,8 @@ button.danger { color: var(--sev-impossible); border-color: var(--sev-impossible
   width: min(520px, 100%); padding: 16px 18px; border-radius: 6px; font-size: 13px;
   background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
 }
+/* The same dialog from the repo actions above the findings: over the page. */
+.readme-confirm.repo-confirm { position: fixed; z-index: 50; }
 .readme-confirm-box h3 { margin: 0 0 8px; font-size: 15px; }
 .readme-confirm-box a { overflow-wrap: anywhere; }
 .readme-confirm-box input { display: block; width: 100%; margin-top: 4px; font-size: 12px; }
@@ -631,6 +653,11 @@ a.button-link {
   border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px;
 }
 a.button-link:hover { text-decoration: none; background: var(--hover); }
+/* Paper-page actions drawn with a strong edge (black; near-white in dark):
+   README, GitHub, copy-path and "Next paper →". */
+.repo-actions button:not(.danger):not(.primary),
+.repo-actions a.button-link,
+button.edge-strong { border-color: var(--edge-strong); }
 
 /* README rich-text editor. */
 .rich-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }

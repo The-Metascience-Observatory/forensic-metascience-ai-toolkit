@@ -49,6 +49,9 @@ export interface RepoState {
   otherDirty: string[];
   /** Commits not yet on the remote; `null` when the branch tracks nothing. */
   ahead: number | null;
+  /** The GitHub repository was deleted from the workbench (`deleteRepo`):
+   *  no `origin`, and a `deleted-origin` remote keeps the old URL. */
+  deleted: boolean;
 }
 
 /** `{owner, name}` of a GitHub remote URL (https or ssh), else `null`. */
@@ -85,6 +88,7 @@ export async function repoState(repoAbs: string, run: Run = runCommand): Promise
   const remote = (await git("remote", "get-url", "origin").catch(() => "")).trim();
   const slug = githubSlug(remote);
   const ahead = await git("rev-list", "--count", "@{u}..HEAD").then((s) => Number(s.trim()), () => null);
+  const deleted = !remote && !!(await git("remote", "get-url", DELETED_REMOTE).catch(() => "")).trim();
   return {
     name: path.basename(repoAbs),
     url: slug ? `https://github.com/${slug.owner}/${slug.name}` : "",
@@ -93,6 +97,7 @@ export async function repoState(repoAbs: string, run: Run = runCommand): Promise
     readmeDirty: dirty.includes(README),
     otherDirty: dirty.filter((p) => p !== README),
     ahead: ahead === null || Number.isNaN(ahead) ? null : ahead,
+    deleted,
   };
 }
 
@@ -166,8 +171,10 @@ export async function commitAndPush(repoAbs: string, who: string, run: Run = run
 export const makePublicArgv = (name: string): string[] =>
   ["gh", "repo", "edit", `${ORG}/${name}`, "--visibility", "public", "--accept-visibility-change-consequences"];
 
-export const visibilityLogLine = (r: { paper: string; url: string; who: string }, now: Date = new Date()): string =>
-  [now.toISOString(), oneLine(r.paper, 200), r.url, "public", oneLine(r.who)].join("\t") + "\n";
+export const visibilityLogLine = (
+  r: { paper: string; url: string; who: string; action?: "public" | "private" | "deleted" }, now: Date = new Date(),
+): string =>
+  [now.toISOString(), oneLine(r.paper, 200), r.url, r.action ?? "public", oneLine(r.who)].join("\t") + "\n";
 
 /** Make the GitHub repository public. Refused unless the caller typed the
  *  repository's name, the tree is clean and every commit is on GitHub: what
@@ -189,6 +196,57 @@ export async function makePublic(
       visibilityLogLine({ paper: path.basename(path.dirname(repoAbs)), url: state.url, who }), "utf8");
   }
   return { visibility: now, url: state.url };
+}
+
+export const makePrivateArgv = (name: string): string[] =>
+  ["gh", "repo", "edit", `${ORG}/${name}`, "--visibility", "private", "--accept-visibility-change-consequences"];
+
+/** Make the GitHub repository private again. No clean-tree condition: taking
+ *  something out of public view never waits on a commit. GitHub drops the
+ *  repository's stars and watchers when it goes private. */
+export async function makePrivate(
+  repoAbs: string, who: string, logDir: string | null, run: Run = runCommand,
+): Promise<{ visibility: Visibility; url: string }> {
+  const state = await repoState(repoAbs, run);
+  if (!state.hasRemote || !state.inOrg) throw new Error(`The remote is not ${ORG}/${state.name}; nothing was changed`);
+  await run(makePrivateArgv(state.name), { timeoutMs: 60_000 });
+  const now = await visibility(state.name, run, true);
+  if (now !== "PRIVATE") throw new Error(`GitHub reports the repository as ${now} after the change`);
+  if (logDir) {
+    await fsp.appendFile(path.join(logDir, VISIBILITY_LOG),
+      visibilityLogLine({ paper: path.basename(path.dirname(repoAbs)), url: state.url, who, action: "private" }), "utf8");
+  }
+  return { visibility: now, url: state.url };
+}
+
+export const deleteRepoArgv = (name: string): string[] =>
+  ["gh", "repo", "delete", `${ORG}/${name}`, "--yes"];
+
+/** The remote a deleted GitHub repository's `origin` is renamed to: the old
+ *  URL stays on record, and the repo no longer reads as being on GitHub. */
+export const DELETED_REMOTE = "deleted-origin";
+
+/** Delete the GitHub repository. Refused unless the caller typed the
+ *  repository's name and the remote is the reproductions organisation's.
+ *  The local repository in the paper folder is kept; its `origin` is renamed
+ *  to `deleted-origin` and the deletion is logged beside the paper folders. */
+export async function deleteRepo(
+  repoAbs: string, confirmName: string, who: string, logDir: string | null, run: Run = runCommand,
+): Promise<{ deleted: true; url: string }> {
+  const state = await repoState(repoAbs, run);
+  if (String(confirmName || "").trim() !== state.name) throw new Error("The name typed does not match the repository's name");
+  if (!state.hasRemote || !state.inOrg) throw new Error(`The remote is not ${ORG}/${state.name}; nothing was deleted`);
+  await run(deleteRepoArgv(state.name), { timeoutMs: 60_000 });
+  seen.delete(state.name);
+  const git = (...args: string[]) => run(["git", "-C", repoAbs, ...args]);
+  // A stale `deleted-origin` from an earlier deletion gives way to this one.
+  await git("remote", "remove", DELETED_REMOTE).catch(() => "");
+  await git("remote", "rename", "origin", DELETED_REMOTE);
+  if (logDir) {
+    await fsp.appendFile(path.join(logDir, VISIBILITY_LOG),
+      visibilityLogLine({ paper: path.basename(path.dirname(repoAbs)), url: state.url, who, action: "deleted" }), "utf8");
+  }
+  return { deleted: true, url: state.url };
 }
 
 /** The first EMBARGO.json at or above a folder (a corpus under a selection

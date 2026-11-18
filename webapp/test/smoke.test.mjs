@@ -633,8 +633,13 @@ test("smoke", async () => {
   // a finding naming its own PDF counts even when the paper has no main PDF
   assert.deepEqual(availableViews(XML_ONLY, false, true), ["pdf", "xml"]);
 
-  // XML wins with nothing stored; that is the whole point of the change.
-  assert.equal(defaultView(["pdf", "xml"], null), "xml");
+  // The PDF wins with nothing stored (the document of record, highlighted).
+  assert.equal(defaultView(["pdf", "xml"], null), "pdf");
+  // A finding anchored in the PDF only opens the PDF over a stored XML choice;
+  // one anchored in both keeps the stored choice.
+  assert.equal(defaultView(["pdf", "xml"], "xml", { pdf: true, xml: false }), "pdf");
+  assert.equal(defaultView(["pdf", "xml"], "xml", { pdf: true, xml: true }), "xml");
+  assert.equal(defaultView(["xml"], null, { pdf: true, xml: false }), "xml");
   assert.equal(defaultView(["pdf", "xml"], "pdf"), "pdf");
   assert.equal(defaultView(["pdf", "xml"], "xml"), "xml");
   // A stored choice the paper cannot draw must not win.

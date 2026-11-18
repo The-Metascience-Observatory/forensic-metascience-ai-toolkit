@@ -9,6 +9,8 @@ export type RepoView = {
   repo: {
     name: string; url: string; hasRemote: boolean; inOrg: boolean;
     readmeDirty: boolean; otherDirty: string[]; ahead: number | null;
+    /** The GitHub repository was deleted; the local one is kept. */
+    deleted?: boolean;
     visibility: "PRIVATE" | "PUBLIC" | "INTERNAL" | "unknown";
   } | null;
   readme: string | null;

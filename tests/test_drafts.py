@@ -277,7 +277,7 @@ class TestEmail:
         prompt = cli.calls[-1]["prompt"]
         assert "REPRODUCTION SCRIPT replay.R" in prompt and "rnorm(270)" in prompt
         assert "replay.py" not in prompt and "analysis.R" not in prompt
-        assert "at most about 6" in cli.calls[-1]["argv"][cli.calls[-1]["argv"].index("--append-system-prompt") + 1]
+        assert "IN FULL when it is 25 lines or fewer" in cli.calls[-1]["argv"][cli.calls[-1]["argv"].index("--append-system-prompt") + 1]
 
     def test_a_failed_lookup_still_drafts(self, tmp_path):
         def cli(argv, text):

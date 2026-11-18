@@ -1,0 +1,54 @@
+import { identity } from "@/lib/auth";
+import { jsonError } from "@/lib/err";
+import { rejectCrossOrigin } from "@/lib/mutation";
+import { pyModuleJson } from "@/lib/python";
+import { guard } from "@/lib/routeGuard";
+import { paperAbsDir } from "@/lib/store";
+
+export const dynamic = "force-dynamic";
+
+const MOD = "forensic_metascience_ai_toolkit.email_sent";
+const WHO = new Set(["journal", "authors"]);
+
+function reply(out: unknown) {
+  const o = (out || {}) as { refused?: string };
+  return o.refused ? Response.json({ error: o.refused }, { status: 400 })
+    : Response.json(out, { headers: { "cache-control": "no-store" } });
+}
+
+/** The paper's "journal emailed" / "authors emailed" events, from drafts
+ *  marked sent and from the "Mark email sent" button. */
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const project = url.searchParams.get("project") || "";
+  const dir = url.searchParams.get("dir") || "";
+  const refused = await guard(req, { project }); if (refused) return refused;
+  if (!project || !dir) return Response.json({ error: "project and dir required" }, { status: 400 });
+  try {
+    return reply(await pyModuleJson(MOD, [await paperAbsDir(project, dir), "--list"], { timeoutMs: 30_000 }));
+  } catch (e) { return jsonError(e); }
+}
+
+/** Record that the journal and/or the authors were emailed (`mark`, with an
+ *  optional `date`), or undo such a mark (`undo`: its event id). Nothing is
+ *  sent; the site snapshot is refreshed but not pushed. */
+export async function POST(req: Request) {
+  const rejected = rejectCrossOrigin(req); if (rejected) return rejected;
+  const refused = await guard(req); if (refused) return refused;
+  const body = await req.json().catch(() => ({})) as {
+    project?: string; dir?: string; mark?: string[]; date?: string; undo?: string; reviewer?: string;
+  };
+  const scoped = await guard(req, { project: body.project }); if (scoped) return scoped;
+  if (!body.project || !body.dir) return Response.json({ error: "project and dir required" }, { status: 400 });
+  const marks = Array.isArray(body.mark) ? body.mark.filter((w) => WHO.has(w)) : [];
+  const date = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : "";
+  const undo = typeof body.undo === "string" && /^[\w.:/()-]{1,300}$/.test(body.undo) ? body.undo : "";
+  if (!marks.length && !undo) return Response.json({ error: "say who was emailed (journal, authors), or which mark to undo" }, { status: 400 });
+  try {
+    const paperAbs = await paperAbsDir(body.project, body.dir);
+    const who = (identity(req)?.name || String(body.reviewer || "")).replace(/[\r\n]+/g, " ").slice(0, 80);
+    const args = undo ? [paperAbs, "--undo", undo]
+      : [paperAbs, "--mark", marks.join(","), "--who", who, ...(date ? ["--date", date] : [])];
+    return reply(await pyModuleJson(MOD, args, { timeoutMs: 120_000 }));
+  } catch (e) { return jsonError(e); }
+}

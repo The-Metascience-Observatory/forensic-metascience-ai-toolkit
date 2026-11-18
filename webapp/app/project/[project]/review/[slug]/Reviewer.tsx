@@ -16,6 +16,7 @@ import {
   extraPdfArtefact, findingAnchors, parseStoredView, sheetArtefact, VIEW_KEY, type Surface,
 } from "@/lib/sourceView";
 import { DraftPane } from "./DraftPane";
+import { EmailSentPanel, MarkEmailSentButton } from "./MarkEmailSent";
 import { PaperVerdictButtons } from "./PaperVerdictButtons";
 import { verdictLabel, whenLabel, type PaperReviewState } from "@/lib/paperVerdict";
 import { SidePane } from "./SidePane";
@@ -56,6 +57,7 @@ export function Reviewer({ project, slug, dir }: {
    *  opened stays mounted while closed, so an unsaved edit survives. */
   const [readmeOpen, setReadmeOpen] = useState(false);
   const [draftOpen, setDraftOpen] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
+  const [emailSentOpen, setEmailSentOpen] = useState(false);
   const [draftMounted, setDraftMounted] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
   const paneRowRef = useRef<HTMLDivElement>(null);
   const sidePanesOpen = Number(draftOpen.email) + Number(draftOpen.pubpeer) + Number(readmeOpen);
@@ -292,8 +294,6 @@ export function Reviewer({ project, slug, dir }: {
           {/* Paper actions first: they are what a reviewer does with the page. */}
           <div className="paper-actions" data-paper-actions>
             <div className="paper-actions-row">
-              <PaperVerdictButtons paper={review?.paper as PaperReviewState | undefined}
-                                   onVerdict={(v) => save({ decision: v, paper: { status: "complete", verdict: v } })} />
               <button
                 className="edge-strong"
                 onClick={() => goPaper(data.nav?.next ?? "caught-up")}
@@ -313,6 +313,14 @@ export function Reviewer({ project, slug, dir }: {
                       title="Draft a PubPeer comment. You paste and post it on PubPeer yourself.">
                 Draft PubPeer comment
               </button>
+              {repoDir && <MarkEmailSentButton open={emailSentOpen} onToggle={() => setEmailSentOpen((o) => !o)} />}
+              {repoDir && <EmailSentPanel project={project} dir={String(repoDir)} open={emailSentOpen}
+                                          onClose={() => setEmailSentOpen(false)} />}
+            </div>
+            {/* The verdict sits under the actions, above the repo card. */}
+            <div className="paper-actions-row" style={{ marginTop: 8 }}>
+              <PaperVerdictButtons paper={review?.paper as PaperReviewState | undefined}
+                                   onVerdict={(v) => save({ decision: v, paper: { status: "complete", verdict: v } })} />
             </div>
             {review?.paper?.pubpeer_url && (
               <p style={{ fontSize: 12, margin: "6px 0 0" }}>

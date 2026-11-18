@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mutate } from "swr";
 
+import { emailSentKey } from "./MarkEmailSent";
+
 import { readReviewer } from "@/app/ReviewerChip";
 import { MAILTO_SAFE_LENGTH, emailHtml, gmailUrl, mailtoUrl, pubpeerSearchUrl, ticked, type Recipient } from "@/lib/draftLinks";
 import { errorMessage, postJson } from "@/lib/getJson";
@@ -152,6 +154,8 @@ function DraftEditor({ project, dir, draft, onSaved }: {
     try {
       onSaved(await postJson<Draft>("/api/drafts/save", { ...payload(), ...extra }));
       setFailed(null);
+      // The page's list of recorded emails ("Mark email sent") includes this draft's.
+      if (typeof extra.sent === "boolean") void mutate(emailSentKey(project, dir));
     } catch (e) {
       setErr(`${auto ? "Not saved: " : ""}${errorMessage(e)}`);
       if (auto) setFailed(snap);

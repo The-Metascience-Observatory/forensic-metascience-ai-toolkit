@@ -79,6 +79,19 @@ def record(conn, draft: dict, draft_name: str, sent: bool, who: str = "") -> lis
     return kinds
 
 
+def refresh_snapshot(out: dict, site: str | Path | None = None, snapshot=None) -> None:
+    """Rewrite the site checkout's `data/`; the outcome goes into `out`
+    (`snapshot` or `snapshot_error`). Nothing is committed or pushed."""
+    data = Path(site or site_dir()) / "data"
+    try:
+        if not data.parent.is_dir():
+            raise FileNotFoundError(f"no site checkout at {data.parent}")
+        res = (snapshot or P.write_snapshot)(data)
+        out["snapshot"] = {"dir": str(data), "files": res.get("files"), "papers": res.get("papers")}
+    except Exception as e:  # noqa: BLE001
+        out["snapshot_error"] = f"The site snapshot was not refreshed: {str(e).strip()[:300]}"
+
+
 def run(paper_dir: str | Path, draft_name: str, sent: bool, who: str = "",
         site: str | Path | None = None, connect=None, snapshot=None) -> dict:
     if not NAME.match(draft_name):
@@ -92,14 +105,7 @@ def run(paper_dir: str | Path, draft_name: str, sent: bool, who: str = "",
     except Exception as e:  # noqa: BLE001 -- reported to the reviewer, not raised
         out["error"] = f"The findings database was not updated: {str(e).strip()[:300]}"
     if "error" not in out:
-        data = Path(site or site_dir()) / "data"
-        try:
-            if not data.parent.is_dir():
-                raise FileNotFoundError(f"no site checkout at {data.parent}")
-            res = (snapshot or P.write_snapshot)(data)
-            out["snapshot"] = {"dir": str(data), "files": res.get("files"), "papers": res.get("papers")}
-        except Exception as e:  # noqa: BLE001
-            out["snapshot_error"] = f"The site snapshot was not refreshed: {str(e).strip()[:300]}"
+        refresh_snapshot(out, site, snapshot)
     # Read again: the workbench may have saved the draft meanwhile.
     draft = json.loads(file.read_text(encoding="utf-8"))
     if isinstance(draft.get("sent"), dict):

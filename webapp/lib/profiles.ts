@@ -4,14 +4,15 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { settingsPath } from "./directory.ts";
+import { DEFAULT_DRAFT_MODEL, isModel, type DraftModel } from "./draftModel.ts";
 import { MAX_FOOTER_CHARS } from "./emailFooter.ts";
 import type { Reviewer } from "./directory.ts";
 
-/** Each user's own preferences (today: the footer under their name in email
- *  drafts), in `profiles.json` beside `settings.json`. A user is their
+/** Each user's own preferences (the footer under their name in email
+ *  drafts, the model that writes their drafts), in `profiles.json` beside `settings.json`. A user is their
  *  signed-in email when hosted; locally, the reviewer name in the header,
  *  resolved to the directory's email when the directory lists it. */
-export interface Profile { email_footer: string }
+export interface Profile { email_footer: string; draft_model: DraftModel }
 
 export const profilesPath = (env: NodeJS.ProcessEnv = process.env) =>
   path.join(path.dirname(settingsPath(env)), "profiles.json");
@@ -34,14 +35,19 @@ export function profileKey(who: { email?: string | null; name?: string | null },
 
 export function readProfile(key: string | null, file = profilesPath()): Profile {
   const p = key ? readAll(file)[key] : undefined;
-  return { email_footer: typeof p?.email_footer === "string" ? p.email_footer : "" };
+  return {
+    email_footer: typeof p?.email_footer === "string" ? p.email_footer : "",
+    draft_model: isModel(p?.draft_model) ? p.draft_model : DEFAULT_DRAFT_MODEL,
+  };
 }
 
 export function saveProfile(key: string, next: Partial<Profile>, file = profilesPath()): Profile {
   const all = readAll(file);
   const footer = String(next.email_footer ?? all[key]?.email_footer ?? "");
   if (footer.length > MAX_FOOTER_CHARS) throw new Error(`The footer is longer than ${MAX_FOOTER_CHARS} characters`);
-  all[key] = { ...all[key], email_footer: footer };
+  if (next.draft_model !== undefined && !isModel(next.draft_model)) throw new Error("Unknown drafting model");
+  const model = next.draft_model ?? (isModel(all[key]?.draft_model) ? all[key].draft_model : DEFAULT_DRAFT_MODEL);
+  all[key] = { ...all[key], email_footer: footer, draft_model: model };
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(all, null, 2) + "\n", { mode: 0o600 });

@@ -3,19 +3,21 @@
 import { useEffect, useState } from "react";
 
 import { readReviewer } from "@/app/ReviewerChip";
+import { DEFAULT_DRAFT_MODEL, MODELS, MODEL_LABEL, isModel, type DraftModel } from "@/lib/draftModel";
 import { MAX_FOOTER_CHARS, footerParts } from "@/lib/emailFooter";
 import { errorMessage, getJson, postJson } from "@/lib/getJson";
 
-type Profile = { name: string; email_footer: string };
+type Profile = { name: string; email_footer: string; draft_model?: DraftModel };
 
-/** Each user's own settings. Today: the footer that email drafts put under
- *  their name. */
+/** Each user's own settings: the model that writes their email and PubPeer
+ *  drafts, and the footer that email drafts put under their name. */
 export default function SettingsPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [footer, setFooter] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [modelMsg, setModelMsg] = useState<string | null>(null);
 
   useEffect(() => {
     getJson<Profile>(`/api/profile?reviewer=${encodeURIComponent(readReviewer())}`)
@@ -32,6 +34,18 @@ export default function SettingsPage() {
     finally { setBusy(false); }
   };
 
+  // The model is saved as soon as it is picked: a dropdown has no draft state.
+  const pickModel = async (m: string) => {
+    if (!isModel(m) || !profile) return;
+    const before = profile;
+    setProfile({ ...profile, draft_model: m }); setModelMsg(null); setErr(null);
+    try {
+      const p = await postJson<Profile>("/api/profile", { reviewer: readReviewer(), draft_model: m });
+      setProfile((cur) => (cur ? { ...cur, draft_model: p.draft_model } : cur));
+      setModelMsg(`Saved. New drafts are written by ${MODEL_LABEL[m]}.`);
+    } catch (e) { setProfile(before); setErr(errorMessage(e)); }
+  };
+
   const preview = footerParts(footer);
   const dirty = profile !== null && footer !== profile.email_footer;
   return (
@@ -39,6 +53,21 @@ export default function SettingsPage() {
       <h1 style={{ fontSize: 20, margin: "0 0 6px" }}>Settings</h1>
       {!profile && !err && <p className="muted">Loading…</p>}
       {err && <p role="alert" style={{ color: "var(--sev-impossible)" }}>{err}</p>}
+      {profile && (
+        <section className="settings-section">
+          <h2 style={{ fontSize: 15, margin: "10px 0 4px" }}>Drafting model</h2>
+          <p className="muted" style={{ marginTop: 0 }}>
+            The Claude model that writes your email and PubPeer drafts (through the claude CLI).
+          </p>
+          <p style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <select aria-label="Drafting model" value={profile.draft_model || DEFAULT_DRAFT_MODEL}
+                    onChange={(e) => void pickModel(e.target.value)}>
+              {MODELS.map((m) => <option key={m} value={m}>{MODEL_LABEL[m]}</option>)}
+            </select>
+            {modelMsg && <span className="muted" role="status">{modelMsg}</span>}
+          </p>
+        </section>
+      )}
       {profile && (
         <section className="settings-section">
           <h2 style={{ fontSize: 15, margin: "10px 0 4px" }}>Email footer</h2>

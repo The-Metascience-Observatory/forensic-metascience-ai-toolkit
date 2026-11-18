@@ -35,13 +35,11 @@ export function DraftPane({ project, dir, kind, view, exclude, onView, onClose }
   const shown = (pick && pick.after === finished ? drafts.find((d) => d.name === pick.name) : null) ?? drafts[0] ?? null;
   const [err, setErr] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  // The model of the job this pane started, for the button's "Drafting…".
-  const [asked, setAsked] = useState<"opus" | "sonnet">("opus");
 
-  const start = async (model: "opus" | "sonnet" = "opus") => {
-    setStarting(true); setErr(null); setAsked(model);
+  const start = async () => {
+    setStarting(true); setErr(null);
     try {
-      onView(await postJson<DraftsView>("/api/drafts", { project, dir, kind, exclude, model, reviewer: readReviewer() }));
+      onView(await postJson<DraftsView>("/api/drafts", { project, dir, kind, exclude, reviewer: readReviewer() }));
       setPick(null);
     } catch (e) { setErr(errorMessage(e)); }
     finally { setStarting(false); }
@@ -52,7 +50,7 @@ export function DraftPane({ project, dir, kind, view, exclude, onView, onClose }
   useEffect(() => {
     if (!view || autoStarted.current || drafts.length || jobBusy(job) || job?.state === "error") return;
     autoStarted.current = true;
-    void Promise.resolve().then(() => start());
+    void Promise.resolve().then(start);
     // `start` is recreated each render; the ref above runs it once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, drafts.length, job]);
@@ -71,12 +69,10 @@ export function DraftPane({ project, dir, kind, view, exclude, onView, onClose }
             ))}
           </select>
         )}
-        {(["opus", "sonnet"] as const).map((m) => (
-          <button key={m} disabled={running} onClick={() => start(m)} data-draft-model={m}
-                  title={`Make a new draft with Claude ${m === "opus" ? "Opus" : "Sonnet"} (claude CLI) from the paper, its findings, triage note and repository README`}>
-            {running && asked === m ? "Drafting…" : `Draft with ${m === "opus" ? "Opus" : "Sonnet"}`}
-          </button>
-        ))}
+        <button disabled={running} onClick={start}
+                title="Make a new draft from the paper, its findings, triage note and repository README, with the model chosen in Settings">
+          {running ? "Drafting…" : drafts.length ? "Draft again" : "Draft"}
+        </button>
         <span style={{ flex: 1 }} />
         <button onClick={onClose} aria-label={`Close the ${TITLE[kind]}`} title="Close and show the paper">✕</button>
       </header>

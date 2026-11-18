@@ -5,7 +5,7 @@ import { footerParts } from "@/lib/emailFooter";
 import { jsonError } from "@/lib/err";
 import { rejectCrossOrigin } from "@/lib/mutation";
 import {
-  KINDS, detachedPython, isKind, isModel, listDrafts, paperXmlAddresses, readJob, startJob,
+  KINDS, detachedPython, isKind, listDrafts, paperXmlAddresses, readJob, startJob,
 } from "@/lib/paperDrafts";
 import { pythonBin, pythonEnv, repoRoot } from "@/lib/python";
 import { currentUser, readProfile } from "@/lib/profiles";
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   const rejected = rejectCrossOrigin(req); if (rejected) return rejected;
   const refused = await guard(req); if (refused) return refused;
   const body = await req.json().catch(() => ({})) as {
-    project?: string; dir?: string; kind?: string; exclude?: unknown; reviewer?: string; model?: string;
+    project?: string; dir?: string; kind?: string; exclude?: unknown; reviewer?: string;
   };
   const scoped = await guard(req, { project: body.project }); if (scoped) return scoped;
   if (!body.project || !body.dir || !isKind(body.kind)) {
@@ -54,18 +54,21 @@ export async function POST(req: Request) {
     // The journal-contact cache is shared by the project's papers.
     const roots = await projectFolders(body.project).catch(() => [] as string[]);
     const contactsDir = roots.find((r) => !path.relative(r, paperAbs).startsWith("..")) ?? path.dirname(paperAbs);
-    // The sender: their name signs the email, their footer goes under it.
+    // The sender: their name signs the email, their footer goes under it,
+    // their Settings choose the model.
     const who = currentUser(identity(req), String(body.reviewer || ""), loadSettings().reviewers);
+    const profile = readProfile(who.key);
     await startJob(paperAbs, {
       kind: body.kind,
       authors,
       who: who.name,
-      footer: footerParts(readProfile(who.key).email_footer),
+      footer: footerParts(profile.email_footer),
       repoUrl: info?.repo?.url || "",
       repoVisibility: info?.repo?.visibility || "",
       contactsDir,
       exclude: Array.isArray(body.exclude) ? body.exclude.map(String) : [],
-      model: isModel(body.model) ? body.model : undefined,
+      // The model the user picked in Settings (Sonnet until they pick).
+      model: profile.draft_model,
     }, detachedPython(pythonBin(), repoRoot(), pythonEnv()));
     return Response.json(await state(paperAbs));
   } catch (e) { return jsonError(e, /already being drafted/.test(String(e)) ? 409 : 400); }

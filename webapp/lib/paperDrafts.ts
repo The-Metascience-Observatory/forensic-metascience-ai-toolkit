@@ -17,10 +17,8 @@ export const DRAFTS_DIR = "drafts";
 export const KINDS = ["email", "pubpeer"] as const;
 export type DraftKind = (typeof KINDS)[number];
 export const isKind = (k: unknown): k is DraftKind => KINDS.includes(k as DraftKind);
-/** The models a draft can be written with (`claude --model` aliases). */
-export const MODELS = ["opus", "sonnet"] as const;
-export type DraftModel = (typeof MODELS)[number];
-export const isModel = (m: unknown): m is DraftModel => MODELS.includes(m as DraftModel);
+import { isModel, type DraftModel } from "./draftModel.ts";
+export { MODELS, isModel, type DraftModel } from "./draftModel.ts";
 
 /** A job that has not written its first progress in this long never started. */
 const START_GRACE_MS = 90_000;
@@ -139,7 +137,7 @@ export interface JobOptions {
   repoVisibility: string;
   contactsDir: string;
   exclude: string[];
-  /** The drafting model; without one, `drafts.py`'s default (Opus). */
+  /** The drafting model (the user's setting); without one, `drafts.py`'s default. */
   model?: DraftModel;
   /** The user's footer, line for line (`lib/emailFooter.ts`). */
   footer?: { plain: string[]; html: string[] };

@@ -45,6 +45,17 @@ test("a profile is saved and read back; an overlong footer is refused", () => {
   assert.throws(() => saveProfile("x", { email_footer: "y".repeat(1001) }, file), /longer than 1000/);
 });
 
+test("the drafting model is Sonnet until the user picks Opus, and survives a footer save", () => {
+  const file = path.join(tmp, "profiles-model.json");
+  assert.equal(readProfile("dan@example.org", file).draft_model, "sonnet");
+  assert.equal(readProfile(null, file).draft_model, "sonnet");
+  saveProfile("dan@example.org", { draft_model: "opus" }, file);
+  saveProfile("dan@example.org", { email_footer: FOOTER }, file);
+  assert.deepEqual(readProfile("dan@example.org", file), { email_footer: FOOTER, draft_model: "opus" });
+  assert.equal(readProfile("rev@example.org", file).draft_model, "sonnet", "one user's pick is theirs only");
+  assert.throws(() => saveProfile("dan@example.org", { draft_model: "haiku" }, file), /Unknown drafting model/);
+});
+
 test("the formatted email links the footer's text where the plain body has it", () => {
   const f = footerParts(FOOTER);
   const html = emailHtml("Dear Editors,\n\nText.\n\nBest regards,\nDan Elton\n" + f.plain[0], null, f);

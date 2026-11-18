@@ -5,7 +5,7 @@ import { footerParts } from "@/lib/emailFooter";
 import { jsonError } from "@/lib/err";
 import { rejectCrossOrigin } from "@/lib/mutation";
 import {
-  KINDS, detachedPython, isKind, listDrafts, paperXmlAddresses, readJob, startJob,
+  KINDS, detachedPython, isKind, isModel, listDrafts, paperXmlAddresses, readJob, startJob,
 } from "@/lib/paperDrafts";
 import { pythonBin, pythonEnv, repoRoot } from "@/lib/python";
 import { currentUser, readProfile } from "@/lib/profiles";
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   const rejected = rejectCrossOrigin(req); if (rejected) return rejected;
   const refused = await guard(req); if (refused) return refused;
   const body = await req.json().catch(() => ({})) as {
-    project?: string; dir?: string; kind?: string; exclude?: unknown; reviewer?: string;
+    project?: string; dir?: string; kind?: string; exclude?: unknown; reviewer?: string; model?: string;
   };
   const scoped = await guard(req, { project: body.project }); if (scoped) return scoped;
   if (!body.project || !body.dir || !isKind(body.kind)) {
@@ -65,6 +65,7 @@ export async function POST(req: Request) {
       repoVisibility: info?.repo?.visibility || "",
       contactsDir,
       exclude: Array.isArray(body.exclude) ? body.exclude.map(String) : [],
+      model: isModel(body.model) ? body.model : undefined,
     }, detachedPython(pythonBin(), repoRoot(), pythonEnv()));
     return Response.json(await state(paperAbs));
   } catch (e) { return jsonError(e, /already being drafted/.test(String(e)) ? 409 : 400); }

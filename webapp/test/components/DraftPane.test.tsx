@@ -49,6 +49,17 @@ test("opening the pane with no draft starts one, with the ruled-out findings nam
   expect(screen.getByText(/takes a few minutes/)).toBeTruthy();
 });
 
+test("the Sonnet button drafts with Sonnet, the Opus one with Opus", async () => {
+  const calls = stubFetch(() => view([EMAIL]));
+  render(<Harness start={view([EMAIL])} />);
+  fireEvent.click(screen.getByRole("button", { name: "Draft with Sonnet" }));
+  await waitFor(() => expect(calls.length).toBe(1));
+  expect(calls[0].body).toMatchObject({ kind: "email", model: "sonnet" });
+  fireEvent.click(await screen.findByRole("button", { name: "Draft with Opus" }));
+  await waitFor(() => expect(calls.length).toBe(2));
+  expect(calls[1].body).toMatchObject({ model: "opus" });
+});
+
 test("a failed job says why and is not restarted on its own", async () => {
   const calls = stubFetch(() => ({}));
   render(<Harness start={view([], { email: { kind: "email", state: "error", error: "claude exited 1", steps: [] } })} />);

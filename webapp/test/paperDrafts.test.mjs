@@ -35,6 +35,14 @@ test("the job argv keeps only well-formed addresses, ids and a GitHub URL", () =
   assert.equal(jobArgv("/p", { ...OPTS, repoUrl: "https://evil.example/x" }).includes("https://evil.example/x"), false);
 });
 
+test("the job argv names the model only when it is Opus or Sonnet", () => {
+  const model = (m) => { const a = jobArgv("/p", { ...OPTS, model: m }); return a.includes("--model") ? a[a.indexOf("--model") + 1] : null; };
+  assert.equal(model("sonnet"), "sonnet");
+  assert.equal(model("opus"), "opus");
+  assert.equal(model(undefined), null, "drafts.py's default applies");
+  assert.equal(model("--dangerously-skip-permissions"), null);
+});
+
 test("starting a job writes 'starting' first, launches it, and refuses a second", async () => {
   const dir = paper();
   const launched = [];

@@ -74,20 +74,41 @@ test("unverified addresses start unticked; the mail links follow the ticks", () 
   expect(screen.getByRole("button", { name: "Copy formatted email" })).toBeTruthy();
 });
 
-test("edits are saved and the draft can be marked sent", async () => {
-  const calls = stubFetch((c) => ({ ...EMAIL, body: String(c.body.body), ...(c.body.sent ? { sent: { at: "2026-11-17T12:00:00Z", by: "Dan",
-    db: { events: ["journal_emailed", "authors_emailed"], snapshot: { dir: "/site/data", papers: 221 } } } } : {}) }));
+type Fetched = Call & { init?: RequestInit };
+function stubFetchFull(reply: (c: Call) => unknown | Promise<unknown>) {
+  const calls: Fetched[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const call = { url: String(url), body: JSON.parse(String(init?.body || "{}")), init };
+    calls.push(call);
+    const out = await reply(call);
+    return out instanceof Response ? out : Response.json(out);
+  }));
+  return calls;
+}
+const echo = (c: Call, extra: Partial<Draft> = {}): Draft => ({
+  ...EMAIL, body: String(c.body.body), subject: String(c.body.subject), cc: c.body.cc as Draft["cc"],
+  edited: { at: new Date().toISOString(), by: "Dan" }, ...extra,
+});
+const status = () => (document.querySelector("[data-save-status]") as HTMLElement).textContent;
+const SLOW = { timeout: 4000 };
+
+test("edits save on their own once typing pauses, and the draft can be marked sent", async () => {
+  const calls = stubFetchFull((c) => echo(c, c.body.sent ? { sent: { at: "2026-11-17T12:00:00Z", by: "Dan",
+    db: { events: ["journal_emailed", "authors_emailed"], snapshot: { dir: "/site/data", papers: 221 } } } } : {}));
   render(<Harness start={view([EMAIL])} />);
-  const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
-  expect(save.disabled).toBe(true);
+  expect(status()).toBe("All changes saved");
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Email body"), { target: { value: "Shorter." } });
   fireEvent.change(screen.getByLabelText("Add an address"), { target: { value: "new@uni.edu" } });
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
-  expect(save.disabled).toBe(false);
-  fireEvent.click(save);
-  await waitFor(() => expect(calls.length).toBe(1));
+  expect(status()).toBe("Unsaved changes");
+  expect(calls.length).toBe(0);
+  await waitFor(() => expect(calls.length).toBe(1), SLOW);
   expect(calls[0]).toMatchObject({ url: "/api/drafts/save", body: { name: EMAIL.name, body: "Shorter." } });
   expect((calls[0].body.cc as { email: string }[]).map((r) => r.email)).toEqual(["yan@uni.edu", "new@uni.edu"]);
+  await waitFor(() => expect(status()).toBe("All changes saved"));
+  await new Promise((r) => setTimeout(r, 1500));
+  expect(calls.length).toBe(1);
   fireEvent.click(screen.getByRole("button", { name: "Email sent" }));
   await waitFor(() => expect(calls.length).toBe(2));
   expect(calls[1].body.sent).toBe(true);
@@ -97,6 +118,51 @@ test("edits are saved and the draft can be marked sent", async () => {
   await waitFor(() => expect(calls.length).toBe(3));
   expect(calls[2].body.sent).toBe(false);
   await screen.findByRole("button", { name: "Email sent" });
+}, 10000);
+
+test("typing that goes on while a save is in flight is kept, and saved next", async () => {
+  let release: () => void = () => {};
+  const calls = stubFetchFull((c) => calls.length === 1
+    ? new Promise((r) => { release = () => r(echo(c)); }) : echo(c));
+  render(<Harness start={view([EMAIL])} />);
+  const box = screen.getByLabelText("Email body") as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "One" } });
+  await waitFor(() => expect(calls.length).toBe(1), SLOW);
+  fireEvent.change(box, { target: { value: "One two" } });
+  release();
+  await waitFor(() => expect(status()).toBe("Unsaved changes"));
+  expect(box.value).toBe("One two");
+  await waitFor(() => expect(calls.length).toBe(2), SLOW);
+  expect(calls[1].body.body).toBe("One two");
+  await waitFor(() => expect(status()).toBe("All changes saved"));
+}, 10000);
+
+test("a failed autosave says so and is not retried until asked or edited", async () => {
+  const calls = stubFetchFull(() => Response.json({ error: "disk full" }, { status: 500 }));
+  render(<Harness start={view([EMAIL])} />);
+  fireEvent.change(screen.getByLabelText("Email body"), { target: { value: "x" } });
+  await waitFor(() => expect(status()).toBe("Not saved"), SLOW);
+  expect(screen.getByRole("alert").textContent).toMatch(/Not saved: .*disk full/);
+  await new Promise((r) => setTimeout(r, 1500));
+  expect(calls.length).toBe(1);
+  fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+  await waitFor(() => expect(calls.length).toBe(2));
+}, 10000);
+
+test("leaving with unsaved edits saves them on the way out; closing the tab warns", async () => {
+  const calls = stubFetchFull((c) => echo(c));
+  const { unmount } = render(<Harness start={view([EMAIL])} />);
+  const clean = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(clean);
+  expect(clean.defaultPrevented).toBe(false);
+  fireEvent.change(screen.getByLabelText("Email body"), { target: { value: "Half typed" } });
+  const leaving = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(leaving);
+  expect(leaving.defaultPrevented).toBe(true);
+  unmount();
+  expect(calls.length).toBe(1);
+  expect(calls[0].body.body).toBe("Half typed");
+  expect(calls[0].init?.keepalive).toBe(true);
 });
 
 test("a database failure is shown under a sent email", () => {

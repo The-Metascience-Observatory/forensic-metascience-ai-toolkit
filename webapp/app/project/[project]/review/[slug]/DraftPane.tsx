@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { mutate } from "swr";
 
 import { readReviewer } from "@/app/ReviewerChip";
 import { MAILTO_SAFE_LENGTH, emailHtml, gmailUrl, mailtoUrl, pubpeerSearchUrl, ticked, type Recipient } from "@/lib/draftLinks";
 import { errorMessage, postJson } from "@/lib/getJson";
-import { jobBusy, type Draft, type DraftJob, type DraftKind, type DraftsView } from "@/lib/useDrafts";
+import { draftsKey, jobBusy, type Draft, type DraftJob, type DraftKind, type DraftsView } from "@/lib/useDrafts";
 import { CopyButton } from "./CopyButton";
 import type { SentRecord } from "@/lib/paperDrafts";
 
@@ -16,6 +17,13 @@ const STEP: Record<string, string> = {
   draft: "Drafting",
 };
 const MARK: Record<string, string> = { pending: "·", running: "…", done: "✓", warning: "!", error: "✕" };
+/** How long typing has to pause before the draft is saved. */
+export const AUTOSAVE_MS = 1200;
+
+type Fields = { to: Recipient[]; cc: Recipient[]; subject: string; body: string };
+const rows = (r: { email: string; selected: boolean }[]) => r.map((c) => ({ email: c.email, selected: c.selected }));
+const fieldsOf = (d: Draft): Fields => ({ to: rows(d.to), cc: rows(d.cc), subject: d.subject, body: d.body });
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The newest draft of a kind, its job, and the start of a new one. Opening
  *  the pane with no draft and no job starts one: the button that opened it
@@ -81,7 +89,7 @@ export function DraftPane({ project, dir, kind, view, exclude, image, onView, on
       {err && <p className="readme-msg" role="alert" style={{ color: "var(--sev-impossible)" }}>{err}</p>}
       {job && (running || job.state === "error") && <JobProgress job={job} />}
       <div className="readme-body">
-        {shown ? <DraftEditor key={shown.name + (shown.edited?.at ?? "")} project={project} dir={dir} draft={shown}
+        {shown ? <DraftEditor key={shown.name} project={project} dir={dir} draft={shown}
                               onSaved={(d) => view && onView({ ...view, drafts: view.drafts.map((x) => (x.name === d.name ? d : x)) })} />
           : !running && <p className="muted">No draft yet.</p>}
       </div>
@@ -109,27 +117,78 @@ function JobProgress({ job }: { job: DraftJob }) {
 function DraftEditor({ project, dir, draft, onSaved }: {
   project: string; dir: string; draft: Draft; onSaved: (d: Draft) => void;
 }) {
-  const [to, setTo] = useState<Recipient[]>(draft.to.map((c) => ({ email: c.email, selected: c.selected })));
-  const [cc, setCc] = useState<Recipient[]>(draft.cc.map((c) => ({ email: c.email, selected: c.selected })));
+  const [to, setTo] = useState<Recipient[]>(() => rows(draft.to));
+  const [cc, setCc] = useState<Recipient[]>(() => rows(draft.cc));
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
   const [added, setAdded] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // The edits whose autosave failed: not retried until something changes.
+  const [failed, setFailed] = useState<string | null>(null);
   const email = draft.kind === "email";
-  const dirty = subject !== draft.subject || body !== draft.body
-    || JSON.stringify(to) !== JSON.stringify(draft.to.map((c) => ({ email: c.email, selected: c.selected })))
-    || JSON.stringify(cc) !== JSON.stringify(draft.cc.map((c) => ({ email: c.email, selected: c.selected })));
+  const local: Fields = { to, cc, subject, body };
+  const snap = JSON.stringify(local);
+  const dirty = !same(local, fieldsOf(draft));
 
-  const post = async (extra: Record<string, unknown>) => {
+  // A newer copy of the draft (a save's reply, a reload) replaces a field
+  // only where the reviewer has not changed it since: typing that went on
+  // while a save was in flight is kept.
+  const base = useRef(fieldsOf(draft));
+  useEffect(() => {
+    const prev = base.current, next = fieldsOf(draft);
+    base.current = next;
+    if (same(prev.to, to) && !same(prev.to, next.to)) setTo(next.to);
+    if (same(prev.cc, cc) && !same(prev.cc, next.cc)) setCc(next.cc);
+    if (prev.subject === subject && prev.subject !== next.subject) setSubject(next.subject);
+    if (prev.body === body && prev.body !== next.body) setBody(next.body);
+    // Runs on a new draft only; the fields are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
+
+  const payload = () => ({ project, dir, name: draft.name, reviewer: readReviewer(), to, cc, subject, body });
+  const post = async (extra: Record<string, unknown>, auto = false) => {
     setBusy(true); setErr(null);
     try {
-      onSaved(await postJson<Draft>("/api/drafts/save", {
-        project, dir, name: draft.name, reviewer: readReviewer(), to, cc, subject, body, ...extra,
-      }));
-    } catch (e) { setErr(errorMessage(e)); }
-    finally { setBusy(false); }
+      onSaved(await postJson<Draft>("/api/drafts/save", { ...payload(), ...extra }));
+      setFailed(null);
+    } catch (e) {
+      setErr(`${auto ? "Not saved: " : ""}${errorMessage(e)}`);
+      if (auto) setFailed(snap);
+    } finally { setBusy(false); }
   };
+
+  // Save as you type: once typing pauses, one save at a time.
+  useEffect(() => {
+    if (!dirty || busy || failed === snap) return;
+    const t = window.setTimeout(() => void post({}, true), AUTOSAVE_MS);
+    return () => window.clearTimeout(t);
+    // `post` is recreated each render; `snap` stands for what it sends.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snap, dirty, busy, failed]);
+
+  // Leaving with edits not yet saved: closing the pane, another draft or
+  // paper saves them on the way out; closing or reloading the tab warns.
+  const latest = useRef({ dirty, payload });
+  useEffect(() => { latest.current = { dirty: dirty || busy, payload }; });
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!latest.current.dirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      if (!latest.current.dirty) return;
+      void fetch("/api/drafts/save", {
+        method: "POST", keepalive: true, headers: { "content-type": "application/json" },
+        body: JSON.stringify(latest.current.payload()),
+      }).then((r) => r.ok && mutate(draftsKey(project, dir))).catch(() => {});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const status = busy ? "Saving…" : failed === snap ? "Not saved" : dirty ? "Unsaved changes" : "All changes saved";
 
   const toList = ticked(to), ccList = ticked(cc);
   const mailto = mailtoUrl(toList, ccList, subject, body);
@@ -205,9 +264,8 @@ function DraftEditor({ project, dir, draft, onSaved }: {
         {draft.edited ? ` · edited by ${draft.edited.by}` : ""}</p>
       {err && <p role="alert" style={{ color: "var(--sev-impossible)" }}>{err}</p>}
       <div className="draft-actions">
-        <button className={dirty ? "primary" : undefined} disabled={!dirty || busy} onClick={() => post({})}>
-          {busy ? "Saving…" : "Save"}
-        </button>
+        <span className="muted draft-save-status" data-save-status role="status" aria-live="polite">{status}</span>
+        {failed === snap && <button disabled={busy} onClick={() => post({})}>Retry save</button>}
         {email ? (
           <>
             <a className="button-link" href={gmailUrl(toList, ccList, subject, body)} target="_blank" rel="noreferrer"

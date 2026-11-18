@@ -15,9 +15,13 @@ export type DraftsView = {
 
 export const jobBusy = (job: DraftJob | null | undefined) => job?.state === "starting" || job?.state === "running";
 
+/** The SWR key of a paper's drafts (also revalidated after a save made as the editor closes). */
+export const draftsKey = (project: string, dir: string) =>
+  `/api/drafts?project=${encodeURIComponent(project)}&dir=${encodeURIComponent(dir)}`;
+
 /** The paper's drafts. Polls every 3 s while a job is making one. */
 export function useDrafts(project: string, dir: string | null | undefined) {
-  const key = dir ? `/api/drafts?project=${encodeURIComponent(project)}&dir=${encodeURIComponent(dir)}` : null;
+  const key = dir ? draftsKey(project, dir) : null;
   const { data, error, mutate } = useSWR<DraftsView>(key, (url: string) => getJson<DraftsView>(url), {
     revalidateOnFocus: false, shouldRetryOnError: false,
     refreshInterval: (d) => (d && (jobBusy(d.jobs.email) || jobBusy(d.jobs.pubpeer)) ? 3000 : 0),

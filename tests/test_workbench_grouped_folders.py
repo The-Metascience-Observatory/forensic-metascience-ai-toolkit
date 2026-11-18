@@ -129,3 +129,31 @@ def test_a_project_without_groups_reports_none(tmp_path):
         assert got['papers'][0]['folder_group'] is None
     finally:
         c.close()
+
+
+def test_papers_page_sees_a_folder_moved_after_the_list_was_cached(tmp_path):
+    """The triage moves a folder after the service has listed the project, with
+    no catalog change: the group follows within GROUPS_TTL, not at the next
+    catalog change (2026-11-18: a screen artefact still listed as top level)."""
+    root = tmp_path / 'project'
+    _paper(root / 'p', 'P')
+    c = Catalog(tmp_path / 'cache.sqlite3')
+    try:
+        c.register_root('project', root)
+        c.map_paper('project', 'p', root / 'p')
+        repo = Repository(c)
+        repo.refresh('project', 'latest', None)
+
+        def group():
+            return repo.papers_page({'project': 'project', 'limit': 10, 'offset': 0})['papers'][0]['folder_group']
+
+        assert group() is None
+        (root / 'screen_artefacts').mkdir()
+        (root / 'p').rename(root / 'screen_artefacts' / 'p')
+        repo.refresh('project', 'latest', None)        # same catalog version: rows stay cached
+        repo._groups_read['project'] -= Repository.GROUPS_TTL + 1
+        assert group() == 'screen_artefacts'
+        assert [r['dir'] for r in repo.papers_page({'project': 'project', 'limit': 10, 'offset': 0,
+                                                     'group': 'top'})['papers']] == []
+    finally:
+        c.close()

@@ -5,6 +5,7 @@ from .timing import timed
 
 import json
 import threading
+import time
 import weakref
 from collections import Counter
 import uuid
@@ -102,6 +103,8 @@ class Repository(SharedImageQueueMixin):
                     'local','visits','runs_by_project','runs_by_paper','items','items_by_run',
                     'findings','findings_by_run','derived','decisions','publication',
                     'project_ids','run_review_status','channels','paper_review_rows')
+    #: Seconds a papers page's folder groups are trusted before being re-read from disk.
+    GROUPS_TTL = 30
     _shared: dict = {}
     _shared_lock = threading.Lock()
     _load_locks = weakref.WeakValueDictionary()
@@ -155,6 +158,7 @@ class Repository(SharedImageQueueMixin):
         self.feed_pages={}
         self._grouped={}
         self._root_paths={}
+        self._groups_read={}
         self.version=version
         self.scope=scope
 
@@ -560,6 +564,16 @@ class Repository(SharedImageQueueMixin):
                 if proj==project and d not in known:
                     rows.append(self.paper_row(self.resolve_paper(proj, directory=d)))
             self.paper_pages[project]=rows
+            self._groups_read[project]=time.monotonic()
+        # The triage moves paper folders into grouping folders on disk, which
+        # does not change the catalog, so the cached rows would keep the old
+        # group until the next catalog change. Re-read the groups from disk
+        # at most every GROUPS_TTL seconds (a stat per row and one listing).
+        if time.monotonic()-self._groups_read.get(project,0)>self.GROUPS_TTL:
+            self._grouped.pop(project,None); self._root_paths.pop(project,None)
+            for r in self.paper_pages[project]:
+                r['folder_group']=self.folder_group(project,r['dir'],self.local.get((project,r['dir']),({},None))[1])
+            self._groups_read[project]=time.monotonic()
         rows=list(self.paper_pages[project])
         search=str(args.get('q') or '').lower()
         if search: rows=[r for r in rows if search in ' '.join(str(r.get(k) or '') for k in ('title','doi','dir','authors')).lower()

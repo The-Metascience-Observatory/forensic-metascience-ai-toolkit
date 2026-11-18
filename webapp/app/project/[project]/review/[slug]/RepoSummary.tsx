@@ -50,7 +50,22 @@ function GhActions({ project, dir, info, onInfo }: {
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const repo = info.repo;
-  if (!isAdmin || !repo || !repo.hasRemote || !repo.inOrg) return done ? <span className="repo-notes" role="status">{done}</span> : null;
+  if (!isAdmin) return null;
+  // No GitHub repository to act on: the same two buttons, greyed, so every
+  // button keeps its place from paper to paper.
+  if (!repo || !repo.hasRemote || !repo.inOrg) {
+    const why = !repo ? "This paper has no reproduction repo yet"
+      : repo.deleted ? "The GitHub repository was deleted"
+      : !repo.hasRemote ? "This repository has not been pushed to GitHub yet"
+      : "The repository's remote is outside the reproductions organisation";
+    return (
+      <>
+        <button className="edge-strong" data-gh-publish disabled title={why}>Make GH repo public</button>
+        <button className="danger" data-gh-delete disabled title={why}>Delete GH repo</button>
+        {done && <span className="repo-notes" role="status">{done}</span>}
+      </>
+    );
+  }
   const clean = !repo.readmeDirty && !repo.otherDirty.length && repo.ahead === 0;
   const show = (what: GhAction) => { setOpen(what); setTyped(""); setErr(null); setDone(null); };
   const close = () => { if (!busy) { setOpen(null); setTyped(""); setErr(null); } };
@@ -134,8 +149,9 @@ function GhActions({ project, dir, info, onInfo }: {
   );
 }
 
-/** Above the findings list: the summary the reproduction repo's README opens
- *  with, or the triage note for a paper that has no repo (or no summary). */
+/** Above the findings list: the repo buttons (on every paper, greyed when
+ *  there is no repo, so they never move), then the summary the reproduction
+ *  repo's README opens with, or the triage note for a paper that has no repo. */
 export function RepoSummary({ info, readmeOpen, onReadme, project, dir, onInfo }: {
   info: RepoView | undefined; readmeOpen: boolean; onReadme: () => void;
   /** For the GitHub actions; without them the buttons are not shown. */
@@ -146,24 +162,27 @@ export function RepoSummary({ info, readmeOpen, onReadme, project, dir, onInfo }
   const fromReadme = !!info.summary_md;
   const text = info.summary_md || info.triage_md;
   const path = info.paper_path || "";
-  if (!repo && !text && !path) return null;
   const notes = repo ? repoNotes(repo) : [];
+  const noRepo = "This paper has no reproduction repo yet";
+  // Every button is drawn on every paper, greyed when there is nothing for it
+  // to act on, so none of them moves from one paper to the next.
   return (
     <section className="repo-summary" data-repo-summary={fromReadme ? "readme" : text ? "triage" : "none"}>
-      {(repo || path) && (
-        <div className="repo-actions">
-          {repo && <button className="repo-readme-button" onClick={onReadme} aria-pressed={readmeOpen} disabled={info.readme === null}
-                  title={info.readme === null ? "This repository has no README.md" : "Read or edit the repository's README beside the findings"}>
+      <div className="repo-actions">
+          <button className="repo-readme-button" onClick={onReadme} aria-pressed={readmeOpen}
+                  disabled={!repo || info.readme === null}
+                  title={!repo ? noRepo : info.readme === null ? "This repository has no README.md" : "Read or edit the repository's README beside the findings"}>
             {readmeOpen ? "Hide README.md" : "View and edit README.md"}
-          </button>}
-          {repo && <div className="repo-actions-row">
-            {repo.url
+          </button>
+          <div className="repo-actions-row" data-repo-row={repo ? "repo" : "none"}>
+            {repo?.url
               ? <a className="button-link" href={repo.url} target="_blank" rel="noreferrer" title={repo.name}>View Repo on GitHub</a>
-              : <button disabled title="This repository has not been pushed to GitHub yet">View Repo on GitHub</button>}
-            <VisibilityPill repo={repo} />
+              : <button disabled title={repo ? "This repository has not been pushed to GitHub yet" : noRepo}>View Repo on GitHub</button>}
+            {repo ? <VisibilityPill repo={repo} />
+              : <span className="pill muted" data-visibility="none" title={noRepo}>No repo</span>}
             {project && dir && onInfo && <GhActions project={project} dir={dir} info={info} onInfo={onInfo} />}
             {notes.length > 0 && <span className="repo-notes">{notes.join(" · ")}</span>}
-          </div>}
+          </div>
           {/* Sent to admins and in local mode only (`/api/repo`). */}
           {path && (
             <span className="paper-path" data-paper-path>
@@ -171,8 +190,7 @@ export function RepoSummary({ info, readmeOpen, onReadme, project, dir, onInfo }
                           title={`Copy the path of this paper's folder: ${path}`} />
             </span>
           )}
-        </div>
-      )}
+      </div>
       {/* Open on every paper; closing it lasts until the next paper. */}
       {text && <details open>
         <summary>

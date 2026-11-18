@@ -132,9 +132,29 @@ test("the summary block: README bullets, else the triage note, else nothing", ()
                                 readmeOpen={false} onReadme={open} />);
   expect(document.querySelector("[data-repo-summary]")?.getAttribute("data-repo-summary")).toBe("triage");
   expect(document.querySelector(".repo-summary")?.textContent).toMatch(/Triage note[\s\S]*no reproduction repo[\s\S]*Category: C/);
-  expect(screen.queryByRole("button", { name: /README/ })).toBeNull();
   b.unmount();
 
+  // No repo and no note: the buttons are still drawn, greyed, in their places.
   render(<RepoSummary info={{ repo: null, readme: null, sha256: null, summary_md: "", triage_md: "", embargoed: false }} readmeOpen={false} onReadme={open} />);
-  expect(document.querySelector("[data-repo-summary]")).toBeNull();
+  expect(document.querySelector("[data-repo-summary]")?.getAttribute("data-repo-summary")).toBe("none");
+  expect(document.querySelector(".repo-summary details")).toBeNull();
+  expect(button(/^View and edit README.md$/).disabled).toBe(true);
+  expect(button(/^View Repo on GitHub$/).disabled).toBe(true);
+  expect(button(/^View Repo on GitHub$/).nextElementSibling?.textContent).toBe("No repo");
+  expect(screen.queryByRole("link", { name: "View Repo on GitHub" })).toBeNull();
+});
+
+test("an admin sees the GitHub buttons in the same order with no repo, greyed", async () => {
+  stubFetch("admin", () => view());
+  const none = { repo: null, readme: null, sha256: null, summary_md: "", triage_md: "", embargoed: false, paper_path: "/x" };
+  render(
+    <SWRConfig value={{ provider: () => new Map() }}>
+      <RepoSummary info={none} readmeOpen={false} onReadme={() => {}} project="p" dir="10.1--x" onInfo={() => {}} />
+    </SWRConfig>,
+  );
+  await waitFor(() => expect(button(/^Delete GH repo$/).disabled).toBe(true));
+  expect(button(/^Make GH repo public$/).disabled).toBe(true);
+  const order = [...document.querySelectorAll(".repo-actions button, .repo-actions .pill")].map((e) => e.textContent);
+  expect(order).toEqual(["View and edit README.md", "View Repo on GitHub", "No repo", "Make GH repo public",
+                         "Delete GH repo", "Copy path to folder"]);
 });

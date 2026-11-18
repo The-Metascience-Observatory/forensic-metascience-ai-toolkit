@@ -647,6 +647,9 @@ button.danger { color: var(--sev-impossible); border-color: var(--sev-impossible
    Public badge beside it, at the top of the summary box. */
 .repo-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0 0 8px; }
 .repo-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+/* One width for "Private", "Public", "Local only" and "No repo", so the
+   buttons after the badge stay put from paper to paper. */
+.repo-actions-row > .pill[data-visibility] { min-width: 68px; text-align: center; box-sizing: border-box; }
 /* A link that looks like the app's buttons. */
 a.button-link {
   display: inline-block; color: inherit; background: var(--panel);

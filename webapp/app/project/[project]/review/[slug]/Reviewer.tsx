@@ -25,6 +25,8 @@ import { LoadMore } from "./LoadMore";
 import { ReadmePane } from "./ReadmePane";
 import { RepoSummary } from "./RepoSummary";
 import { SourcePane } from "./SourcePane";
+import { FigureScreenshot } from "./FigureScreenshot";
+import { figureShotPages } from "@/lib/vectorFigure";
 import { usePaperReview } from "./usePaperReview";
 import { useReviewKeys } from "./useReviewKeys";
 import { useRepo } from "@/lib/useRepo";
@@ -367,6 +369,12 @@ export function Reviewer({ project, slug, dir }: {
             preferredSurface={surface === "none" ? null : surface}
             grouped={!!grouped}
             onGrouped={onGrouped}
+            figureTool={data.article?.pdf_relpath ? (iss, targets) =>
+              figureShotPages(iss.kind, targets).map(({ page, boxes }) => (
+                <FigureScreenshot key={page} project={project} dir={paper.dir}
+                                  pdfRelpath={data.article.pdf_relpath} page={page}
+                                  boxes={boxes} findingId={iss.id} />
+              )) : undefined}
           />
           <LoadMore hasMore={hasMore} loading={loadingMore} onMore={loadMore} />
           </div>

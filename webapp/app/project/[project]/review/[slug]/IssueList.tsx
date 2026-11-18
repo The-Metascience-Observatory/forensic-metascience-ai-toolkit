@@ -1,7 +1,7 @@
 "use client";
 
 import type { Issue, IssueGroup, IssueReview, ReviewState } from "@/lib/types/review";
-import { Fragment, useEffect, useState, useRef } from "react";
+import { Fragment, useEffect, useState, useRef, type ReactNode } from "react";
 
 import { displayName, legacyToNine, sev9Color, sev9Label } from "@/lib/constants.gen";
 import { SEV_COLOR } from "@/lib/severity";
@@ -133,7 +133,7 @@ function Stepper({ jumps, focusKey, onJump }: {
 }
 
 export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump,
-  focusTargetId, preferredSurface, source, grouped, onGrouped }: {
+  focusTargetId, preferredSurface, source, grouped, onGrouped, figureTool }: {
   issues: Issue[];
   at: number;
   review: ReviewState | null;
@@ -147,6 +147,8 @@ export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump
   /** Group Findings (server-side groups; see lib/findingGroups.ts). */
   grouped?: boolean;
   onGrouped?: (on: boolean) => void;
+  /** Per-finding tools shown on the open finding (the PDF figure screenshot). */
+  figureTool?: (iss: Issue, targets: Target[]) => ReactNode;
 }) {
   const [hideBelow, setHideBelow] = useState(0);
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -360,6 +362,12 @@ export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump
             {/* A detector track's own evidence (observed vs generated values,
                 replay), by producer; nothing for rows without a renderer. */}
             {focused && renderEvidence(iss)}
+            {focused && figureTool && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}
+                   onClick={(e) => e.stopPropagation()}>
+                {figureTool(iss, locById?.get(iss.id)?.targets || [])}
+              </div>
+            )}
             {Array.isArray(iss.artefacts) && iss.artefacts[0] && (
               <p className="muted" style={{ fontSize: 11, margin: "4px 0 0" }}>
                 <span className="pill">{iss.artefacts[0].kind || "file"}</span>

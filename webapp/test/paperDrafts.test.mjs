@@ -163,3 +163,34 @@ test("recordSent passes the draft to draft_sent.py and keeps its outcome on the 
   assert.equal(seen[1][2], "--unsent");
   assert.equal(undone.sent, null);
 });
+
+test("an image finding is written beside the job and named in its argv", async () => {
+  const { imageFinding, imageFile } = await import("../lib/paperDrafts.ts");
+  const { imageDraftFinding } = await import("../lib/imageDraft.ts");
+  const item = {
+    id: "i:ab:1", run_id: "r1", kind: "within", detector_kind: "copy_move", sentence: "Fig. 2b and Fig. 4c share a region.",
+    papers: [], paper: { dir: "10.1--x" }, region_coverage: { a: 0.4, b: 0.5 },
+    panels: [
+      { paper_dir: "10.1--x", figure_label: "Fig. 2", subfigure: { status: "ok", normalized: "b" }, placements: [{ page: 3 }, { page: 3 }], caption: "Control" },
+      { paper_dir: "10.1--x", figure_label: "Fig. 4", placements: [{ page: 6 }], caption: null, caption_key: "k4" },
+    ],
+    captions: { k4: { caption: "Treated" } },
+    adjudication: { verdict: "duplicate", explanation: "same cells" }, decision: { decision: "confirmed", note: "rotated" },
+  };
+  const f = imageDraftFinding(item, "rotated 90°");
+  assert.deepEqual(f.panels.map((p) => [p.side, p.figure_label, p.subfigure, p.pages, p.caption]),
+    [["A", "Fig. 2", "b", [3], "Control"], ["B", "Fig. 4", null, [6], "Treated"]]);
+  assert.equal(f.how_they_match, "rotated 90°");
+  assert.equal(f.reviewer_decision, "confirmed");
+  assert.equal(f.papers, undefined, "a within-paper item names no other paper");
+
+  const dir = paper();
+  const launched = [];
+  await startJob(dir, { ...OPTS, image: imageFinding(f) }, (argv) => { launched.push(argv); return 1; });
+  const argv = launched[0];
+  assert.equal(argv[argv.indexOf("--image-finding") + 1], imageFile(dir, "email"));
+  assert.equal(JSON.parse(fs.readFileSync(imageFile(dir, "email"), "utf8")).item_id, "i:ab:1");
+  assert.equal(jobArgv(dir, OPTS).includes("--image-finding"), false, "the paper page passes none");
+  assert.equal(imageFinding([1, 2]), undefined);
+  assert.throws(() => imageFinding({ x: "y".repeat(50_000) }), /too large/);
+});

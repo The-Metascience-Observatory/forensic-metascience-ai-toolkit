@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { RunSelector } from "@/app/RunSelector";
 import type { useRouter } from "next/navigation";
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { pubpeerLink } from "@/lib/citation";
 import { useSplitPane } from "@/app/useSplitPane";
@@ -36,6 +36,10 @@ function SummaryFigureLauncher({ project, item, boxes, sizes }: { project: strin
   </>);
 }
 import { AuthorEmails } from "./AuthorEmails";
+import { DraftPane } from "@/app/project/[project]/review/[slug]/DraftPane";
+import { SidePane } from "@/app/project/[project]/review/[slug]/SidePane";
+import { imageDraftFinding } from "@/lib/imageDraft";
+import { useDrafts, type DraftKind } from "@/lib/useDrafts";
 import { ExportedBadge } from "./ExportedBadge";
 import { MissedDuplicationPanel, missedBoxes, regionFor, type MissedDraft } from "./MissedDuplication";
 import { PaperReference, PaperReferences } from "./PaperReferences";
@@ -148,6 +152,20 @@ export function ItemLayout({
       } : null;
   const focus = focusTid || paneTargets[0]?.id || null;
 
+  // Email and PubPeer drafts, as on the paper page: about this finding, for
+  // the paper it belongs to (on a cross-paper item, paper A's).
+  const draftDir = item.paper?.dir && !item.paper.dir.startsWith("@") ? item.paper.dir : null;
+  const draftsView = useDrafts(project, draftDir);
+  const [draftOpen, setDraftOpen] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
+  const [draftMounted, setDraftMounted] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
+  const paneRowRef = useRef<HTMLDivElement>(null);
+  const transform = describeTransform(ms);
+  const imageFinding = useMemo(() => imageDraftFinding(item, transform), [item, transform]);
+  const toggleDraft = (kind: DraftKind) => {
+    setDraftMounted((m) => ({ ...m, [kind]: true }));
+    setDraftOpen((o) => ({ ...o, [kind]: !o[kind] }));
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <header style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 12px",
@@ -253,6 +271,20 @@ export function ItemLayout({
           )}
           <p className="muted">{item.publication_status} · {item.screening_status}</p>
           {item.screening_status === "failed" && <p role="status">Screening failed — no validated decision.</p>}
+          {draftDir && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "6px 0" }} data-image-drafts>
+              <button type="button" onClick={() => toggleDraft("email")} aria-pressed={draftOpen.email}
+                      disabled={!draftsView.view && !draftsView.error}
+                      title="Draft one email about this finding to the journal's editors, with the authors in copy. You send it from your own mail program.">
+                Draft email
+              </button>
+              <button type="button" onClick={() => toggleDraft("pubpeer")} aria-pressed={draftOpen.pubpeer}
+                      disabled={!draftsView.view && !draftsView.error}
+                      title="Draft a PubPeer comment about this finding. You paste and post it on PubPeer yourself.">
+                Draft PubPeer comment
+              </button>
+            </div>
+          )}
           <AuthorEmails project={project} item={item} />
           <MissedDuplicationPanel project={project} item={item} draft={missed} setDraft={setMissed} canDraw={!!pdfUrl} />
           <button type="button" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(v=>!v)}>{detailsOpen ? "Hide details" : "Details"}</button>
@@ -262,6 +294,15 @@ export function ItemLayout({
 
         <div {...cols.separatorProps} />
 
+        <div className="pane-row" ref={paneRowRef}>
+        {draftDir && (["email", "pubpeer"] as const).map((kind) => draftMounted[kind] && (
+          <SidePane key={kind} id={kind} rowRef={paneRowRef} hidden={!draftOpen[kind]}
+                    label={kind === "email" ? "Resize the email draft pane" : "Resize the PubPeer comment pane"}>
+            <DraftPane key={draftDir} project={project} dir={draftDir} kind={kind}
+                       view={draftsView.view} exclude={[]} image={imageFinding}
+                       onView={draftsView.set} onClose={() => setDraftOpen((o) => ({ ...o, [kind]: false }))} />
+          </SidePane>
+        ))}
         <div className={`split-right${rows.dragging ? " dragging" : ""}`} ref={rows.containerRef}>
           {/* `0 1` not `0 0`: at the top of its range the basis plus the
               toolbar can exceed the column, and the pane that must give way
@@ -357,6 +398,7 @@ export function ItemLayout({
               <p className="muted" style={{ padding: 12 }}>{pane.kind === "none" ? pane.reason : `No PDF on disk for ${shownPaper?.dir}.`}</p>
             )}
           </div>
+        </div>
         </div>
       </div>
     </div>

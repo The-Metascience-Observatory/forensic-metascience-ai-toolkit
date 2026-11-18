@@ -160,6 +160,31 @@ def _strip(s: str) -> str:
     return html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s))).strip()
 
 
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+
+
+def pdf_emails(paper_dir: Path, pages: int = 3) -> list[str]:
+    """Addresses on the first pages of the paper's PDF (mailto links first,
+    then the text), lowercased, in order. `[]` without a PDF or PyMuPDF."""
+    own = paper_dir / f"{paper_dir.name}.pdf"
+    pdf = own if own.is_file() else next(iter(sorted(paper_dir.glob("*.pdf"))), None)
+    if pdf is None:
+        return []
+    try:
+        import fitz  # PyMuPDF
+        found: list[str] = []
+        with fitz.open(pdf) as doc:
+            for page in list(doc)[:pages]:
+                for link in page.get_links():
+                    uri = str(link.get("uri") or "")
+                    if uri.lower().startswith("mailto:"):
+                        found.append(uri[7:].split("?")[0])
+                found += _EMAIL.findall(page.get_text())
+    except Exception:  # noqa: BLE001 -- no addresses rather than no draft
+        return []
+    return list(dict.fromkeys(e.strip().strip(".").lower() for e in found if "@" in e))
+
+
 def paper_facts(paper_dir: Path) -> dict:
     """Title, DOI, journal, ISSNs, publisher, authors, the handling editor
     the XML names, and the addresses it marks as corresponding."""
@@ -171,11 +196,14 @@ def paper_facts(paper_dir: Path) -> dict:
         "authors": meta.get("authors") or "",
         "year": meta.get("year"),
         "issns": [], "publisher": "", "handling_editor": "",
-        "volume": "", "pages": "",
+        "volume": str(meta.get("volume") or ""), "pages": str(meta.get("pages") or "").replace("-", "\u2013"),
         "xml_emails": [], "corresponding": [],
     }
     xml_file = _xml_path(paper_dir)
     if xml_file is None:
+        # A paper with only a PDF (most image-screen papers): the addresses
+        # printed on its first pages.
+        facts["xml_emails"] = pdf_emails(paper_dir)
         return facts
     xml = xml_file.read_text(encoding="utf-8", errors="replace")
     if not facts["journal"]:
@@ -193,9 +221,9 @@ def paper_facts(paper_dir: Path) -> dict:
     am = meta_block.group(0) if meta_block else ""
     tag = lambda name: (lambda m: _strip(m.group(1)) if m else "")(  # noqa: E731
         re.search(rf"<{name}\b[^>]*>(.*?)</{name}>", am, re.S))
-    facts["volume"] = tag("volume")
+    facts["volume"] = tag("volume") or facts["volume"]
     first, last, eloc = tag("fpage"), tag("lpage"), tag("elocation-id")
-    facts["pages"] = eloc or (f"{first}\u2013{last}" if first and last and last != first else first)
+    facts["pages"] = eloc or (f"{first}\u2013{last}" if first and last and last != first else first) or facts["pages"]
     if not facts["year"]:
         years = re.findall(r"<pub-date\b[^>]*>.*?<year>(\d{4})</year>", am, re.S)
         facts["year"] = years[0] if years else None
@@ -273,14 +301,20 @@ CLOSING_PLAN = ("I plan to post about this finding on PubPeer and on our website
                 "but I wanted to give the authors a chance to respond first.")
 
 
-def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = "") -> str:
+IMAGE_CLOSING = "An annotated figure showing the matching regions is available on request."
+
+
+def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = "",
+                  image: bool = False) -> str:
     """The fixed end of every email, after the model's text: where the code
     is, the plan to post, the sign-off and the sender's footer. The sign-off
     is `sign` (the "Name in emails" setting) when set, else the sender's
     first name. The repository URL becomes a link in the formatted copy."""
     first = " ".join(sign.split()) or ((who or "").split() or ["[Your name]"])[0]
     parts = []
-    if repo_url:
+    if image:
+        parts.append(IMAGE_CLOSING)
+    elif repo_url:
         parts.append(f"The code to reproduce these findings is available at {repo_url}.")
     else:
         parts.append("The code to reproduce these findings is available on request.")
@@ -582,6 +616,13 @@ _RULES = """- Describe inconsistencies, never intent. Banned words: fabricated,
   element"), and whether the paper says anywhere that they were simulated;
   when the notes give no such statement, say you found none and that the
   text and caption present them as measurements.
+- When an IMAGE FINDING is given, the text is about that image
+  duplication, and the code rules above do not apply (there is no code).
+  Say which panels appear to show the same image (figure and panel labels,
+  pages), how they match (identical, rotated, flipped, rescaled, partly
+  overlapping) and what the captions say each panel shows (e.g. different
+  conditions, samples or time points). Say it was found by automated image
+  comparison and checked by a person. Use the reviewer's note when given.
 The reviewer's notes (triage note, repository README) are the reviewed
 account: where they and the raw findings differ, follow the notes."""
 
@@ -605,7 +646,8 @@ Rules, non-negotiable:
 - The subject starts with "Question about". Default form: "Question about
   source data for Fig. 3e in \"<full article title>\"" (the title in double
   quotes), naming the figure(s) or
-  table(s) concerned (e.g. "Figs. 5-7"). No accusations.
+  table(s) concerned (e.g. "Figs. 5-7"). For an IMAGE FINDING: "Question
+  about Fig. 2b and Fig. 4c in \"<full article title>\"". No accusations.
 """ + _RULES,
     "pubpeer": """You draft one short PubPeer comment for a
 research-integrity reviewer. PubPeer readers know the article (the comment
@@ -636,7 +678,8 @@ def _clip(text: str, n: int) -> str:
 
 def draft_prompt(kind: str, facts: dict, to: list[dict], cc: list[str], who: str,
                  findings: dict | None, triage: str, readme: str, repo_url: str,
-                 scripts: dict[str, str] | None = None, supplementary: list[str] | None = None) -> str:
+                 scripts: dict[str, str] | None = None, supplementary: list[str] | None = None,
+                 image: dict | None = None) -> str:
     parts = [
         "Draft the email." if kind == "email" else "Draft the PubPeer comment.",
         "",
@@ -663,6 +706,9 @@ def draft_prompt(kind: str, facts: dict, to: list[dict], cc: list[str], who: str
         parts += ["", "REPOSITORY README", _clip(readme.strip(), _README_CHARS)]
     for name, text in (scripts or {}).items():
         parts += ["", f"REPRODUCTION SCRIPT {name}", text]
+    if image:
+        parts += ["", "IMAGE FINDING (the duplication a person reviewed; the text is about this)",
+                  _clip(json.dumps(image, indent=1, ensure_ascii=False, default=str), _FINDINGS_CHARS)]
     if findings and findings.get("findings"):
         parts += ["", "FINDINGS (structured)", _clip(json.dumps(findings, indent=1, default=str), _FINDINGS_CHARS)]
     return "\n".join(parts)
@@ -756,7 +802,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         repo_url: str = "", repo_visibility: str = "", contacts_dir: str | Path | None = None,
         exclude: list[str] | None = None, footer: dict | None = None, sign: str = "",
         draft_model: str = DRAFT_MODEL,
-        lookup_model: str = LOOKUP_MODEL, run_cli=None, fetch=None) -> dict:
+        lookup_model: str = LOOKUP_MODEL, run_cli=None, fetch=None, image: dict | None = None) -> dict:
     """The whole workflow. Returns `{ok, path, draft}` or `{ok: False, error}`;
     never raises, never sends or posts."""
     paper_dir = Path(paper_dir)
@@ -777,14 +823,18 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
     triage = (paper_dir / "rng_triage.md").read_text(encoding="utf-8", errors="replace") \
         if (paper_dir / "rng_triage.md").is_file() else ""
     readme = _repo_readme(paper_dir)
-    findings = _findings_payload(paper_dir, None)
-    if findings and findings.get("partial_only"):
+    # An image finding is drafted from the duplication the reviewer is on,
+    # not from the detector's whole unreviewed output.
+    findings = None if image else _findings_payload(paper_dir, None)
+    if image:
+        pass
+    elif findings and findings.get("partial_only"):
         findings = None
         if not (triage.strip() or readme.strip()):
             return refuse("this paper has only partial-pipeline runs and no triage note "
                           "or repository README to draft from")
     findings = _excluding(findings, exclude or [])
-    if not ((findings and findings.get("findings")) or triage.strip() or readme.strip()):
+    if not (image or (findings and findings.get("findings")) or triage.strip() or readme.strip()):
         return refuse("nothing to draft from: no findings.v2.json problems, "
                       "triage note or repository README")
     job.step("authors", "running")
@@ -806,8 +856,8 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         # The repository is linked whatever its visibility: the pane warns
         # while it is private, since recipients cannot open it until then.
         prompt = draft_prompt(kind, facts, [c for c in to if c["verified"]] or to, cc, who,
-                              findings, triage, readme, repo_url, _repo_scripts(paper_dir),
-                              _supplementary_files(paper_dir))
+                              findings, "" if image else triage, "" if image else readme, repo_url,
+                              {} if image else _repo_scripts(paper_dir), _supplementary_files(paper_dir), image)
         out, err = _run_claude(prompt, _SYSTEM[kind], draft_model, "", _DRAFT_SCHEMA,
                                _DRAFT_TIMEOUT_S, 3.0, run_cli)
         if err:
@@ -821,7 +871,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         body = str(out.get("body") or "").strip()
         if kind == "email":
             body = place_citation(strip_closing(body), cite.get("plain", "")) + "\n\n" \
-                + email_closing(repo_url, who, foot_plain, sign)
+                + email_closing("" if image else repo_url, who, foot_plain, sign, image=bool(image))
         draft = {
             "kind": kind, "created_at": _iso(_now()), "who": who, "model": draft_model,
             "paper": {k: facts.get(k) for k in ("title", "doi", "journal", "handling_editor")},
@@ -834,6 +884,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
             if foot_plain else {},
             "repo_url": repo_url, "repo_visibility": repo_visibility,
             "contacts_note": note, "sent": None,
+            **({"image_item": str(image.get("item_id") or "")} if image else {}),
         }
         path = paper_dir / DRAFTS_DIRNAME / f"{kind}-{stamp}.json"
         _write_json(path, draft)
@@ -863,15 +914,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--footer", default="", help='JSON {"plain": [...], "html": [...]}: lines under the signature')
     ap.add_argument("--model", default=DRAFT_MODEL, help="drafting model")
     ap.add_argument("--lookup-model", default=LOOKUP_MODEL)
+    ap.add_argument("--image-finding", default="", help="JSON file: the image duplication to draft about")
     a = ap.parse_args(argv)
     split = lambda s: [x.strip() for x in s.split(",") if x.strip()]  # noqa: E731
     try:
         footer = json.loads(a.footer) if a.footer else None
     except ValueError:
         footer = None
+    image = None
+    if a.image_finding:
+        try:
+            image = json.loads(Path(a.image_finding).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            print(json.dumps({"ok": False, "error": f"unreadable image finding: {e}"}))
+            return 2
     rec = run(a.paper_dir, a.kind, split(a.authors) or None, a.who, a.repo_url, a.repo_visibility,
               a.contacts_dir, split(a.exclude), footer, sign=a.sign, draft_model=a.model,
-              lookup_model=a.lookup_model)
+              lookup_model=a.lookup_model, image=image if isinstance(image, dict) else None)
     print(json.dumps({k: v for k, v in rec.items() if k != "draft"}, default=str))
     return 0 if rec.get("ok") else 2
 

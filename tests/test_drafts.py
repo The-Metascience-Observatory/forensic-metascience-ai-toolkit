@@ -347,3 +347,35 @@ def test_the_module_never_sends_or_posts():
         assert banned not in src, banned
     # The one network call is the GET that reads an address's source page.
     assert len(re.findall(r"urllib\.request\.urlopen", src)) == 1
+
+
+IMAGE = {"item_id": "i:ab:1", "kind": "within", "detector_kind": "copy_move",
+         "sentence": "Fig. 2b and Fig. 4c share a region (rotated 90 degrees).",
+         "panels": [{"figure_label": "Fig. 2b", "pages": [3]}, {"figure_label": "Fig. 4c", "pages": [6]}],
+         "captions": {"Fig. 2b": "Control, day 1", "Fig. 4c": "Treated, day 7"},
+         "decision": "confirmed", "note": "Same cells, rotated"}
+
+
+class TestImageFinding:
+    def test_an_image_draft_is_about_the_duplication_with_no_code(self, tmp_path):
+        paper = _paper(tmp_path)
+        cli = FakeCli(draft={"subject": "Question about Fig. 2b and Fig. 4c in A trial", "body": "Dear Editors, ..."})
+        rec = D.run(paper, "email", who="Dan", run_cli=cli, fetch=fetch, image=IMAGE)
+        assert rec["ok"], rec
+        prompt = cli.calls[-1]["prompt"]
+        assert "IMAGE FINDING" in prompt and "Treated, day 7" in prompt and "Same cells, rotated" in prompt
+        assert "Figure 5 values are R draws" not in prompt, "the detector's other findings stay out"
+        assert "set.seed(1)" not in prompt and "REPRODUCTION SCRIPT" not in prompt
+        body = rec["draft"]["body"]
+        assert D.IMAGE_CLOSING in body and "code to reproduce" not in body
+        assert rec["draft"]["subject"] == 'Question about Fig. 2b and Fig. 4c in "A trial"'
+        assert rec["draft"]["image_item"] == "i:ab:1"
+
+    def test_an_image_finding_is_enough_to_draft_from(self, tmp_path):
+        paper = tmp_path / "10.1--img"
+        paper.mkdir()
+        (paper / "metadata.json").write_text(json.dumps({"title": "T", "doi": "10.1/img", "volume": "5", "pages": "1-9"}))
+        rec = D.run(paper, "pubpeer", run_cli=FakeCli(draft={"subject": "", "body": "Panels match."}), image=IMAGE)
+        assert rec["ok"], rec
+        f = D.paper_facts(paper)
+        assert (f["volume"], f["pages"], f["xml_emails"]) == ("5", "1–9", []), "no PDF: no addresses"

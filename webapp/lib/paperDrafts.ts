@@ -139,6 +139,9 @@ export interface JobOptions {
   exclude: string[];
   /** The drafting model (the user's setting); without one, `drafts.py`'s default. */
   model?: DraftModel;
+  /** An image finding to draft about (the image review page): written to a
+   *  file in the paper's drafts folder and passed as `--image-finding`. */
+  image?: Record<string, unknown>;
   /** The user's footer, line for line (`lib/emailFooter.ts`). */
   footer?: { plain: string[]; html: string[] };
 }
@@ -161,7 +164,19 @@ export function jobArgv(paperAbs: string, o: JobOptions): string[] {
     "--footer", JSON.stringify(o.footer && o.footer.plain.length === o.footer.html.length
       ? { plain: o.footer.plain.slice(0, 12), html: o.footer.html.slice(0, 12) } : { plain: [], html: [] }),
     ...(isModel(o.model) ? ["--model", o.model] : []),
+    ...(o.image ? ["--image-finding", imageFile(paperAbs, o.kind)] : []),
   ];
+}
+
+export const imageFile = (paperAbs: string, kind: DraftKind) => path.join(paperAbs, DRAFTS_DIR, `image-finding-${kind}.json`);
+const MAX_IMAGE_JSON = 40_000;
+
+/** The image finding as the job reads it: a plain object, size-capped. */
+export function imageFinding(raw: unknown): Record<string, unknown> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const text = JSON.stringify(raw);
+  if (text.length > MAX_IMAGE_JSON) throw new Error("The image finding is too large to draft from");
+  return JSON.parse(text);
 }
 
 export type Spawner = (argv: string[], logFile: string) => number | undefined;
@@ -177,6 +192,7 @@ export async function startJob(paperAbs: string, o: JobOptions, launch: Spawner)
   // result as this one's; the job then writes its own progress over it.
   const job: DraftJob = { kind: o.kind, state: "starting", pid: null, started_at: new Date().toISOString(), steps };
   await writeJson(jobFile(paperAbs, o.kind), job);
+  if (o.image) await writeJson(imageFile(paperAbs, o.kind), o.image);
   try {
     launch(jobArgv(paperAbs, o), path.join(paperAbs, DRAFTS_DIR, `job-${o.kind}.log`));
   } catch (e) {

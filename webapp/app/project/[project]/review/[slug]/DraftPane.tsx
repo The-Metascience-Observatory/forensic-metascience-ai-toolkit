@@ -20,8 +20,10 @@ const MARK: Record<string, string> = { pending: "·", running: "…", done: "✓
 /** The newest draft of a kind, its job, and the start of a new one. Opening
  *  the pane with no draft and no job starts one: the button that opened it
  *  is the request. Nothing here sends or posts. */
-export function DraftPane({ project, dir, kind, view, exclude, onView, onClose }: {
+export function DraftPane({ project, dir, kind, view, exclude, image, onView, onClose }: {
   project: string; dir: string; kind: DraftKind; view: DraftsView | undefined;
+  /** The image finding to draft about (image review page). */
+  image?: Record<string, unknown>;
   /** Findings the reviewer ruled out, kept out of the draft. */
   exclude: string[];
   onView: (next: DraftsView) => void; onClose: () => void;
@@ -39,7 +41,7 @@ export function DraftPane({ project, dir, kind, view, exclude, onView, onClose }
   const start = async () => {
     setStarting(true); setErr(null);
     try {
-      onView(await postJson<DraftsView>("/api/drafts", { project, dir, kind, exclude, reviewer: readReviewer() }));
+      onView(await postJson<DraftsView>("/api/drafts", { project, dir, kind, exclude, image, reviewer: readReviewer() }));
       setPick(null);
     } catch (e) { setErr(errorMessage(e)); }
     finally { setStarting(false); }

@@ -2,7 +2,7 @@
 
 import type { Artefact } from "@/lib/types/review";
 import { mediaUrl } from "@/lib/mediaUrl";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 /** `/api/sheet`: one worksheet as a grid, with the finding's cells marked. */
 type SheetGrid = {
@@ -17,16 +17,20 @@ type SheetArtefact = Artefact & {
   confidence?: string; highlight_relpath?: string;
 };
 
-export function SpreadsheetPane({ project, slug, dir, artefact, label }: {
+export function SpreadsheetPane({ project, slug, dir, artefact, label, jumpNonce = 0 }: {
   project: string;
   slug: string;
   dir: string;
   artefact: SheetArtefact;
   label: string;
+  /** Goes up on every click on a finding: the finding's own sheet comes back
+   *  to the front, even after the reviewer opened another tab. */
+  jumpNonce?: number;
 }) {
   const [grid, setGrid] = useState<SheetGrid | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const identity = `${project}:${dir}:${artefact.relpath || artefact.basename}:${artefact.sheet || ""}`;
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const identity = `${project}:${dir}:${artefact.relpath || artefact.basename}:${artefact.sheet || ""}:${jumpNonce}`;
   const [selection, setSelection] = useState({ identity, sheet: artefact.sheet || "" });
   const sheet = selection.identity === identity ? selection.sheet : artefact.sheet || "";
   const setSheet = (value: string) => setSelection({ identity, sheet: value });
@@ -65,6 +69,18 @@ export function SpreadsheetPane({ project, slug, dir, artefact, label }: {
     for (const h of grid?.highlights || []) s.add(`${h.r}:${h.c}`);
     return s;
   }, [grid]);
+
+  // Bring the first marked cell to the middle of the grid, across as well as
+  // down: the marked columns are often far to the right of column A. Only the
+  // grid scrolls, never the page around it.
+  useEffect(() => {
+    const box = scroller.current;
+    const cell = box?.querySelector<HTMLElement>("td.hit");
+    if (!box || !cell) return;
+    const b = box.getBoundingClientRect(), c = cell.getBoundingClientRect();
+    box.scrollTop += c.top - b.top - (b.height - c.height) / 2;
+    box.scrollLeft += c.left - b.left - (b.width - c.width) / 2;
+  }, [grid, jumpNonce]);
 
   const download = (rel: string) => mediaUrl(project, dir, rel, null, { download: true });
 
@@ -120,13 +136,12 @@ export function SpreadsheetPane({ project, slug, dir, artefact, label }: {
         </p>
       )}
       {grid?.rows && (
-        <div style={{ overflow: "auto", flex: 1, minHeight: 0 }}>
+        <div ref={scroller} data-sheet-scroller style={{ overflow: "auto", flex: 1, minHeight: 0 }}>
           <table className="sheet">
             {grid.column_labels && <thead><tr><th>Row</th>{grid.column_labels.map((c: string) => <th key={c}>{c}</th>)}</tr></thead>}
             <tbody>
               {grid.rows.map((row: string[], r: number) => (
-                <tr key={r} ref={r === (grid.highlights?.[0]?.r ?? -1)
-                  ? (el) => { el?.scrollIntoView({ block: "center" }); } : undefined}>
+                <tr key={r}>
                   <td className="rowhead">{grid.row_numbers?.[r] ?? r + 1}</td>
                   {row.map((cell: string, c: number) => (
                     <td key={c} className={mark.has(`${r}:${c}`) ? "hit" : undefined}>

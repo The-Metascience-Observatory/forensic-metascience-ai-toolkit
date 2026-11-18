@@ -266,7 +266,9 @@ export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump
           <article
             // A click toggles the card: open it, or close the open one. Its
             // quote, feedback checkboxes and jump buttons stop the click.
-            onClick={() => (focused ? setEngaged(false) : focus(i))}
+            // Either way the source pane returns to the finding's place
+            // (its sheet, after the reviewer browsed other tabs).
+            onClick={() => (focused ? (setEngaged(false), onFocus(i)) : focus(i))}
             aria-expanded={focused}
             style={{
               borderLeft: `3px solid ${

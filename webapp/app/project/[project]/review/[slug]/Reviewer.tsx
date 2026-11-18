@@ -42,6 +42,8 @@ export function Reviewer({ project, slug, dir }: {
   project: string; slug: string; dir?: string | null;
 }) {
   const [focusTargetId, setFocusTargetId] = useState<string | null>(null);
+  /** Counts clicks on findings, so the source panes return to the finding's place. */
+  const [jumpSeq, setJumpSeq] = useState(0);
   const [forceSurface, setForceSurface] = useState<Surface | null>(null);
   /** The reviewer's sticky XML-vs-PDF choice; null until read from storage. */
   const [viewPref, setViewPref] = useState<Surface | null>(null);
@@ -112,7 +114,7 @@ export function Reviewer({ project, slug, dir }: {
   }, []);
 
   const jump = useCallback((t: Target) => {
-    setFocusTargetId(t.id);
+    setFocusTargetId(t.id); setJumpSeq((n) => n + 1);
     setForceSurface(surfaceOf(t));
   }, []);
 
@@ -134,7 +136,7 @@ export function Reviewer({ project, slug, dir }: {
     const targets = issueId ? locById.get(issueId)?.targets : undefined;
     const pref = defaultView(available, viewPref, findingAnchors(targets));
     const t = primaryJumpTarget(targets, pref === "none" ? null : pref);
-    setFocusTargetId(t ? t.id : null);
+    setFocusTargetId(t ? t.id : null); setJumpSeq((n) => n + 1);
     setForceSurface(null);
   }, [locById, issues, data, viewPref]);
 
@@ -405,6 +407,7 @@ export function Reviewer({ project, slug, dir }: {
                   canSwitch={false}
                   onSurface={onSurface}
                   focusTargetId={focusTargetId}
+                  jumpNonce={jumpSeq}
                 />
               </section>
               <div {...pdfSplit.separatorProps} />
@@ -421,6 +424,7 @@ export function Reviewer({ project, slug, dir }: {
                   canSwitch={false}
                   onSurface={onSurface}
                   focusTargetId={focusTargetId}
+                  jumpNonce={jumpSeq}
                 />
               </section>
             </div>
@@ -437,6 +441,7 @@ export function Reviewer({ project, slug, dir }: {
               canSwitch={canToggle(available) && surface !== "sheet"}
               onSurface={onSurface}
               focusTargetId={focusTargetId}
+              jumpNonce={jumpSeq}
             />
           )}
         </section>

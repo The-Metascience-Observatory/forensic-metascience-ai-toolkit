@@ -23,7 +23,7 @@ const EXHIBIT_MAX = 92;
 
 
 export function SourcePane({ project, slug, dir, article, issue, locator, extras,
-  surface, canSwitch, onSurface, focusTargetId }: {
+  surface, canSwitch, onSurface, focusTargetId, jumpNonce = 0 }: {
   project: string;
   slug: string;
   dir: string;
@@ -37,6 +37,8 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
   canSwitch: boolean;
   onSurface: (s: Surface) => void;
   focusTargetId?: string | null;
+  /** Goes up on every click on a finding (the spreadsheet returns to its sheet). */
+  jumpNonce?: number;
 }) {
   const mode = article?.mode || "none";
   const doiUrl = article?.doi_url as string | null;
@@ -270,6 +272,7 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
             dir={dir}
             artefact={sheetArt}
             label={issue ? `F${issue.priority}` : ""}
+            jumpNonce={jumpNonce}
           />
         )}
         {surface === "sheet" && sheetArt && !sheetArt.found && (

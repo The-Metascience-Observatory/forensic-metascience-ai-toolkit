@@ -244,13 +244,29 @@ def citation(facts: dict) -> dict:
     return {"plain": plain, "html": rich}
 
 
+def _quote_title(s: str, title: str) -> str:
+    """The article title in the subject between straight double quotes,
+    whether the model quoted it (straight, curly or single) or not."""
+    t = re.sub(r"\s+", " ", title or "").strip().rstrip(".")
+    if not t:
+        return s
+    q = "\"'\u201c\u201d\u2018\u2019"
+    m = re.search(rf"[{q}]?{re.escape(t)}\.?[{q}]?", s, re.IGNORECASE)
+    if not m:
+        return s
+    inner = re.sub(rf"^[{q}]|[{q}]$", "", m.group(0))
+    return s[:m.start()] + f'"{inner}"' + s[m.end():]
+
+
 def subject_line(subject: str, facts: dict) -> str:
-    """The subject always starts "Question about"; a model subject that
-    does not is replaced by the default form without a figure."""
+    """The subject always starts "Question about" and quotes the article
+    title; a model subject that does not start so is replaced by the default
+    form without a figure."""
     s = re.sub(r"\s+", " ", subject or "").strip()
+    title = facts.get("title") or ""
     if s.lower().startswith("question about"):
-        return "Question about" + s[len("question about"):]
-    return f"Question about source data in {facts.get('title') or 'the article'}"
+        return _quote_title("Question about" + s[len("question about"):], title)
+    return f'Question about source data in "{title}"' if title else "Question about source data in the article"
 
 
 CLOSING_PLAN = ("I plan to post about this finding on PubPeer and on our website in the next week or two "
@@ -572,7 +588,8 @@ Rules, non-negotiable:
   no signature: a fixed closing with all of these is added after your text.
 - Plain text, no markdown.
 - The subject starts with "Question about". Default form: "Question about
-  source data for Fig. 3e in <full article title>", naming the figure(s) or
+  source data for Fig. 3e in \"<full article title>\"" (the title in double
+  quotes), naming the figure(s) or
   table(s) concerned (e.g. "Figs. 5-7"). No accusations.
 """ + _RULES,
     "pubpeer": """You draft one short PubPeer comment for a

@@ -133,8 +133,17 @@ class TestSubjectAndFooter:
     def test_subject_always_starts_question_about(self):
         f = {"title": "A trial"}
         assert D.subject_line("question about source data for Figs. 5-7 in A trial", f) == \
-            "Question about source data for Figs. 5-7 in A trial"
-        assert D.subject_line("Figure 5 concerns", f) == "Question about source data in A trial"
+            'Question about source data for Figs. 5-7 in "A trial"'
+        assert D.subject_line("Figure 5 concerns", f) == 'Question about source data in "A trial"'
+
+    def test_subject_quotes_the_title_once(self):
+        f = {"title": "Flexible piezo-arrays for visual prostheses"}
+        want = 'Question about source data for Fig. 3e in "Flexible piezo-arrays for visual prostheses"'
+        for got in ["Question about source data for Fig. 3e in Flexible piezo-arrays for visual prostheses",
+                    'Question about source data for Fig. 3e in "Flexible piezo-arrays for visual prostheses"',
+                    "Question about source data for Fig. 3e in \u201cflexible piezo-arrays for visual prostheses\u201d"]:
+            assert D.subject_line(got, f).lower() == want.lower()
+        assert D.subject_line("Question about Fig. 2", f) == "Question about Fig. 2"
 
     def test_the_fixed_closing(self):
         c = D.email_closing("https://github.com/o/r", "Dan Elton", ["Founder and Director, The Metascience Observatory"])
@@ -222,7 +231,7 @@ class TestEmail:
         assert saved["body"].endswith(D.CLOSING_PLAN + "\n\nBest regards,\n-- Dan\nFounder, The Observatory")
         assert saved["body"].count("Best regards") == 1, "the model's own closing is replaced"
         assert saved["footer"]["html"] == ['Founder, <a href="https://o.org">The Observatory</a>']
-        assert saved["subject"] == "Question about source data for Fig. 5 in A trial"
+        assert saved["subject"] == 'Question about source data for Fig. 5 in "A trial"'
         assert "OPENING SENTENCE (verbatim" in draft["prompt"]
 
     def test_journal_contacts_are_cached_per_journal(self, tmp_path):

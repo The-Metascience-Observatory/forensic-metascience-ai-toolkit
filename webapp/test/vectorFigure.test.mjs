@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { figureRect, figureShotPages, pdfGraphicRects, MARGIN_PT } from "../lib/vectorFigure.ts";
+import { figureRect, figureShotPages, groupShotPages, pdfGraphicRects, MARGIN_PT } from "../lib/vectorFigure.ts";
 
 const PAGE = { width: 600, height: 800 };
 const VIEW = { transform: [1, 0, 0, -1, 0, 800], width: 600, height: 800 }; // y down
@@ -55,4 +55,15 @@ test("only a detector's own boxes qualify, grouped by page; image findings have 
     [{ page: 4, boxes: [[5, 6, 7, 8]] }, { page: 8, boxes: [[1, 2, 3, 4]] }]);
   assert.deepEqual(figureShotPages("image", targets), []);
   assert.deepEqual(figureShotPages("numeric", undefined), []);
+});
+
+test("a closed group lists its pages before its findings' boxes are read", () => {
+  const loaded = { "a": [{ kind: "pdf_bbox", method: "producer_bbox", page: 9, boxes: [{ x0: 1, y0: 1, x1: 2, y1: 2 }] }] };
+  const members = [
+    { id: "a", kind: "numeric", tool_source: "component", location_basis: { pages: [9] } },
+    { id: "b", kind: "numeric", tool_source: "component", location_basis: { pages: [11, 10] } },
+    { id: "c", kind: "numeric", tool_source: "model_judgement", location_basis: { pages: [3] } },  // an analyst's row: no box
+    { id: "d", kind: "image", tool_source: "component", location_basis: { pages: [4] } },
+  ];
+  assert.deepEqual(groupShotPages(members, (id) => loaded[id]), [9, 10, 11]);
 });

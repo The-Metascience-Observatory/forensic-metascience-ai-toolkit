@@ -103,6 +103,22 @@ export function figureShotPages(kind: string | null | undefined, targets: BoxTar
   return [...byPage].sort((a, b) => a[0] - b[0]).map(([page, boxes]) => ({ page, boxes }));
 }
 
+/** The pages a closed group's findings can be screenshotted on, before
+ *  their details (and boxes) are read: from each row's loaded targets when
+ *  it has them, else from the pages the row is listed under, for a
+ *  detector's own (component) rows only. */
+export function groupShotPages(members: { id: string; kind?: string | null; tool_source?: string;
+  location_basis?: { pages?: number[] } | null }[], targetsOf: (id: string) => BoxTarget[] | undefined): number[] {
+  const pages = new Set<number>();
+  for (const m of members) {
+    if (m.kind === "image") continue;
+    const t = targetsOf(m.id);
+    if (t?.length) for (const { page } of figureShotPages(m.kind, t)) pages.add(page);
+    else if (m.tool_source === "component") for (const p of m.location_basis?.pages || []) pages.add(p);
+  }
+  return [...pages].sort((a, b) => a - b);
+}
+
 const near = (a: Rect, b: Rect, gap: number) =>
   a[0] <= b[2] + gap && b[0] <= a[2] + gap && a[1] <= b[3] + gap && b[1] <= a[3] + gap;
 const union = (a: Rect, b: Rect): Rect =>

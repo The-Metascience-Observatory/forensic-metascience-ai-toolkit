@@ -26,7 +26,9 @@ import { ReadmePane } from "./ReadmePane";
 import { RepoSummary } from "./RepoSummary";
 import { SourcePane } from "./SourcePane";
 import { FigureScreenshot } from "./FigureScreenshot";
-import { figureShotPages } from "@/lib/vectorFigure";
+import { figureShotPages, groupShotPages } from "@/lib/vectorFigure";
+import { getJson } from "@/lib/getJson";
+import type { Issue } from "@/lib/types/review";
 import { usePaperReview } from "./usePaperReview";
 import { useReviewKeys } from "./useReviewKeys";
 import { useRepo } from "@/lib/useRepo";
@@ -375,6 +377,26 @@ export function Reviewer({ project, slug, dir }: {
                                   pdfRelpath={data.article.pdf_relpath} page={page}
                                   boxes={boxes} findingId={iss.id} />
               )) : undefined}
+            groupFigureTool={data.article?.pdf_relpath ? (gid, members) => {
+              const targetsOf = (id: string) => locById.get(id)?.targets as Target[] | undefined;
+              // A member's targets: loaded already, or read from its detail now.
+              const load = async (m: Issue): Promise<Target[]> => targetsOf(m.id) || (m.detail_key == null ? [] :
+                ((await getJson<{ locators?: { locators?: { targets?: Target[] }[] } }>(`/api/workbench?${new URLSearchParams({ method: "issue_detail", project,
+                  finding: String(m.detail_key), ...(m.run ? { run: m.run } : {}) })}`))?.locators?.locators || [])
+                  .flatMap((l) => l.targets || []));
+              return groupShotPages(members, targetsOf).map((page) => (
+                <FigureScreenshot key={page} project={project} dir={paper.dir}
+                                  pdfRelpath={data.article.pdf_relpath} page={page} findingId={gid}
+                                  boxes={async () => {
+                                    const on = members.filter((m) => m.kind !== "image" && (targetsOf(m.id)
+                                      ? figureShotPages(m.kind, targetsOf(m.id)).some((x) => x.page === page)
+                                      : ((m.location_basis as { pages?: number[] } | undefined)?.pages || []).includes(page)));
+                                    const all = await Promise.all(on.map(load));
+                                    return all.flatMap((t, k) => figureShotPages(on[k].kind, t)
+                                      .filter((x) => x.page === page).flatMap((x) => x.boxes));
+                                  }} />
+              ));
+            } : undefined}
           />
           <LoadMore hasMore={hasMore} loading={loadingMore} onMore={loadMore} />
           </div>

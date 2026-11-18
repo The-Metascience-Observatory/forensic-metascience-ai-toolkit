@@ -85,13 +85,15 @@ function emptyMessage(source?: IssueSource | null): string {
 }
 
 /** One group's header: tool, place, count, worst severity. Click to open. */
-function GroupHeader({ group, open, onOpen }: {
+function GroupHeader({ group, open, onOpen, tools }: {
   group: IssueGroup; open: boolean; onOpen: () => void;
+  /** Shown under the header while the group is closed (the figure screenshot). */
+  tools?: ReactNode;
 }) {
   return (
     <div data-group-header={group.id} onClick={onOpen}
          style={{
-           display: "flex", gap: 6, alignItems: "baseline", cursor: "pointer",
+           display: "flex", flexWrap: "wrap", gap: 6, alignItems: "baseline", cursor: "pointer",
            padding: "6px 8px", background: "var(--panel)",
            borderLeft: `3px solid ${typeof group.severity_9 === "number"
              ? sev9Color(group.severity_9) : "var(--line)"}`,
@@ -107,6 +109,12 @@ function GroupHeader({ group, open, onOpen }: {
               title="the worst severity in this group">
           {sev9Label(group.severity_9)}{group.provisional ? "*" : ""}
         </span>
+      )}
+      {tools && (
+        <div style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", gap: 6, cursor: "default" }}
+             onClick={(e) => e.stopPropagation()} data-group-tools>
+          {tools}
+        </div>
       )}
     </div>
   );
@@ -133,7 +141,7 @@ function Stepper({ jumps, focusKey, onJump }: {
 }
 
 export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump,
-  focusTargetId, preferredSurface, source, grouped, onGrouped, figureTool }: {
+  focusTargetId, preferredSurface, source, grouped, onGrouped, figureTool, groupFigureTool }: {
   issues: Issue[];
   at: number;
   review: ReviewState | null;
@@ -149,6 +157,8 @@ export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump
   onGrouped?: (on: boolean) => void;
   /** Per-finding tools shown on the open finding (the PDF figure screenshot). */
   figureTool?: (iss: Issue, targets: Target[]) => ReactNode;
+  /** The same for a closed group, given its findings. */
+  groupFigureTool?: (groupId: string, members: Issue[]) => ReactNode[];
 }) {
   const [hideBelow, setHideBelow] = useState(0);
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -240,9 +250,15 @@ export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump
         // At the group's first VISIBLE finding: "Hide below" may hide its first.
         const firstShown = !!gid && !headed.has(gid);
         if (gid) headed.add(gid);
+        // A closed group offers its findings' figure screenshots (one per
+        // page), so they are reachable without opening the group first.
+        const groupTools = gid && firstShown && !isOpen(gid) && groupFigureTool
+          ? groupFigureTool(gid, entries.filter((e) => e.iss.group?.id === gid).map((e) => e.iss))
+          : null;
         const header = gid && firstShown ? (
           <GroupHeader key={`h-${gid}`} group={iss.group as IssueGroup} open={isOpen(gid)}
-                       onOpen={() => toggleGroup(gid, i)} />
+                       onOpen={() => toggleGroup(gid, i)}
+                       tools={Array.isArray(groupTools) && groupTools.length ? groupTools : null} />
         ) : null;
         if (gid && !isOpen(gid)) return header;
         const saved: IssueReview = review?.issues?.[iss.id] || {};

@@ -57,7 +57,11 @@ async function renderShot(url: string, pageNo: number, boxes: Rect[], view: View
  *  around the box and opens the image findings' crop editor on it, to crop
  *  down, blank, draw boxes, then download or copy a PNG. */
 export function FigureScreenshot({ project, dir, pdfRelpath, page, boxes, findingId }: {
-  project: string; dir: string; pdfRelpath: string; page: number; boxes: Rect[]; findingId: string;
+  project: string; dir: string; pdfRelpath: string; page: number;
+  /** The finding's boxes on this page, or a loader for them (a closed group
+   *  knows its findings' pages before their details, and boxes, are read). */
+  boxes: Rect[] | (() => Promise<Rect[]>);
+  findingId: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +87,9 @@ export function FigureScreenshot({ project, dir, pdfRelpath, page, boxes, findin
     if (!force && content) { setShown(true); return; } // reopen, edits kept
     setBusy(true); setError(null);
     try {
-      const { canvas, detected } = await renderShot(mediaUrl(project, dir, pdfRelpath), page, boxes, nextView, nextMark);
+      const seeds = typeof boxes === "function" ? await boxes() : boxes;
+      if (!seeds.length) throw new Error(`No box was recorded for the findings on p. ${page}.`);
+      const { canvas, detected } = await renderShot(mediaUrl(project, dir, pdfRelpath), page, seeds, nextView, nextMark);
       setFloating(null); setSelection(null); setCopied(false);
       setHistory([canvas]); setView(nextView); setMark(nextMark);
       setNote(nextView === "figure" && !detected

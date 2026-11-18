@@ -16,6 +16,8 @@ import {
   extraPdfArtefact, parseStoredView, sheetArtefact, VIEW_KEY, type Surface,
 } from "@/lib/sourceView";
 import { DraftPane } from "./DraftPane";
+import { PaperVerdictButtons } from "./PaperVerdictButtons";
+import { verdictLabel, whenLabel, type PaperReviewState } from "@/lib/paperVerdict";
 import { SidePane } from "./SidePane";
 import { IssueList } from "./IssueList";
 import { LoadMore } from "./LoadMore";
@@ -188,9 +190,11 @@ export function Reviewer({ project, slug, dir }: {
     window.localStorage.setItem(VIEW_KEY, s);
     setForceSurface(null);
   };
-  const reviewedLine = review?.paper?.reviewed_by
-    ? `reviewed by ${review.paper.reviewed_by} on ${String(review.paper.reviewed_at || "").slice(0, 10)}`
-    : paperStatus === "in_progress" ? "in progress" : "not yet reviewed";
+  const paperReview = review?.paper as PaperReviewState | undefined;
+  const verdictText = paperReview?.verdict_conflict ? "reviewers disagree" : verdictLabel(paperReview?.verdict);
+  const reviewedLine = paperStatus === "complete" && paperReview?.reviewed_by
+    ? `${verdictText ? `${verdictText} · ` : ""}reviewed by ${paperReview.reviewed_by} on ${whenLabel(paperReview.reviewed_at)}`
+    : paperStatus === "complete" ? "reviewed" : paperStatus === "in_progress" ? "in progress" : "not yet reviewed";
   const first = displayFirstAuthor(paper.first_author || paper.authors);
   const cite = citationParts(paper);
   const byline: ReactNode[] = [];
@@ -290,15 +294,8 @@ export function Reviewer({ project, slug, dir }: {
           {/* Paper actions first: they are what a reviewer does with the page. */}
           <div className="paper-actions" data-paper-actions>
             <div className="paper-actions-row">
-              <button
-                className="primary"
-                disabled={paperStatus === "complete"}
-                onClick={() => save({
-                  paper: { status: "complete" },
-                })}
-              >
-                Mark paper reviewed
-              </button>
+              <PaperVerdictButtons paper={review?.paper as PaperReviewState | undefined}
+                                   onVerdict={(v) => save({ decision: v, paper: { status: "complete", verdict: v } })} />
               <button
                 onClick={() => goPaper(data.nav?.next ?? "caught-up")}
                 title={data.nav?.next

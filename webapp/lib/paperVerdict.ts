@@ -1,0 +1,36 @@
+/** A reviewer's verdict on a paper as a whole: the decision of its
+ *  `__paper__` review event (`workbench/repository.paper_state`). */
+export const PAPER_VERDICTS = ["true_issue", "unsure", "false_positive"] as const;
+export type PaperVerdict = (typeof PAPER_VERDICTS)[number];
+
+export const VERDICT_LABEL: Record<PaperVerdict, string> = {
+  true_issue: "Actual issue",
+  unsure: "Unsure",
+  false_positive: "Not an issue",
+};
+
+export const VERDICT_HELP: Record<PaperVerdict, string> = {
+  true_issue: "Actual issue: the data appear different from what the paper states",
+  unsure: "Unsure: reviewed, but no conclusion yet",
+  false_positive: "Not an issue / innocent: the data are what the paper says they are",
+};
+
+export type VerdictRecord = { reviewer?: string | null; verdict: string; at?: string | null };
+
+/** The paper-level review fields the page and the project list read. */
+export type PaperReviewState = {
+  status?: string;
+  verdict?: string | null;
+  verdicts?: VerdictRecord[];
+  verdict_conflict?: boolean;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+};
+
+export const isVerdict = (v: unknown): v is PaperVerdict =>
+  typeof v === "string" && (PAPER_VERDICTS as readonly string[]).includes(v);
+
+export const verdictLabel = (v: unknown) => (isVerdict(v) ? VERDICT_LABEL[v] : "");
+
+/** "2026-11-18 14:02" from an ISO time. */
+export const whenLabel = (at?: string | null) => String(at || "").replace("T", " ").slice(0, 16);

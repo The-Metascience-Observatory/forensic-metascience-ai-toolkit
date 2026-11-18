@@ -23,6 +23,42 @@ LOCAL_METADATA_FIELDS = ('title', 'authors', 'first_author', 'journal', 'year', 
 _local_metadata_cache: dict = {}
 
 
+#: A reviewer's verdict on the paper as a whole, stored as the decision of
+#: its `__paper__` event (and as `extra.verdict`): the data appear different
+#: from what the paper states / unsure / not an issue. Paper events join no
+#: finding, so publication never reads them.
+PAPER_VERDICTS = ('true_issue', 'unsure', 'false_positive')
+
+
+def paper_state(events) -> dict:
+    """The paper-level review from its `__paper__` events: their `extra`
+    fields merged oldest first (status, PubPeer flags), who saved the latest
+    and when, and each reviewer's latest verdict. `verdict` is the agreed one;
+    reviewers who disagree give None and `verdict_conflict`."""
+    events = sorted(events or (), key=lambda e: str(e.get('at') or ''))
+    if not events:
+        return {}
+    out: dict = {}
+    for e in events:
+        out.update(e.get('extra') or {})
+    last = events[-1]
+    out['reviewed_by'] = last.get('reviewer')
+    out['reviewed_at'] = last.get('at')
+    if out.get('status'):
+        out['paper_status'] = out['status']
+    latest = {}
+    for e in events:
+        v = (e.get('extra') or {}).get('verdict')
+        if v in PAPER_VERDICTS:
+            latest[e.get('reviewer')] = {'reviewer': e.get('reviewer'), 'verdict': v, 'at': e.get('at')}
+    verdicts = list(latest.values())
+    kinds = {v['verdict'] for v in verdicts}
+    out['verdicts'] = verdicts
+    out['verdict'] = kinds.pop() if len(kinds) == 1 else None
+    out['verdict_conflict'] = len({v['verdict'] for v in verdicts}) > 1
+    return out
+
+
 def local_metadata(path) -> dict:
     """Title, authors, journal, ... from `<paper folder>/metadata.json`, for a
     paper with no shared catalog record (its folder name was shown as its
@@ -459,7 +495,7 @@ class Repository(SharedImageQueueMixin):
         complete=any(x['status']=='complete' for x in statuses)
         decisions=[e for (uid,item),events in self.decisions.items() if uid in {x['run_uid'] for x in selected} for e in events]
         paper_decisions=[x for x in decisions if x['item']=='__paper__']
-        paper_state=paper_decisions[-1].get('extra',{}) if paper_decisions else {}
+        pstate=paper_state(paper_decisions)
         visit=self.visits.get((project,directory))
         viewed=local.get('viewed')
         if visit:
@@ -493,7 +529,7 @@ class Repository(SharedImageQueueMixin):
                 'n_rng_findings':sum(f.get('producer')=='rng_track' for f in fs) if any(component(r)=='rng_track' for r in selected) else None,
                 'worst_severity_9':max((f.get('severity') or 0 for f in fs),default=None),
                 'verdict':latest.get('verdict') if latest else None,'sources':local.get('sources',{'pdf':False,'xml':False,'state':'not_local'}),
-                'review':{**paper_state,'reviewed':complete or bool(paper_state.get('reviewed')),'n_decisions':len(decisions),'submitted_to_pubpeer':submitted or bool(paper_state.get('submitted_to_pubpeer'))}, 'evidence':[]}
+                'review':{**pstate,'reviewed':complete or bool(pstate.get('reviewed')) or pstate.get('status')=='complete','n_decisions':len(decisions),'submitted_to_pubpeer':submitted or bool(pstate.get('submitted_to_pubpeer'))}, 'evidence':[]}
 
     def papers_page(self,args):
         project=args['project']

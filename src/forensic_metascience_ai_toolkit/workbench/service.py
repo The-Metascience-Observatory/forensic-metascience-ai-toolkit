@@ -17,7 +17,7 @@ import weakref
 from .timing import current, measure
 from .catalog import Catalog, encode, now
 from .remote import Remote, describe_error
-from .repository import Repository, component, page, run_time, db_primary_key
+from .repository import Repository, component, page, paper_state, run_time, db_primary_key
 from .common import run_pipeline
 from .image_mixins import SHARED_QUEUE_METHODS, ImageServiceMixin
 
@@ -345,9 +345,12 @@ class Service(ImageServiceMixin):
         review={'issues':{},'paper':{}}
         for i in issues:
             if i['reviews']['decision']: review['issues'][i['id']]={**i['reviews']['decision'],**(i['reviews']['decision'].get('extra') or {})}
-        if latest:
-            paper_judgment=repo.judgments(latest['run_uid'],'__paper__')['decision']
-            if paper_judgment: review['paper']=paper_judgment.get('extra') or {}
+        # The run paper-level events are saved on: the page posts them to
+        # `latest_run` below, which for a paper with only a component run (an
+        # RNG screen) is that run, not a comprehensive one.
+        paper_run=latest or (selected[-1] if selected else None)
+        if paper_run:
+            review['paper']=paper_state(repo.judgments(paper_run['run_uid'],'__paper__')['history'])
         # Neighbor references contain no findings payloads.
         papers=sorted([x for x in repo.papers.values() if repo.project_name(x)==args['project']],key=lambda x:x.get('dir') or '')
         at=next((i for i,x in enumerate(papers) if x['id']==p['id']),-1)

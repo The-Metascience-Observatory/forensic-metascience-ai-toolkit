@@ -1,5 +1,6 @@
 "use client";
 
+import { verdictLabel, whenLabel } from "@/lib/paperVerdict";
 import { useMemo, useState } from "react";
 
 import { citationLine, displayFirstAuthor } from "@/lib/citation";
@@ -390,11 +391,17 @@ export function ProjectTable({
                 className="review-status"
                 title={
                   p.review.reviewed_by
-                    ? `reviewed by ${p.review.reviewed_by} on ${p.review.reviewed_at}`
+                    ? `reviewed by ${p.review.reviewed_by} on ${whenLabel(p.review.reviewed_at)}`
+                      + (p.review.verdicts?.length ? `\n${p.review.verdicts.map((v) => `${v.reviewer}: ${verdictLabel(v.verdict)}`).join("\n")}` : "")
                     : ""
                 }
               >
                 {status}
+                {(p.review.verdict_conflict || verdictLabel(p.review.verdict)) && (
+                  <strong data-paper-verdict-cell className={`verdict-${p.review.verdict || "conflict"}`}>
+                    {" · "}{p.review.verdict_conflict ? "reviewers disagree" : verdictLabel(p.review.verdict)}
+                  </strong>
+                )}
                 {status === "complete" && p.review.reviewed_by && (
                   <span className="muted"> · {p.review.reviewed_by}</span>
                 )}

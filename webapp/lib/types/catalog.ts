@@ -105,6 +105,10 @@ export interface Paper {
     paper_status?: string;
     reviewed_by?: string | null;
     reviewed_at?: string | null;
+    /** The agreed paper verdict (`lib/paperVerdict`); null when reviewers disagree. */
+    verdict?: string | null;
+    verdict_conflict?: boolean;
+    verdicts?: { reviewer?: string | null; verdict: string; at?: string | null }[];
     n_decisions: number;
     submitted_to_pubpeer?: boolean | null;
     pubpeer_url?: string | null;

@@ -404,6 +404,24 @@ table.sheet td.hit { background: rgba(224, 176, 74, 0.35); outline: 1px solid va
 .pdf-finding-focus {
   box-shadow: inset 3px 0 0 var(--accent);
 }
+/* Another finding's box, painted behind the focused one's. */
+.pdf-finding-other {
+  opacity: 0.55;
+  outline: 1.5px dashed var(--accent);
+}
+.pdf-finding-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translateY(-100%);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 3px 3px 0 0;
+  white-space: nowrap;
+}
 .textLayer.pdf-text-layer {
   position: absolute;
   inset: 0;

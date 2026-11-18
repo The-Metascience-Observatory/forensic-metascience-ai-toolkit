@@ -35,6 +35,8 @@ type DetailKey = ["issue_detail", string, string, string | null];
 
 const REFRESH_MS = 30000;
 const NO_ISSUES: Issue[] = [];
+/** At most this many findings' details are read up front for the PDF's boxes. */
+const MAX_PREFETCH = 40;
 
 /** Findings the list loads first, and how many more each scroll to its end adds. */
 export const FINDINGS_PAGE = 100;
@@ -62,7 +64,7 @@ export function usePaperReview({ project, slug, dir, run, focusFinding }: {
   /** `?run=` and `?finding=` from the URL, read by the caller. */
   run: string | null; focusFinding: string | null;
 }) {
-  const { cache } = useSWRConfig();
+  const { cache, mutate: mutateCache } = useSWRConfig();
   // One list from the top that grows by FINDINGS_PAGE as the reader scrolls
   // (infinite scroll); the service widens it to reach a linked `?finding=`.
   const [limit,setLimit]=useState(FINDINGS_PAGE);
@@ -159,6 +161,23 @@ export function usePaperReview({ project, slug, dir, run, focusFinding }: {
     revalidateOnFocus: false, revalidateIfStale: false, revalidateOnReconnect: false,
   });
 
+  // Every detector-located row's detail (its boxes), read up front so the PDF
+  // can show all of the paper's located figures at once, not only the open
+  // finding's. Each lands in the same cache entry a click would fill.
+  const boxRows = useMemo(() => rows.filter((r) => r.kind !== "image" && r.tool_source === "component"
+    && detailKeyOf(project, r)).slice(0, MAX_PREFETCH), [rows, project]);
+  const prefetchKey = boxRows.length
+    ? ["detail_prefetch", ...boxRows.map((r) => JSON.stringify(detailKeyOf(project, r)))] : null;
+  const prefetch = useSWR(prefetchKey, async () => {
+    await Promise.all(boxRows.map(async (r) => {
+      const key = detailKeyOf(project, r)!;
+      if ((cache.get(unstable_serialize(key)) as State<DetailRead> | undefined)?.data) return;
+      try { await mutateCache(key, await fetchDetail(key), { revalidate: false }); }
+      catch { /* that finding's boxes stay unshown until it is opened */ }
+    }));
+    return Date.now();
+  }, { revalidateOnFocus: false, revalidateIfStale: false, revalidateOnReconnect: false });
+
   const data = useMemo(() => {
     if (!body) return null;
     // Every detail read so far, from the SWR cache (the focused row's is
@@ -186,7 +205,7 @@ export function usePaperReview({ project, slug, dir, run, focusFinding }: {
       ?? (source.error ? { mode: "none", warning: errorMessage(source.error) } : body.article);
     const view: PaperRead = { ...body, article, locators: { locators }, issues: body.issues ? { ...body.issues, issues } : body.issues };
     return view;
-  }, [body, rows, source.data, source.error, detail.data, cache, project]);
+  }, [body, rows, source.data, source.error, detail.data, prefetch.data, cache, project]);
   const issues: Issue[] = data?.issues?.issues ?? NO_ISSUES;
   const review: Review | null = reviewState ?? (body ? body.issues?.review || { issues: {}, paper: {} } : null);
   // A failed refresh keeps the page; only a page that never loaded is an error.

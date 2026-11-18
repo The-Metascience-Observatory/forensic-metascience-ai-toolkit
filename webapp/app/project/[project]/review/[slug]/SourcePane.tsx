@@ -7,6 +7,7 @@ import { HtmlArticlePane } from "./HtmlArticlePane";
 import { PdfPane } from "@/app/components/pdf/PdfPane";
 import { PdfZoomControls } from "./PdfZoomControls";
 import { SpreadsheetPane } from "./SpreadsheetPane";
+import type { OtherBox } from "@/app/components/pdf/paintHits";
 import { jumpable, xmlCells } from "@/lib/targets";
 import {
   extraPdfArtefact, parseStoredZoom, sheetArtefact,
@@ -20,10 +21,13 @@ const EXHIBIT_KEY = "metascience.exhibit";
 const EXHIBIT_DEFAULT = 82;
 const EXHIBIT_MIN = 40;
 const EXHIBIT_MAX = 92;
+/** "0" when the reader turned the other findings' boxes off; on by default. */
+const ALL_BOXES_KEY = "metascience.pdfAllFindings";
+const NO_OTHER: OtherBox[] = [];
 
 
 export function SourcePane({ project, slug, dir, article, issue, locator, extras,
-  surface, canSwitch, onSurface, focusTargetId, jumpNonce = 0 }: {
+  surface, canSwitch, onSurface, focusTargetId, jumpNonce = 0, otherBoxes = NO_OTHER }: {
   project: string;
   slug: string;
   dir: string;
@@ -39,6 +43,8 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
   focusTargetId?: string | null;
   /** Goes up on every click on a finding (the spreadsheet returns to its sheet). */
   jumpNonce?: number;
+  /** Other findings' boxes on the article PDF, shown dimmer behind this one's. */
+  otherBoxes?: OtherBox[];
 }) {
   const mode = article?.mode || "none";
   const doiUrl = article?.doi_url as string | null;
@@ -79,6 +85,17 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
     ? mediaUrl(project, dir, extras.video) : null;
 
   const [zoom, setZoom] = useState(ZOOM_FIT);
+  const [allBoxes, setAllBoxes] = useState(true);
+  useEffect(() => {
+    try { setAllBoxes(window.localStorage.getItem(ALL_BOXES_KEY) !== "0"); } catch { /* default on */ }
+  }, []);
+  const toggleAllBoxes = () => setAllBoxes((on) => {
+    try { window.localStorage.setItem(ALL_BOXES_KEY, on ? "0" : "1"); } catch { /* fine */ }
+    return !on;
+  });
+  // Another finding's boxes are on the article's own PDF, not on a
+  // supplement PDF this finding opens instead.
+  const showOther = allBoxes && !(pdfArt?.found && pdfArt.relpath) ? otherBoxes : NO_OTHER;
   const [revealError, setRevealError] = useState<string | null>(null);
   const [revealing, setRevealing] = useState(false);
   useEffect(() => { setRevealError(null); }, [project, dir]);
@@ -178,6 +195,19 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
             onFit={refit}
             style={{ right: canSwitch ? 108 : 12 }}
           >
+            {otherBoxes.length > 0 && (
+              <button
+                type="button"
+                data-all-findings
+                aria-pressed={allBoxes}
+                className={allBoxes ? "primary" : undefined}
+                onClick={toggleAllBoxes}
+                title={allBoxes ? "Hide the other findings' boxes (dashed)" : "Show every finding's box on the PDF"}
+                aria-label="Show every finding's box on the PDF"
+              >
+                ▦
+              </button>
+            )}
             <button
               type="button"
               // A download of an API media URL, not a page navigation.
@@ -289,6 +319,7 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
             label={issue ? `F${issue.priority}` : ""}
             severity={issue?.severity}
             focusTargetId={focusTargetId}
+            otherBoxes={showOther}
             zoom={zoom}
             refitNonce={refitNonce}
           />

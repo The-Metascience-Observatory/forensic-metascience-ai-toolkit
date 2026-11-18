@@ -27,6 +27,7 @@ import { RepoSummary } from "./RepoSummary";
 import { SourcePane } from "./SourcePane";
 import { FigureScreenshot } from "./FigureScreenshot";
 import { figureShotPages, groupShotPages } from "@/lib/vectorFigure";
+import type { OtherBox } from "@/app/components/pdf/paintHits";
 import { getJson } from "@/lib/getJson";
 import type { Issue } from "@/lib/types/review";
 import { usePaperReview } from "./usePaperReview";
@@ -149,6 +150,13 @@ export function Reviewer({ project, slug, dir }: {
   useEffect(() => {
     jumpPrimary(currentId);
   }, [currentId, jumpPrimary]);
+  // Every other finding's located figure on the PDF, drawn dimmer behind the
+  // open finding's (the PDF pane's ▦ button hides them).
+  const otherBoxes = useMemo<OtherBox[]>(() => issues.flatMap((iss: Issue) => iss.id === currentId ? [] :
+    figureShotPages(iss.kind, locById.get(iss.id)?.targets).flatMap(({ page, boxes }) =>
+      boxes.map(([x0, y0, x1, y1]) => ({ page, x0, y0, x1, y1, label: `F${iss.priority ?? ""}`,
+                                         severity: iss.severity as string | undefined })))),
+  [issues, currentId, locById]);
 
   const goPaper = useCallback((next: NavRef | null | "caught-up") => {
     if (next === "caught-up") {
@@ -438,6 +446,7 @@ export function Reviewer({ project, slug, dir }: {
                   onSurface={onSurface}
                   focusTargetId={focusTargetId}
                   jumpNonce={jumpSeq}
+                  otherBoxes={otherBoxes}
                 />
               </section>
               <div {...pdfSplit.separatorProps} />
@@ -455,6 +464,7 @@ export function Reviewer({ project, slug, dir }: {
                   onSurface={onSurface}
                   focusTargetId={focusTargetId}
                   jumpNonce={jumpSeq}
+                  otherBoxes={otherBoxes}
                 />
               </section>
             </div>
@@ -472,6 +482,7 @@ export function Reviewer({ project, slug, dir }: {
               onSurface={onSurface}
               focusTargetId={focusTargetId}
               jumpNonce={jumpSeq}
+              otherBoxes={otherBoxes}
             />
           )}
         </section>

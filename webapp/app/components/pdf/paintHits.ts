@@ -17,6 +17,12 @@ export type PdfLocator = {
               boxes?: { page?: number; x0: number; y0: number; x1: number; y1: number }[] }[];
 };
 
+/** Another finding's box on the page (PDF points, top-left origin): drawn
+ *  behind the focused finding's, dimmer, tagged with its label, so every
+ *  located figure of the paper shows at once. */
+export type OtherBox = { page: number; x0: number; y0: number; x1: number; y1: number;
+                         label: string; severity?: string };
+
 /** Find-in-PDF hits on the search overlays; scrolls the current one into view. */
 export function paintHits(slots: PageSlot[], matches: Match[], current: number) {
   for (const slot of slots) slot.search.innerHTML = "";
@@ -43,14 +49,41 @@ export function paintHits(slots: PageSlot[], matches: Match[], current: number) 
 /** The finding's boxes, the image duplication polygons and the sticky label
  *  on the page overlays (cleared first). Returns the page the focus is on, or
  *  null, so the caller can decide whether to scroll there. */
-export function paintFindings(slots: PageSlot[], { locator, label, severity, focusTargetId, imageBoxes }: {
+export function paintFindings(slots: PageSlot[], { locator, label, severity, focusTargetId, imageBoxes, otherBoxes = [] }: {
   locator: PdfLocator | null;
   label: string;
   severity?: string;
   focusTargetId?: string | null;
   imageBoxes: ImagePdfBox[];
+  otherBoxes?: OtherBox[];
 }): number | null {
   for (const slot of slots) slot.overlay.innerHTML = "";
+  // Two findings on the same plot share one box and one tag ("F2 · F5").
+  const shared = new Map<string, OtherBox>();
+  for (const b of otherBoxes) {
+    const key = [b.page, b.x0, b.y0, b.x1, b.y1].map((v) => v.toFixed(1)).join(",");
+    const seen = shared.get(key);
+    if (!seen) shared.set(key, { ...b });
+    else if (!seen.label.split(" · ").includes(b.label)) seen.label += ` · ${b.label}`;
+  }
+  for (const box of shared.values()) {
+    const slot = slots[box.page - 1];
+    if (!slot) continue;
+    const sx = slot.vw / slot.unscaledW, sy = slot.vh / slot.unscaledH;
+    const el = document.createElement("div");
+    el.className = "pdf-finding pdf-finding-other";
+    el.dataset.otherFinding = box.label;
+    el.style.left = `${box.x0 * sx}px`;
+    el.style.top = `${box.y0 * sy}px`;
+    el.style.width = `${(box.x1 - box.x0) * sx}px`;
+    el.style.height = `${(box.y1 - box.y0) * sy}px`;
+    el.style.background = SEV_FILL[box.severity || ""] || "rgba(61,143,209,0.25)";
+    const tag = document.createElement("span");
+    tag.className = "pdf-finding-tag";
+    tag.textContent = box.label;
+    el.appendChild(tag);
+    slot.overlay.appendChild(el);
+  }
   const boxes = boxesOf(locator);
   const canBox = boxes.length > 0;
   const focusTid = focusTargetId || null;

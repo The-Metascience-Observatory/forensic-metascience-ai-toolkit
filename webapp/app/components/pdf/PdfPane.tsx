@@ -6,15 +6,19 @@ import type { ImagePdfBox } from "@/lib/imagePdfBoxes";
 import { boxesOf } from "@/lib/targets";
 import { FindBar, useFindShortcut } from "@/app/components/FindBar";
 import { findMatches, type Match, type PageSlot } from "./textLayer";
-import { paintFindings, paintHits, type PdfLocator } from "./paintHits";
+import { paintFindings, paintHits, type OtherBox, type PdfLocator } from "./paintHits";
 import { usePdfDocument } from "./usePdfDocument";
 
 export type DrawnRegion = { page: number; bbox: [number, number, number, number] };
 
+const NO_OTHER: OtherBox[] = [];
+
 export function PdfPane({ url, locator, label, severity, focusTargetId,
-  zoom = 1, refitNonce = 0, imageBoxes = [], onDrawRegion = null }: {
+  zoom = 1, refitNonce = 0, imageBoxes = [], otherBoxes = NO_OTHER, onDrawRegion = null }: {
   url: string;
   imageBoxes?: ImagePdfBox[];
+  /** Other findings' boxes, drawn dimmer behind this finding's. */
+  otherBoxes?: OtherBox[];
   /** While set, dragging on a page draws a box and reports it in PDF points
    *  (top-left origin, the same coordinates as `imageBoxes`). */
   onDrawRegion?: ((region: DrawnRegion) => void) | null;
@@ -96,7 +100,7 @@ export function PdfPane({ url, locator, label, severity, focusTargetId,
 
   useEffect(() => {
     if (!ready) return;
-    const focusPage = paintFindings(pages.current, { locator, label, severity, focusTargetId, imageBoxes });
+    const focusPage = paintFindings(pages.current, { locator, label, severity, focusTargetId, imageBoxes, otherBoxes });
     if (!findOpenRef.current && host.current) {
       const hit = host.current.querySelector("[data-focus='1']")
         || host.current.querySelector("[data-hit='1']");
@@ -107,7 +111,7 @@ export function PdfPane({ url, locator, label, severity, focusTargetId,
         if (el) el.scrollIntoView({ block: "start" });
       }
     }
-  }, [ready, locator, label, severity, focusTargetId, imageBoxes]);
+  }, [ready, locator, label, severity, focusTargetId, imageBoxes, otherBoxes]);
 
   // Box drawing for "record a missed duplication". Screen pixels inside a
   // page map to PDF points by that page's own display scale.

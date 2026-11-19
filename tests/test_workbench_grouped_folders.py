@@ -157,3 +157,34 @@ def test_papers_page_sees_a_folder_moved_after_the_list_was_cached(tmp_path):
                                                      'group': 'top'})['papers']] == []
     finally:
         c.close()
+
+
+def test_papers_page_leaves_out_a_local_only_paper_whose_folder_is_gone(tmp_path):
+    """A paper known only from a local folder mapping, whose folder was merged
+    into another project, is not listed as top level (2026-11-18: three
+    merged PDF-screen papers made "Top level (19)" for 16 folders)."""
+    import shutil
+    root = tmp_path / 'project'
+    _paper(root / 'kept', 'Kept')
+    _paper(root / 'merged', 'Merged')
+    c = Catalog(tmp_path / 'cache.sqlite3')
+    try:
+        c.register_root('project', root)
+        c.map_paper('project', 'kept', root / 'kept')
+        c.map_paper('project', 'merged', root / 'merged')
+        repo = Repository(c)
+        repo.refresh('project', 'latest', None)
+
+        def page(**kw):
+            r = repo.papers_page({'project': 'project', 'limit': 10, 'offset': 0, **kw})
+            return sorted(p['dir'] for p in r['papers'])
+
+        assert page() == ['kept', 'merged']
+        shutil.move(str(root / 'merged'), str(tmp_path / 'elsewhere'))
+        repo._groups_read['project'] -= Repository.GROUPS_TTL + 1
+        assert page() == ['kept'] and page(group='top') == ['kept']
+        assert c.unmap_paper('project', 'merged') == {'removed': 1}
+        assert c.unmap_paper('project', 'merged') == {'removed': 0}
+        assert [d for _, d, _, _ in c.local_papers('project')] == ['kept']
+    finally:
+        c.close()

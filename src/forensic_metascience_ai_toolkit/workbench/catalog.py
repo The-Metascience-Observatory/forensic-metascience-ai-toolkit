@@ -294,6 +294,14 @@ create table if not exists project_flags(project text primary key,body text not 
             self.generation += 1
         return {'path':str(target)}
 
+    def unmap_paper(self, project, directory):
+        """Forget a local folder mapping, e.g. after the folder was merged into
+        another project. A shared paper record of the same name is untouched."""
+        with self.lock, self.db:
+            n = self.db.execute('delete from papers_local where project=? and dir=?', [project, directory]).rowcount
+            if n: self.generation += 1
+        return {'removed': n}
+
     def known_paper(self, project, directory):
         """Whether `directory` is recorded as a paper of `project`: a locally
         indexed folder, or a shared paper record of the corpus of that name."""

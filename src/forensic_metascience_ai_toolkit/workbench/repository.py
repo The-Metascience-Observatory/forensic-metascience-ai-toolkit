@@ -158,7 +158,7 @@ class Repository(SharedImageQueueMixin):
         self.feed_pages={}
         self._grouped={}
         self._root_paths={}
-        self._groups_read={}
+        self._groups_read={}; self._local_only={}; self._gone={}
         self.version=version
         self.scope=scope
 
@@ -560,21 +560,33 @@ class Repository(SharedImageQueueMixin):
         if project not in self.paper_pages:
             rows=[self.paper_row(p) for p in self.papers.values() if self.project_name(p)==project]
             known={r['dir'] for r in rows}
+            local_only=set()
             for (proj,d),(body,path) in self.local.items():
                 if proj==project and d not in known:
                     rows.append(self.paper_row(self.resolve_paper(proj, directory=d)))
+                    local_only.add(d)
             self.paper_pages[project]=rows
-            self._groups_read[project]=time.monotonic()
+            self._local_only[project]=local_only
+            self._groups_read[project]=0
         # The triage moves paper folders into grouping folders on disk, which
         # does not change the catalog, so the cached rows would keep the old
         # group until the next catalog change. Re-read the groups from disk
         # at most every GROUPS_TTL seconds (a stat per row and one listing).
+        # A paper known only from a local folder mapping (no shared record)
+        # whose folder is gone is left out: its folder was merged into another
+        # project or removed (2026-11-17, three PDF-screen papers merged into
+        # rng_europepmc_screen were listed as "Top level" with no folder).
         if time.monotonic()-self._groups_read.get(project,0)>self.GROUPS_TTL:
             self._grouped.pop(project,None); self._root_paths.pop(project,None)
+            gone=set()
             for r in self.paper_pages[project]:
-                r['folder_group']=self.folder_group(project,r['dir'],self.local.get((project,r['dir']),({},None))[1])
+                stored=self.local.get((project,r['dir']),({},None))[1]
+                r['folder_group']=self.folder_group(project,r['dir'],stored)
+                if r['dir'] in self._local_only.get(project,()) and not self.paper_folder(project,r['dir'],stored):
+                    gone.add(r['dir'])
+            self._gone[project]=gone
             self._groups_read[project]=time.monotonic()
-        rows=list(self.paper_pages[project])
+        rows=[r for r in self.paper_pages[project] if r['dir'] not in self._gone.get(project,())]
         search=str(args.get('q') or '').lower()
         if search: rows=[r for r in rows if search in ' '.join(str(r.get(k) or '') for k in ('title','doi','dir','authors')).lower()
                         or matches_paper_folder({'paper': {'dir': r.get('dir')}}, search)]

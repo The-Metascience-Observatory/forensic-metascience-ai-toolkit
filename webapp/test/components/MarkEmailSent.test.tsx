@@ -4,7 +4,7 @@ import { useState } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { EmailSentPanel, MarkEmailSentButton } from "@/app/project/[project]/review/[slug]/MarkEmailSent";
+import { EmailSentPanel, MarkEmailSentButton, MarkPubpeerDoneButton } from "@/app/project/[project]/review/[slug]/MarkEmailSent";
 
 type Call = { url: string; method: string; body: Record<string, unknown> };
 const DRAFT = { uid: "authors_emailed:10.1/x:email-1.json", kind: "authors_emailed", on: "2026-11-17", by: "Dan", source: "draft" };
@@ -62,4 +62,32 @@ test("with nobody ticked there is nothing to record", () => {
   fireEvent.click(screen.getByLabelText(/journal editors/));
   fireEvent.click(screen.getByLabelText(/authors/));
   expect((screen.getByRole("button", { name: "Record" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+function BothHarness() {
+  const [mode, setMode] = useState<"email" | "pubpeer" | null>(null);
+  const toggle = (m: "email" | "pubpeer") => setMode((o) => (o === m ? null : m));
+  return (
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <MarkEmailSentButton open={mode === "email"} onToggle={() => toggle("email")} />
+      <MarkPubpeerDoneButton open={mode === "pubpeer"} onToggle={() => toggle("pubpeer")} />
+      <EmailSentPanel project="p" dir="10.1--x" open={mode !== null} mode={mode || "email"} onClose={() => setMode(null)} />
+    </SWRConfig>
+  );
+}
+
+test("Mark PubPeer done records the post date and lists it with the emails", async () => {
+  const POSTED = { uid: "pubpeer_submitted:10.1/x:manual:2026-11-19", kind: "pubpeer_submitted", on: "2026-11-19", by: "Dan", source: "manual" };
+  const calls = stub((c) => c.method === "POST" ? { doi: "10.1/x", events: [MANUAL, POSTED] } : { doi: "10.1/x", events: [MANUAL] });
+  render(<BothHarness />);
+  fireEvent.click(screen.getByRole("button", { name: "Mark PubPeer done" }));
+  expect(screen.queryByLabelText(/journal editors/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Date the comment was posted"), { target: { value: "2026-11-19" } });
+  fireEvent.click(screen.getByRole("button", { name: "Record" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+  expect(calls.find((c) => c.method === "POST")).toMatchObject({
+    url: "/api/email-sent", body: { mark: ["pubpeer"], date: "2026-11-19" },
+  });
+  await screen.findByText(/PubPeer posted 2026-11-19 by Dan/);
+  expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(2);
 });

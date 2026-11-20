@@ -25,10 +25,11 @@ export async function POST(req: Request) {
     const who = identity(req)?.name || String(body.reviewer || "");
     const { to, cc, subject, body: text, sent } = body;
     let draft = await saveDraft(paperAbs, body.name, { to, cc, subject, body: text, sent }, who);
-    // An email marked sent (or unmarked) becomes status events in the
+    // An email marked sent or a PubPeer comment marked posted (or either
+    // unmarked) becomes status events in the
     // findings database and a refreshed site snapshot; the draft says how
     // that went. Nothing is pushed anywhere.
-    if (typeof sent === "boolean" && draft.kind === "email") {
+    if (typeof sent === "boolean") {
       draft = await recordSent(paperAbs, draft, sent, who,
         (args) => pyModuleJson("forensic_metascience_ai_toolkit.draft_sent", args, { timeoutMs: 120_000 }));
     }

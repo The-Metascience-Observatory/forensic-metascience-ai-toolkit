@@ -154,7 +154,7 @@ function DraftEditor({ project, dir, draft, onSaved }: {
     try {
       onSaved(await postJson<Draft>("/api/drafts/save", { ...payload(), ...extra }));
       setFailed(null);
-      // The page's list of recorded emails ("Mark email sent") includes this draft's.
+      // The page's list of recorded emails and PubPeer posts includes this draft's.
       if (typeof extra.sent === "boolean") void mutate(emailSentKey(project, dir));
     } catch (e) {
       setErr(`${auto ? "Not saved: " : ""}${errorMessage(e)}`);
@@ -315,14 +315,17 @@ function DraftEditor({ project, dir, draft, onSaved }: {
           </label>
         )}
       </div>
-      {email && draft.sent?.db && <SentRecordLine rec={draft.sent.db} />}
+      {draft.sent?.db && <SentRecordLine rec={draft.sent.db} />}
     </div>
   );
 }
 
-const EVENT: Record<string, string> = { journal_emailed: "Journal emailed", authors_emailed: "Authors emailed" };
+const EVENT: Record<string, string> = {
+  journal_emailed: "Journal emailed", authors_emailed: "Authors emailed", pubpeer_submitted: "PubPeer posted",
+};
 
-/** How recording the sent email went: the database events, the site data. */
+/** How recording the sent email (or posted comment) went: the database
+ *  events, the site data. */
 function SentRecordLine({ rec }: { rec: SentRecord }) {
   if (rec.error) return <p className="draft-small" role="alert" style={{ color: "var(--sev-impossible)" }}>{rec.error}</p>;
   const events = (rec.events || []).map((k) => EVENT[k] || k);

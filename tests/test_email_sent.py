@@ -94,3 +94,17 @@ def test_a_database_failure_is_reported_not_raised(tmp_path):
     out = E.run(_paper(tmp_path), "mark", ["journal"], None, connect=_connect(FakeConn(fail="connection refused")),
                 snapshot=lambda d: snaps.append(d))
     assert "connection refused" in out["error"] and snaps == []
+
+
+def test_mark_pubpeer_done_adds_one_pubpeer_submitted_event_that_can_be_undone(tmp_path):
+    conn = FakeConn()
+    paper = _paper(tmp_path)
+    out = E.run(paper, "mark", ["pubpeer"], "2026-11-19", "Dan", site=tmp_path,
+                connect=_connect(conn), snapshot=lambda d: {})
+    inserts = [p for sql, p in conn.calls if sql.startswith("insert into outreach_events")]
+    assert [(p[2], str(p[3]), p[7]) for p in inserts] == [
+        ("pubpeer_submitted", "2026-11-19", "pubpeer_submitted:10.1038/x_1:manual:2026-11-19")]
+    assert out["marked"] == ["pubpeer_submitted"]
+    out = E.run(paper, "undo", uid="pubpeer_submitted:10.1038/x_1:manual:2026-11-19", site=tmp_path,
+                connect=_connect(FakeConn()), snapshot=lambda d: {})
+    assert out["undone"] == 1

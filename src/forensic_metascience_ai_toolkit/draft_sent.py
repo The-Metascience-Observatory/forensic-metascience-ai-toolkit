@@ -1,5 +1,5 @@
-"""Record a sent email draft as status events of the paper, then refresh the
-public findings site's snapshot.
+"""Record a sent email draft (or a posted PubPeer comment draft) as status
+events of the paper, then refresh the public findings site's snapshot.
 
 The review workbench's "Email sent" button calls this after it marks a draft
 sent (`webapp/app/api/drafts/save`). It
@@ -8,7 +8,8 @@ sent (`webapp/app/api/drafts/save`). It
    `authors_emailed` (when any author address was ticked) to
    `outreach_events`, dated the day the draft was marked sent; the event
    ids name the draft, so marking it again changes nothing and "Undo" voids
-   exactly these rows;
+   exactly these rows. A PubPeer draft marked posted adds
+   `pubpeer_submitted` the same way;
 2. rewrites the snapshot in the site checkout's `data/`
    (`publication.write_snapshot`). Committing and pushing the site stay
    with the person: nothing here reaches the public site.
@@ -33,7 +34,7 @@ from pathlib import Path
 from . import publication as P
 
 SITE_REPO = "scaling-forensic-metascience"
-NAME = re.compile(r"^email-[\w.-]+\.json$")
+NAME = re.compile(r"^(?:email|pubpeer)-[\w.-]+\.json$")
 
 
 def site_dir(repo_root: Path | None = None) -> Path:
@@ -47,7 +48,10 @@ def site_dir(repo_root: Path | None = None) -> Path:
 
 
 def kinds_for(draft: dict) -> list[str]:
-    """The events a sent email stands for: who it actually went to."""
+    """The events a sent email stands for: who it actually went to. A posted
+    PubPeer comment stands for one event."""
+    if draft.get("kind") == "pubpeer":
+        return ["pubpeer_submitted"]
     out = []
     if any(c.get("selected") for c in draft.get("to") or []):
         out.append("journal_emailed")
@@ -64,7 +68,8 @@ def record(conn, draft: dict, draft_name: str, sent: bool, who: str = "") -> lis
     """Add (sent) or void (unsent) this draft's events; returns the kinds touched."""
     doi = P.norm_doi(str((draft.get("paper") or {}).get("doi") or ""))
     if not sent:
-        uids = [event_uid(k, doi, draft_name) for k in ("journal_emailed", "authors_emailed")]
+        kinds = ("pubpeer_submitted",) if draft.get("kind") == "pubpeer" else ("journal_emailed", "authors_emailed")
+        uids = [event_uid(k, doi, draft_name) for k in kinds]
         rows = conn.execute(
             "update outreach_events set voided_at=now() where event_uid = any(%s) and voided_at is null "
             "returning kind", (uids,)).fetchall()
@@ -95,7 +100,7 @@ def refresh_snapshot(out: dict, site: str | Path | None = None, snapshot=None) -
 def run(paper_dir: str | Path, draft_name: str, sent: bool, who: str = "",
         site: str | Path | None = None, connect=None, snapshot=None) -> dict:
     if not NAME.match(draft_name):
-        raise ValueError("not an email draft")
+        raise ValueError("not an email or PubPeer draft")
     file = Path(paper_dir) / "drafts" / draft_name
     draft = json.loads(file.read_text(encoding="utf-8"))
     out: dict = {"at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "sent": sent}

@@ -6,12 +6,14 @@ import useSWR from "swr";
 import { readReviewer } from "@/app/ReviewerChip";
 
 export type EmailEvent = {
-  uid: string; kind: "journal_emailed" | "authors_emailed"; on: string; by: string;
+  uid: string; kind: "journal_emailed" | "authors_emailed" | "pubpeer_submitted"; on: string; by: string;
   source: "manual" | "draft" | "other";
 };
 type View = { doi?: string; events?: EmailEvent[]; error?: string; snapshot_error?: string };
 
-const LABEL = { journal_emailed: "Journal emailed", authors_emailed: "Authors emailed" } as const;
+const LABEL = {
+  journal_emailed: "Journal emailed", authors_emailed: "Authors emailed", pubpeer_submitted: "PubPeer posted",
+} as const;
 export const emailSentKey = (project: string, dir: string) =>
   `/api/email-sent?project=${encodeURIComponent(project)}&dir=${encodeURIComponent(dir)}`;
 const today = () => {
@@ -36,10 +38,21 @@ export function MarkEmailSentButton({ open, onToggle }: { open: boolean; onToggl
   );
 }
 
-/** The form and the paper's recorded emails (from this button and from
- *  drafts marked sent). A mark made here can be undone here. */
-export function EmailSentPanel({ project, dir, open, onClose }: {
-  project: string; dir: string; open: boolean; onClose: () => void;
+/** The PubPeer button: opens a short form (when the comment was posted). */
+export function MarkPubpeerDoneButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" onClick={onToggle} aria-pressed={open} data-mark-pubpeer-done
+            title="Record that you posted a comment about this paper on PubPeer. It goes into the findings database (shown on the findings site's dashboard).">
+      Mark PubPeer done
+    </button>
+  );
+}
+
+/** The form and the paper's recorded emails and PubPeer posts (from these
+ *  buttons and from drafts marked sent or posted). A mark made here can be
+ *  undone here. `mode` picks the form: who was emailed, or the PubPeer post. */
+export function EmailSentPanel({ project, dir, open, onClose, mode = "email" }: {
+  project: string; dir: string; open: boolean; onClose: () => void; mode?: "email" | "pubpeer";
 }) {
   const key = emailSentKey(project, dir);
   const { data, error, mutate } = useSWR<View>(key, getJson, { revalidateOnFocus: true });
@@ -68,7 +81,8 @@ export function EmailSentPanel({ project, dir, open, onClose }: {
   }
 
   const events = data?.events || [];
-  const picked = (Object.keys(who) as (keyof typeof who)[]).filter((k) => who[k]);
+  const pubpeer = mode === "pubpeer";
+  const picked: string[] = pubpeer ? ["pubpeer"] : (Object.keys(who) as (keyof typeof who)[]).filter((k) => who[k]);
   return (
     <div data-email-sent style={{ flexBasis: "100%", fontSize: 12 }}>
       {open && (
@@ -78,13 +92,16 @@ export function EmailSentPanel({ project, dir, open, onClose }: {
                 e.preventDefault();
                 if (await post({ mark: picked, date })) onClose();
               }}>
-          <span style={{ fontWeight: 600 }}>Emailed:</span>
-          <label><input type="checkbox" checked={who.journal}
-                        onChange={(e) => setWho((w) => ({ ...w, journal: e.target.checked }))} /> journal editors</label>
-          <label><input type="checkbox" checked={who.authors}
-                        onChange={(e) => setWho((w) => ({ ...w, authors: e.target.checked }))} /> authors</label>
+          {pubpeer ? <span style={{ fontWeight: 600 }}>Posted on PubPeer</span> : <>
+            <span style={{ fontWeight: 600 }}>Emailed:</span>
+            <label><input type="checkbox" checked={who.journal}
+                          onChange={(e) => setWho((w) => ({ ...w, journal: e.target.checked }))} /> journal editors</label>
+            <label><input type="checkbox" checked={who.authors}
+                          onChange={(e) => setWho((w) => ({ ...w, authors: e.target.checked }))} /> authors</label>
+          </>}
           <label>on <input type="date" value={date} max={today()} required
-                           onChange={(e) => setDate(e.target.value)} aria-label="Date the email was sent" /></label>
+                           onChange={(e) => setDate(e.target.value)}
+                           aria-label={pubpeer ? "Date the comment was posted" : "Date the email was sent"} /></label>
           <button type="submit" className="primary" disabled={busy || picked.length === 0}>
             {busy ? "Recording…" : "Record"}
           </button>
@@ -97,7 +114,7 @@ export function EmailSentPanel({ project, dir, open, onClose }: {
             <span key={ev.uid || i}>
               {i > 0 ? " · " : ""}
               {LABEL[ev.kind] || ev.kind} {ev.on}{ev.by ? ` by ${ev.by}` : ""}
-              {ev.source === "draft" && " (draft marked sent)"}
+              {ev.source === "draft" && (ev.kind === "pubpeer_submitted" ? " (draft marked posted)" : " (draft marked sent)")}
               {ev.source === "manual" && (
                 <> <button type="button" disabled={busy}
                            style={{ fontSize: 11, padding: "0 4px" }}

@@ -8,7 +8,7 @@ import { paperAbsDir } from "@/lib/store";
 export const dynamic = "force-dynamic";
 
 const MOD = "forensic_metascience_ai_toolkit.email_sent";
-const WHO = new Set(["journal", "authors"]);
+const WHO = new Set(["journal", "authors", "pubpeer"]);
 
 function reply(out: unknown) {
   const o = (out || {}) as { refused?: string };
@@ -16,8 +16,9 @@ function reply(out: unknown) {
     : Response.json(out, { headers: { "cache-control": "no-store" } });
 }
 
-/** The paper's "journal emailed" / "authors emailed" events, from drafts
- *  marked sent and from the "Mark email sent" button. */
+/** The paper's "journal emailed" / "authors emailed" / "PubPeer posted"
+ *  events, from drafts marked sent or posted and from the "Mark email sent"
+ *  and "Mark PubPeer done" buttons. */
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const project = url.searchParams.get("project") || "";
@@ -29,7 +30,8 @@ export async function GET(req: Request) {
   } catch (e) { return jsonError(e); }
 }
 
-/** Record that the journal and/or the authors were emailed (`mark`, with an
+/** Record that the journal and/or the authors were emailed, or that a
+ *  PubPeer comment was posted (`mark`, with an
  *  optional `date`), or undo such a mark (`undo`: its event id). Nothing is
  *  sent; the site snapshot is refreshed but not pushed. */
 export async function POST(req: Request) {
@@ -43,7 +45,7 @@ export async function POST(req: Request) {
   const marks = Array.isArray(body.mark) ? body.mark.filter((w) => WHO.has(w)) : [];
   const date = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : "";
   const undo = typeof body.undo === "string" && /^[\w.:/()-]{1,300}$/.test(body.undo) ? body.undo : "";
-  if (!marks.length && !undo) return Response.json({ error: "say who was emailed (journal, authors), or which mark to undo" }, { status: 400 });
+  if (!marks.length && !undo) return Response.json({ error: "say what was done (journal, authors, pubpeer), or which mark to undo" }, { status: 400 });
   try {
     const paperAbs = await paperAbsDir(body.project, body.dir);
     const who = (identity(req)?.name || String(body.reviewer || "")).replace(/[\r\n]+/g, " ").slice(0, 80);

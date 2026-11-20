@@ -92,3 +92,21 @@ def test_the_site_is_found_beside_the_toolkit(tmp_path, monkeypatch):
     assert S.site_dir(tmp_path / "AA" / "toolkit") == (tmp_path / "website" / "scaling-forensic-metascience").resolve()
     monkeypatch.setenv("METASCIENCE_FORENSICS_SITE_DIR", str(tmp_path / "s"))
     assert S.site_dir() == (tmp_path / "s").resolve()
+
+
+def test_a_posted_pubpeer_draft_records_pubpeer_submitted_and_undo_voids_it(tmp_path):
+    name = "pubpeer-20261120-100000.json"
+    paper = tmp_path / "10.1038--x"
+    (paper / "drafts").mkdir(parents=True)
+    (paper / "drafts" / name).write_text(json.dumps({
+        "kind": "pubpeer", "paper": {"doi": "10.1038/X_1"}, "to": [], "cc": [{"email": "a@u.edu", "selected": True}],
+        "sent": {"at": "2026-11-20T09:00:00Z", "by": "Dan"}}))
+    conn = FakeConn()
+    out = S.run(paper, name, True, "Dan", tmp_path, connect=_connect(conn), snapshot=lambda d: {})
+    assert out["events"] == ["pubpeer_submitted"]
+    inserts = [p for sql, p in conn.calls if sql.startswith("insert into outreach_events")]
+    assert [(p[2], str(p[3]), p[7]) for p in inserts] == [
+        ("pubpeer_submitted", "2026-11-20", f"pubpeer_submitted:10.1038/x_1:{name}")]
+    conn = FakeConn()
+    S.run(paper, name, False, "Dan", tmp_path, connect=_connect(conn), snapshot=lambda d: {})
+    assert f"pubpeer_submitted:10.1038/x_1:{name}" in conn.calls[0][1][0]

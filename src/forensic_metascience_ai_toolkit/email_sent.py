@@ -1,7 +1,9 @@
-"""The review page's "Mark email sent" button: record that the journal and/or
-the authors were emailed about a paper, without a draft.
+"""The review page's "Mark email sent" and "Mark PubPeer done" buttons:
+record that the journal and/or the authors were emailed about a paper, or
+that a comment was posted on PubPeer, without a draft.
 
-Each mark is a `journal_emailed` / `authors_emailed` row in `outreach_events`
+Each mark is a `journal_emailed` / `authors_emailed` / `pubpeer_submitted`
+row in `outreach_events`
 (the status events the findings site and its dashboard read), dated the day
 the person gives. Its event id is `<kind>:<doi>:manual:<date>`, so marking
 the same day twice changes nothing, and "Undo" voids exactly that row. After
@@ -9,11 +11,11 @@ a change the site checkout's snapshot (`data/`) is rewritten, as for a sent
 draft (`draft_sent.py`); committing and pushing the site stay with the person.
 
     python -m forensic_metascience_ai_toolkit.email_sent <paper_dir> --list
-    python -m forensic_metascience_ai_toolkit.email_sent <paper_dir> --mark journal,authors
+    python -m forensic_metascience_ai_toolkit.email_sent <paper_dir> --mark journal,authors|pubpeer
         [--date YYYY-MM-DD] [--who NAME] [--site-dir DIR]
     python -m forensic_metascience_ai_toolkit.email_sent <paper_dir> --undo EVENT_UID [--site-dir DIR]
 
-Prints JSON: the paper's DOI, its email events (drafts' and manual ones, voided
+Prints JSON: the paper's DOI, its email and PubPeer events (drafts' and manual ones, voided
 ones left out) and, after a change, how the snapshot went. A database failure
 is reported in `error`, never raised.
 """
@@ -28,7 +30,7 @@ from pathlib import Path
 from . import draft_sent as D
 from . import publication as P
 
-KINDS = {"journal": "journal_emailed", "authors": "authors_emailed"}
+KINDS = {"journal": "journal_emailed", "authors": "authors_emailed", "pubpeer": "pubpeer_submitted"}
 
 
 def paper_doi(paper_dir: Path) -> str:
@@ -66,7 +68,7 @@ def mark(conn, doi: str, who: list[str], day: str, actor: str = "") -> list[str]
 def undo(conn, doi: str, uid: str) -> int:
     # Only this paper's manual email marks; a draft's are undone on the draft.
     if not any(uid == manual_uid(k, doi, uid.rsplit(":", 1)[-1]) for k in KINDS.values()):
-        raise ValueError("only an email mark made with this button can be undone here")
+        raise ValueError("only a mark made with this button can be undone here")
     return conn.execute("update outreach_events set voided_at=now() where event_uid=%s and voided_at is null",
                         (uid,)).rowcount
 
@@ -77,7 +79,7 @@ def run(paper_dir: str | Path, action: str, who: list[str] | None = None, day: s
     out: dict = {"doi": doi}
     if action == "mark":
         if not who or any(w not in KINDS for w in who):
-            raise ValueError(f"say who was emailed: {', '.join(KINDS)}")
+            raise ValueError(f"say what was done: {', '.join(KINDS)}")
         day = day or dt.date.today().isoformat()
         dt.date.fromisoformat(day)
         if day > dt.date.today().isoformat():
@@ -104,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("paper_dir")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--list", action="store_true")
-    g.add_argument("--mark", metavar="WHO", help="journal, authors or journal,authors")
+    g.add_argument("--mark", metavar="WHO", help="journal, authors, pubpeer, or a comma list")
     g.add_argument("--undo", metavar="EVENT_UID")
     ap.add_argument("--date", default=None)
     ap.add_argument("--who", default="")

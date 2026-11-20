@@ -16,7 +16,7 @@ import {
   extraPdfArtefact, findingAnchors, parseStoredView, sheetArtefact, VIEW_KEY, type Surface,
 } from "@/lib/sourceView";
 import { DraftPane } from "./DraftPane";
-import { EmailSentPanel, MarkEmailSentButton } from "./MarkEmailSent";
+import { EmailSentPanel, MarkEmailSentButton, MarkPubpeerDoneButton } from "./MarkEmailSent";
 import { PaperVerdictButtons } from "./PaperVerdictButtons";
 import { verdictLabel, whenLabel, type PaperReviewState } from "@/lib/paperVerdict";
 import { SidePane } from "./SidePane";
@@ -64,7 +64,9 @@ export function Reviewer({ project, slug, dir }: {
    *  opened stays mounted while closed, so an unsaved edit survives. */
   const [readmeOpen, setReadmeOpen] = useState(false);
   const [draftOpen, setDraftOpen] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
-  const [emailSentOpen, setEmailSentOpen] = useState(false);
+  // "Mark email sent" / "Mark PubPeer done": one form open at a time, over one list of marks.
+  const [markOpen, setMarkOpen] = useState<"email" | "pubpeer" | null>(null);
+  const toggleMark = (m: "email" | "pubpeer") => setMarkOpen((o) => (o === m ? null : m));
   const [draftMounted, setDraftMounted] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
   const paneRowRef = useRef<HTMLDivElement>(null);
   const sidePanesOpen = Number(draftOpen.email) + Number(draftOpen.pubpeer) + Number(readmeOpen);
@@ -327,9 +329,10 @@ export function Reviewer({ project, slug, dir }: {
                       title="Draft a PubPeer comment. You paste and post it on PubPeer yourself.">
                 Draft PubPeer comment
               </button>
-              {repoDir && <MarkEmailSentButton open={emailSentOpen} onToggle={() => setEmailSentOpen((o) => !o)} />}
-              {repoDir && <EmailSentPanel project={project} dir={String(repoDir)} open={emailSentOpen}
-                                          onClose={() => setEmailSentOpen(false)} />}
+              {repoDir && <MarkEmailSentButton open={markOpen === "email"} onToggle={() => toggleMark("email")} />}
+              {repoDir && <MarkPubpeerDoneButton open={markOpen === "pubpeer"} onToggle={() => toggleMark("pubpeer")} />}
+              {repoDir && <EmailSentPanel project={project} dir={String(repoDir)} open={markOpen !== null}
+                                          mode={markOpen || "email"} onClose={() => setMarkOpen(null)} />}
             </div>
             {/* The verdict sits under the actions, above the repo card. */}
             <div className="paper-actions-row" style={{ marginTop: 8 }}>

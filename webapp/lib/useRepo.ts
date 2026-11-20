@@ -25,8 +25,8 @@ export type RepoView = {
 };
 
 /** Where the page loads one overlay figure of the paper's repository from. */
-export const figureUrl = (project: string, dir: string, name: string) =>
-  `/api/repo/figure?${new URLSearchParams({ project, dir, name })}`;
+export const figureUrl = (project: string, dir: string, name: string, download = false) =>
+  `/api/repo/figure?${new URLSearchParams({ project, dir, name, ...(download ? { download: "1" } : {}) })}`;
 
 /** The paper's reproduction repository. `set` replaces the cached view with
  *  the one a write returned, so the page never shows a stale state. */

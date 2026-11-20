@@ -48,3 +48,12 @@ test("'View figure' is drawn on every paper and greyed when the repo has no over
   rerender(<RepoActions info={info(["a.png", "b.png", "c.png"])} readmeOpen={false} onReadme={() => {}} figuresOpen={false} onFigures={onFigures} />);
   expect(screen.getByRole("button", { name: "View figures (3)" })).toBeTruthy();
 });
+
+test("Download saves the figure under the paper's folder name", () => {
+  render(<FiguresPane project="p" dir="10.1126--sciadv.adv6642" figures={["figure_2_overlay.png"]} onClose={() => {}} />);
+  const a = screen.getByRole("link", { name: "Download" });
+  expect(a.getAttribute("download")).toBe("10.1126--sciadv.adv6642_figure_2_overlay.png");
+  expect(a.getAttribute("href")).toBe("/api/repo/figure?project=p&dir=10.1126--sciadv.adv6642&name=figure_2_overlay.png&download=1");
+  const links = [...document.querySelectorAll("[data-figures-pane] header a")].map((x) => x.textContent);
+  expect(links).toEqual(["Open in new tab", "Download"]);
+});

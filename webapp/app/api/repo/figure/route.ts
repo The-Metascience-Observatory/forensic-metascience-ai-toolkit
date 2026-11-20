@@ -1,6 +1,7 @@
 import fsp from "node:fs/promises";
 
 import { jsonError } from "@/lib/err";
+import { figureSaveName } from "@/lib/figureName";
 import { paperRepo } from "@/lib/repoInfo";
 import { figureFile } from "@/lib/reproRepo";
 import { guard } from "@/lib/routeGuard";
@@ -26,7 +27,8 @@ export async function GET(req: Request) {
     const etag = `"${file.size.toString(16)}-${Math.round(file.mtimeMs).toString(16)}"`;
     const headers = {
       "Content-Type": "image/png", "X-Content-Type-Options": "nosniff",
-      "Content-Disposition": `inline; filename="${name}"`,
+      // Saved under the paper's folder name too; `download=1` saves at once.
+      "Content-Disposition": `${url.searchParams.get("download") === "1" ? "attachment" : "inline"}; filename="${figureSaveName(dir, name)}"`,
       // Redrawn figures keep their name, so the browser asks again each time.
       "Cache-Control": "private, no-cache", ETag: etag,
     };

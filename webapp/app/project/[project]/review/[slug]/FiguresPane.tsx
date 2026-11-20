@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { figureSaveName } from "@/lib/figureName";
 import { figureUrl } from "@/lib/useRepo";
 
 /** "figure_5_overlay.png" -> "Figure 5"; "figure_5_zoom_cvvh_day7.png" ->
@@ -63,6 +64,8 @@ export function FiguresPane({ project, dir, figures, onClose }: {
           {full ? "Fit width" : "Full size"}
         </button>
         <a className="button-link" href={src} target="_blank" rel="noreferrer" title="Open the figure in a new tab">Open in new tab</a>
+        <a className="button-link" data-figure-download href={figureUrl(project, dir, name, true)}
+           download={figureSaveName(dir, name)} title={`Download as ${figureSaveName(dir, name)}`}>Download</a>
         <span className="readme-state" />
         <button onClick={onClose} aria-label="Close the figures" title="Close the figures">✕</button>
       </header>

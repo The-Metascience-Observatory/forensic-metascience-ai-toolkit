@@ -113,8 +113,11 @@ export function EmailSentPanel({ project, dir, open, onClose, mode = "email" }: 
           {events.map((ev, i) => (
             <span key={ev.uid || i}>
               {i > 0 ? " · " : ""}
-              {LABEL[ev.kind] || ev.kind} {ev.on}{ev.by ? ` by ${ev.by}` : ""}
-              {ev.source === "draft" && (ev.kind === "pubpeer_submitted" ? " (draft marked posted)" : " (draft marked sent)")}
+              {/* The mark itself in red, so it stands out; the Undo button keeps its own colours. */}
+              <span data-email-sent-mark style={{ color: "var(--sev-impossible)" }}>
+                {LABEL[ev.kind] || ev.kind} {ev.on}{ev.by ? ` by ${ev.by}` : ""}
+                {ev.source === "draft" && (ev.kind === "pubpeer_submitted" ? " (draft marked posted)" : " (draft marked sent)")}
+              </span>
               {ev.source === "manual" && (
                 <> <button type="button" disabled={busy}
                            style={{ fontSize: 11, padding: "0 4px" }}

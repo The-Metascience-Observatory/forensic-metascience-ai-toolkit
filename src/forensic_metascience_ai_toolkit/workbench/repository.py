@@ -547,6 +547,10 @@ class Repository(SharedImageQueueMixin):
         selected=self.selected_runs(project,paper=p['id'])
         comprehensive=[r for r in selected if component(r)=='comprehensive']
         latest=comprehensive[-1] if comprehensive else None
+        # The Run and Version columns: the full review's run, else the newest
+        # selected run of any kind (a paper screened only by the seeded-RNG
+        # detector showed "—" in both, 2026-11-20). Only these two columns.
+        dated=latest or max(selected,key=lambda r:(run_time(r),db_primary_key(r)),default=None)
         ids={db_primary_key(r) for r in selected}
         fs=[f for rid in ids for f in self.findings_by_run.get(rid,[]) if f.get('outcome')=='problem' and f.get('adjudication_action') not in ('merged','discarded')]
         accepted=[i for rid in ids for raw in self.items_by_run.get(rid,[]) if raw['owner_paper_id']==p['id'] and not self.represented(raw,selected) for i in [self.item_view(raw)] if i['publication_status']=='published']
@@ -584,7 +588,7 @@ class Repository(SharedImageQueueMixin):
                 'issue':meta.get('issue') or local.get('issue'),'channels':self.channels.get(db_primary_key(latest),{}) if latest else {},
                 'runs':[],'n_runs':len(self.runs_by_paper.get(p['id'],[])),
                 'latest_run':latest['run_uid'] if latest else None,
-                'analysed_at':run_time(latest) if latest else None,'pipeline_version':latest.get('pipeline_version') if latest else None,
+                'analysed_at':(run_time(dated) or None) if dated else None,'pipeline_version':dated.get('pipeline_version') if dated else None,
                 'n_findings':len(fs)+len(accepted) if selected else None,
                 'n_non_image_findings':sum(f.get('producer')!='image_track' for f in fs) if selected else None,
                 'n_image_findings':sum(component(self.by_uid[i['run_id']])=='image_forensics' for i in accepted)+sum(f.get('producer')=='image_track' for f in fs) if image_complete else None,

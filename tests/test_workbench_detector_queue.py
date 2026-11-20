@@ -141,3 +141,22 @@ def test_rows_carry_the_analysis_time_and_sort_newest_first(catalog):
     # the track order is unchanged by the new field
     track = r.findings_page({'project': 'project', 'producer': 'rng_track', 'sort': 'track'})
     assert [f['finding_id'] for f in track['rows']] == ['f_3', 'f_2', 'f_1', 'f_9']
+
+
+def test_papers_table_run_column_falls_back_to_the_rng_run(catalog):
+    """A paper screened only by the seeded-RNG detector has no full review:
+    the Run column shows the RNG run's time (it showed a dash), and the
+    table sorts by it."""
+    later = [('papers', json.dumps([2]), {'id': 2, 'corpus_id': 1, 'dir': 'paper2', 'paper_slug': 'paper2',
+                                           'title': 'A later paper'}),
+             ('runs', json.dumps([2]), {'id': 2, 'run_uid': 'r_rng2', 'paper_id': 2, 'kind': 'rng_track',
+                                        'component': 'rng_track', 'name': 'forensic_review_rng',
+                                        'status': 'complete', 'execution_status': 'completed',
+                                        'analysed_at': '2026-11-10T21:54:15+00:00', 'pipeline_version': 'rngdetect 0.1.0'})]
+    catalog.apply_changes(later, 2)
+    r = Repository(catalog); r.refresh()
+    page = r.papers_page({'project': 'project', 'sort': 'run', 'direction': 'desc'})
+    assert [(p['dir'], p['analysed_at']) for p in page['papers']] == [
+        ('paper2', '2026-11-10T21:54:15+00:00'), ('paper', '2026-03-01')]
+    assert page['papers'][0]['pipeline_version'] == 'rngdetect 0.1.0'
+    assert page['papers'][0]['latest_run'] is None, "only the date and version fall back, not the review run"

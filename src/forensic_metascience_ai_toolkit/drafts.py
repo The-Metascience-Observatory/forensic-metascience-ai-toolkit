@@ -727,6 +727,9 @@ _RULES = """- Describe inconsistencies, never intent. Banned words: fabricated,
 - State what was found with its numbers (which figure or table, how many
   values, what they match). Quote the paper only where a few words settle a
   point.
+- Name figures and tables by their labels only, never with page numbers:
+  "Fig. 8(b), Fig. 9(a)-(c), the box plots of Fig. 4", not "Fig. 8(b)
+  (page 25)". Leave out page numbers even when the notes give them.
 - When you name a supplementary or source-data file, put its exact file
   name in parentheses right after it, e.g. "In the Source Data workbook
   (41467_2022_31772_MOESM4_ESM.xlsx), ...". Take the name from
@@ -754,8 +757,8 @@ _RULES = """- Describe inconsistencies, never intent. Banned words: fabricated,
   text and caption present them as measurements.
 - When an IMAGE FINDING is given, the text is about that image
   duplication, and the code rules above do not apply (there is no code).
-  Say which panels appear to show the same image (figure and panel labels,
-  pages), how they match (identical, rotated, flipped, rescaled, partly
+  Say which panels appear to show the same image (figure and panel
+  labels), how they match (identical, rotated, flipped, rescaled, partly
   overlapping) and what the captions say each panel shows (e.g. different
   conditions, samples or time points). Say it was found by automated image
   comparison and checked by a person. Use the reviewer's note when given.

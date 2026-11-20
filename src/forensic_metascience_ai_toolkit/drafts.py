@@ -681,9 +681,18 @@ def cached_contacts(contacts_file: Path, key: str, now: datetime | None = None) 
 
 
 def store_contacts(contacts_file: Path, key: str, entry: dict) -> None:
-    data = _read_json(contacts_file) or {}
-    data[key] = entry
-    _write_json(contacts_file, data)
+    # Drafts run in parallel (`draft_batch`): the read-modify-write is done
+    # under a lock, or two journals looked up at once lose one entry.
+    contacts_file.parent.mkdir(parents=True, exist_ok=True)
+    with open(contacts_file.with_name(f".{contacts_file.name}.lock"), "w") as lock:
+        try:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        except ImportError:  # Windows: no lock, as before
+            pass
+        data = _read_json(contacts_file) or {}
+        data[key] = entry
+        _write_json(contacts_file, data)
 
 
 def find_contacts(facts: dict, contacts_file: Path, model: str = LOOKUP_MODEL,

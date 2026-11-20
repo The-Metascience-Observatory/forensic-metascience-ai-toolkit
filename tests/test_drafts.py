@@ -463,3 +463,25 @@ class TestBlank:
 
     def test_only_pubpeer(self, tmp_path):
         assert not D.blank(_paper(tmp_path), "email")["ok"]
+
+
+class TestApiOnly:
+    """Automatic drafts never fall back to the claude CLI (safety, 2026-11-20)."""
+
+    def test_an_api_failure_is_the_error_and_the_cli_is_not_run(self, tmp_path):
+        cli = FakeCli()
+        api = FakeApi(cli, error=FakeApiError(400, "Your credit balance is too low"))
+        rec = D.run(_paper(tmp_path), "email", who="Dan", run_cli=cli, fetch=fetch, api=api, api_only=True)
+        assert not rec["ok"] and cli.calls == []
+        assert "credit balance is too low" in rec["error"] and "API only" in rec["error"]
+
+    def test_no_key_is_the_error_and_the_cli_is_not_run(self, monkeypatch):
+        monkeypatch.setattr(D, "_api_client", lambda: None)
+        cli = FakeCli()
+        out, err, via = D._run_model("p", "s", "opus", "", D._DRAFT_SCHEMA, 10, 1.0, cli, None, api_only=True)
+        assert out is None and "no API key" in err and cli.calls == []
+
+    def test_without_api_only_the_cli_still_takes_over(self, monkeypatch):
+        monkeypatch.setattr(D, "_api_client", lambda: None)
+        out, err, via = D._run_model("p", "s", "opus", "", D._DRAFT_SCHEMA, 10, 1.0, FakeCli(), None)
+        assert err is None and via == "claude CLI (no API key)"

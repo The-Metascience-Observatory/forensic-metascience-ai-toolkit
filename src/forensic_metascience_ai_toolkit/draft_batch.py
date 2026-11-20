@@ -14,6 +14,12 @@ sender's name, footer and drafting model from the webapp's settings.
         [--workers 10] [--only DIR ...] [--new-only] [--model sonnet|opus]
         [--who NAME] [--dry-run]
 
+Every draft here uses the Anthropic API ONLY (`drafts.py --api-only`): with no
+key, or when the API fails (credit used up, limits, outage), the paper's draft
+fails and is reported; the claude CLI is never used for these automatic drafts
+(a safety mechanism, Dan 2026-11-20). The review page's "Draft email" button
+keeps its CLI fallback.
+
 `--new-only` skips a paper that already has an email draft (what the screen
 driver uses after triage, so a paper is drafted once). A paper whose email was
 already marked sent, or whose journal is recorded as emailed in the findings
@@ -166,7 +172,7 @@ def skip_reason(d: Path, new_only: bool) -> str:
 def draft_one(d: Path, screen: Path, who: dict, model: str, python: str, timeout: int) -> dict:
     argv = [python, "-m", "forensic_metascience_ai_toolkit.drafts", str(d), "--kind", "email",
             "--who", who["name"], "--repo-url", repo_url(d), "--contacts-dir", str(screen),
-            "--footer", json.dumps(who["footer"]), "--model", model]
+            "--footer", json.dumps(who["footer"]), "--model", model, "--api-only"]
     t0 = time.time()
     try:
         p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)

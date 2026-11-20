@@ -49,3 +49,15 @@ def test_sender_from_settings_and_profile(tmp_path, monkeypatch):
     who = B.sender()
     assert who["name"] == "Dan Elton" and who["model"] == "opus" and who["footer"]["plain"] == ["Director"]
     assert B.sender("Remy")["model"] == "sonnet", "no profile: the webapp's default"
+
+
+def test_every_batch_draft_is_api_only(tmp_path, monkeypatch):
+    seen = []
+
+    class P:
+        stdout, stderr = '{"ok": false, "error": "x"}', ""
+    monkeypatch.setattr(B.subprocess, "run", lambda argv, **k: seen.append(argv) or P())
+    d = _paper(tmp_path, "c", "C")
+    B.draft_one(d, tmp_path, {"name": "Dan", "footer": {"plain": [], "html": []}}, "sonnet", "python", 5)
+    drafts_call = [a for a in seen if "forensic_metascience_ai_toolkit.drafts" in a]
+    assert drafts_call and "--api-only" in drafts_call[0]

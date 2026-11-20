@@ -463,12 +463,17 @@ def _run_api(client, prompt: str, system: str, model: str, web: bool, schema: di
 
 
 def _run_model(prompt: str, system: str, model: str, tools: str, schema: dict,
-               timeout_s: int, budget_usd: float, run_cli=None, api=None
+               timeout_s: int, budget_usd: float, run_cli=None, api=None, api_only: bool = False
                ) -> tuple[dict | None, str | None, str]:
     """The API first, the `claude -p` CLI when the API is not there or fails.
     Returns `(out, error, via)`; `via` says which ran, and why the CLI did.
-    A test that hands in `run_cli` alone never reaches the API."""
-    client = api if api is not None else (None if run_cli else _api_client())
+    A test that hands in `run_cli` alone never reaches the API.
+
+    `api_only` (automatic drafts: `draft_batch`, the screen's auto-draft) never
+    falls back: no key or an API failure is the error, and the CLI is not run.
+    A safety mechanism, Dan 2026-11-20: unattended drafting must not spend the
+    Claude Code subscription."""
+    client = api if api is not None else (None if run_cli and not api_only else _api_client())
     why = "no API key" if client is None else ""
     if client is not None:
         try:
@@ -476,6 +481,8 @@ def _run_model(prompt: str, system: str, model: str, tools: str, schema: dict,
             return out, err, "API"
         except Exception as e:  # noqa: BLE001 -- any API failure falls back to the CLI
             why = _api_failure(e)
+    if api_only:
+        return None, f"{why} (API only: the claude CLI is not used for automatic drafts)", "API"
     out, err = _run_claude(prompt, system, model, tools, schema, timeout_s, budget_usd, run_cli)
     return out, err, f"claude CLI ({why})"
 
@@ -696,7 +703,7 @@ def store_contacts(contacts_file: Path, key: str, entry: dict) -> None:
 
 
 def find_contacts(facts: dict, contacts_file: Path, model: str = LOOKUP_MODEL,
-                  run_cli=None, fetch=None, api=None) -> tuple[list[dict], str]:
+                  run_cli=None, fetch=None, api=None, api_only: bool = False) -> tuple[list[dict], str]:
     """The journal's contacts (cached) plus the article's handling editor.
     Returns `(contacts, note)`; raises nothing."""
     key = journal_key(facts)
@@ -709,7 +716,7 @@ def find_contacts(facts: dict, contacts_file: Path, model: str = LOOKUP_MODEL,
     if want_journal or want_editor:
         out, err, via = _run_model(_lookup_prompt(facts, want_journal), _LOOKUP_SYSTEM, model,
                                    "WebSearch,WebFetch", _CONTACT_SCHEMA, _LOOKUP_TIMEOUT_S, 3.0,
-                                   run_cli, api)
+                                   run_cli, api, api_only)
         if err:
             return journal_rows, (note + "; " if note else "") + f"lookup failed via {via}: {err}"
         rows = check_contacts([c for c in out.get("contacts") or [] if isinstance(c, dict)], fetch)
@@ -961,7 +968,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         exclude: list[str] | None = None, footer: dict | None = None, sign: str = "",
         draft_model: str = DRAFT_MODEL,
         lookup_model: str = LOOKUP_MODEL, run_cli=None, fetch=None, image: dict | None = None,
-        api=None) -> dict:
+        api=None, api_only: bool = False) -> dict:
     """The whole workflow. Returns `{ok, path, draft}` or `{ok: False, error}`;
     never raises, never sends or posts."""
     paper_dir = Path(paper_dir)
@@ -1006,7 +1013,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         if kind == "email":
             job.step("contacts", "running", "looking up the journal's editors (web search)")
             contacts_file = Path(contacts_dir or paper_dir.parent) / CONTACTS_FILE
-            to, note = find_contacts(facts, contacts_file, lookup_model, run_cli, fetch, api)
+            to, note = find_contacts(facts, contacts_file, lookup_model, run_cli, fetch, api, api_only)
             verified = sum(1 for c in to if c["verified"])
             job.step("contacts", "done" if to else "warning",
                      f"{len(to)} contact(s), {verified} verified on their source page" + (f" -- {note}" if note else ""))
@@ -1018,7 +1025,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
                               findings, "" if image else triage, "" if image else readme, repo_url,
                               {} if image else _repo_scripts(paper_dir), _supplementary_files(paper_dir), image)
         out, err, via = _run_model(prompt, _SYSTEM[kind], draft_model, "", _DRAFT_SCHEMA,
-                                   _DRAFT_TIMEOUT_S, 3.0, run_cli, api)
+                                   _DRAFT_TIMEOUT_S, 3.0, run_cli, api, api_only)
         if err:
             err = f"{err} (via {via})"
             job.step("draft", "error", err)
@@ -1110,6 +1117,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model", default=DRAFT_MODEL, help="drafting model")
     ap.add_argument("--lookup-model", default=LOOKUP_MODEL)
     ap.add_argument("--image-finding", default="", help="JSON file: the image duplication to draft about")
+    ap.add_argument("--api-only", action="store_true",
+                    help="use only the Anthropic API: no claude CLI fallback (automatic drafts)")
     ap.add_argument("--blank", action="store_true",
                     help="write an empty PubPeer draft to fill in by hand (no model call), and exit")
     a = ap.parse_args(argv)
@@ -1131,7 +1140,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     rec = run(a.paper_dir, a.kind, split(a.authors) or None, a.who, a.repo_url, a.repo_visibility,
               a.contacts_dir, split(a.exclude), footer, sign=a.sign, draft_model=a.model,
-              lookup_model=a.lookup_model, image=image if isinstance(image, dict) else None)
+              lookup_model=a.lookup_model, image=image if isinstance(image, dict) else None,
+              api_only=a.api_only)
     print(json.dumps({k: v for k, v in rec.items() if k != "draft"}, default=str))
     return 0 if rec.get("ok") else 2
 

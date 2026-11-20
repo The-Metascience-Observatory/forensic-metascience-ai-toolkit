@@ -774,8 +774,10 @@ Rules, non-negotiable:
   flattery, no background on what the reviewer's project is.
 - After the greeting, the first paragraph is the OPENING SENTENCE given,
   word for word and on its own. Do not name the article again after it.
-- Ask the editors to assess the matter and the authors to clarify (for
-  instance, to share the raw data).
+- Ask the editors and authors in this form: "I ask the editors to assess
+  this matter, and the authors to clarify how these values were obtained
+  and to share any relevant raw data and code behind these figures." (say
+  "tables" or "figures and tables" instead of "figures" when that fits).
 - Greet the editors (by name when given) and the authors (the corresponding
   author by name when known) in ONE greeting line with "Dear" said once, at
   the start, e.g. "Dear Professor Hermens, Bern Open Publishing editors, and
@@ -797,8 +799,8 @@ Rules, non-negotiable:
 - Very concise and to the point: 80-180 words. No greeting, no sign-off, no
   filler, no background on what the reviewer's project is.
 - Lead with the observation; then the evidence with its numbers; then a
-  one-line invitation to the authors to clarify (for instance, to share the
-  raw data).
+  one-line invitation to the authors to clarify how these values were
+  obtained and to share any relevant raw data and code.
 - PubPeer markdown is fine: short paragraphs or a short bullet list. The
   subject field is unused: return an empty string for it.
 - When a reproduction repository URL is given, link it in one line. When

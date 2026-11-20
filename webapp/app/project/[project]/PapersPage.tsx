@@ -30,7 +30,7 @@ export function groupLabel(name: string | null): string {
  *  focus) re-reads every loaded row in one go, so rows never mix two
  *  revisions of the list. A new search or sort starts again from the top,
  *  keeping the current rows on screen until its first page arrives. */
-export function PapersPage({ project }: { project: string }) {
+export function PapersPage({ project, initialGroup }: { project: string; initialGroup?: string }) {
   const [papers, setPapers] = useState<Paper[]>([]),
     [total, setTotal] = useState(0),
     [input, setInput] = useState(""),
@@ -42,8 +42,17 @@ export function PapersPage({ project }: { project: string }) {
   // Triage sorts file papers into grouping folders (likely_innocent/,
   // screen_artefacts/): the list opens on the top level, the papers still
   // to look at. In a project without groups "top" is every paper.
-  const [group, setGroup] = useState("top"),
+  // The choice is kept in the address (`?group=`), so the top bar names the
+  // subfolder and coming back to the list reopens the same folder.
+  const [group, setGroupState] = useState(initialGroup ?? "top"),
     [groups, setGroups] = useState<FolderGroup[]>([]);
+  const setGroup = useCallback((g: string) => {
+    setGroupState(g);
+    const url = new URL(window.location.href);
+    url.searchParams.set("group", g);
+    // Null state: Next.js then syncs useSearchParams (the top bar) with it.
+    window.history.replaceState(null, "", url.toString());
+  }, []);
   const rows = useRef<Paper[]>([]);
   rows.current = papers;
   // A generation per (project, search, sort): replies from an older one are
@@ -186,7 +195,8 @@ export function PapersPage({ project }: { project: string }) {
       <span data-papers-count>{papers.length} of {total}</span>
       {error && <p role="alert">{error}</p>}
       <div aria-busy={reloading} style={reloading && papers.length ? { opacity: 0.6 } : undefined}>
-        <ProjectTable project={project} papers={papers} onSortChange={setSort} />
+        <ProjectTable project={project} papers={papers} onSortChange={setSort}
+                      folderGroup={groups.length > 0 && group ? group : null} />
       </div>
       <div ref={sentinel} style={{ padding: "12px 0" }} className="muted">
         {hasMore && (

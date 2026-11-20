@@ -151,13 +151,15 @@ function GhActions({ project, dir, info, onInfo }: {
 
 type RepoProps = {
   info: RepoView | undefined; readmeOpen: boolean; onReadme: () => void;
+  /** The overlay-figure pane; without `onFigures` the button is not drawn. */
+  figuresOpen?: boolean; onFigures?: () => void;
   /** For the GitHub actions; without them the buttons are not shown. */
   project?: string; dir?: string; onInfo?: (next: RepoView) => void;
 };
 
 /** The repo buttons: on every paper, greyed when there is no repo, so they
  *  never move. The review page draws them under the paper verdict. */
-export function RepoActions({ info, readmeOpen, onReadme, project, dir, onInfo }: RepoProps) {
+export function RepoActions({ info, readmeOpen, onReadme, figuresOpen, onFigures, project, dir, onInfo }: RepoProps) {
   if (!info) return null;
   const { repo } = info;
   const path = info.paper_path || "";
@@ -172,6 +174,18 @@ export function RepoActions({ info, readmeOpen, onReadme, project, dir, onInfo }
                   title={!repo ? noRepo : info.readme === null ? "This repository has no README.md" : "Read or edit the repository's README beside the findings"}>
             {readmeOpen ? "Hide README.md" : "View and edit README.md"}
           </button>
+          {onFigures && (() => {
+            const n = info.figures?.length ?? 0;
+            return (
+              <button className="repo-figure-button" data-view-figure onClick={onFigures} aria-pressed={!!figuresOpen}
+                      disabled={!n}
+                      title={!n ? (!repo ? noRepo : "This repository has no overlay figures (they are drawn for points plotted in a PDF's vector figures)")
+                        : !repo ? "Overlay figures drawn in this paper's folder (it has no reproduction repo), in a pane on the right"
+                        : "Each published figure with the points a generator reproduces marked on it, in a pane on the right"}>
+                {figuresOpen ? "Hide figure" : n > 1 ? `View figures (${n})` : "View figure"}
+              </button>
+            );
+          })()}
           <div className="repo-actions-row" data-repo-row={repo ? "repo" : "none"}>
             {repo?.url
               ? <a className="button-link" href={repo.url} target="_blank" rel="noreferrer" title={repo.name}>View Repo on GitHub</a>

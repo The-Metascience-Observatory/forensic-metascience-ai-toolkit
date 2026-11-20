@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 let pathname = "/";
-vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
+vi.mock("next/navigation", () => ({ usePathname: () => pathname, useSearchParams: () => new URLSearchParams() }));
 import { ProjectTabs } from "@/app/project/[project]/ProjectTabs";
 import { ProjectCrumb } from "@/app/ProjectCrumb";
 

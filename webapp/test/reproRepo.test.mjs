@@ -7,7 +7,7 @@ import { afterAll, test } from "vitest";
 
 import {
   DELETED_REMOTE, ORG, makePrivate, makePrivateArgv, commitAndPush, commitMessage, deleteRepo, deleteRepoArgv, dirtyPaths, findRepo, githubSlug, makePublic, makePublicArgv,
-  readReadme, repoState, saveReadme, sha256, visibilityLogLine,
+  figureFile, listFigures, readReadme, repoState, saveReadme, sha256, visibilityLogLine,
 } from "../lib/reproRepo.ts";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "repro-repo-"));
@@ -189,4 +189,33 @@ test("makePrivate: one gh edit, no clean-tree condition, a 'private' log line", 
   const stuck = runner(name, (argv) => (argv[2] === "edit" ? "" : "PUBLIC\n"));
   await assert.rejects(makePrivate(repo, "Dan", paper, stuck.run), /reports the repository as PUBLIC after the change/);
   assert.equal(fs.readFileSync(path.join(paper, "REPO_VISIBILITY.tsv"), "utf8").trim().split("\n").length, 1);
+});
+
+test("overlay figures: listed in figure order, served by plain PNG name only", async () => {
+  const { repo, paper } = paperWithRepo();
+  assert.deepEqual(await listFigures(repo), []);
+  fs.mkdirSync(path.join(repo, "overlays"));
+  for (const f of ["figure_10_overlay.png", "figure_5_zoom_a.png", "figure_S1_overlay.png", "figure_5_overlay.png", "notes.txt"])
+    fs.writeFileSync(path.join(repo, "overlays", f), "png");
+  fs.writeFileSync(path.join(paper, "outside.png"), "png");
+  fs.symlinkSync(path.join(paper, "outside.png"), path.join(repo, "overlays", "link.png"));
+  assert.deepEqual(await listFigures(repo),
+    ["figure_5_overlay.png", "figure_5_zoom_a.png", "figure_10_overlay.png", "figure_S1_overlay.png"]);
+  assert.equal((await figureFile(repo, "figure_5_overlay.png")).size, 3);
+  for (const bad of ["../README.md", "notes.txt", "sub/figure_5_overlay.png", "link.png", "missing.png"])
+    await assert.rejects(figureFile(repo, bad));
+});
+
+test("a paper with no repo lists and serves the overlays in its own folder", async () => {
+  const { repoInfo } = await import("../lib/repoInfo.ts");
+  const paper = fs.mkdtempSync(path.join(os.tmpdir(), "norepo-"));
+  assert.deepEqual((await repoInfo(paper, null)).figures, []);
+  fs.mkdirSync(path.join(paper, "overlays"));
+  for (const f of ["figure_3_zoom_ko.png", "figure_3_overlay.png", "make_overlays.py"])
+    fs.writeFileSync(path.join(paper, "overlays", f), "png");
+  const info = await repoInfo(paper, null);
+  assert.equal(info.repo, null);
+  assert.deepEqual(info.figures, ["figure_3_overlay.png", "figure_3_zoom_ko.png"]);
+  assert.equal((await figureFile(paper, "figure_3_overlay.png")).size, 3);
+  await assert.rejects(figureFile(paper, "make_overlays.py"));
 });

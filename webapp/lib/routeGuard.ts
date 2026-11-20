@@ -76,7 +76,7 @@ export const REVIEWER_ROUTES: ReadonlySet<string> = new Set([
   "GET /api/images/website",
   // The reproduction repository: read and edit the README, commit and push it
   // (the push route itself asks for an admin once the repository is public).
-  "GET /api/repo", "POST /api/repo/readme", "POST /api/repo/push",
+  "GET /api/repo", "GET /api/repo/figure", "POST /api/repo/readme", "POST /api/repo/push",
   // Email and PubPeer-comment drafts: a paid model call, open to reviewers by
   // decision (2026-11-17); nothing is sent or posted from the server.
   "GET /api/drafts", "POST /api/drafts", "POST /api/drafts/save",

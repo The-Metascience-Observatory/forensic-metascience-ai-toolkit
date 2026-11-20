@@ -353,6 +353,17 @@ class Service(ImageServiceMixin):
             review['paper']=paper_state(repo.judgments(paper_run['run_uid'],'__paper__')['history'])
         # Neighbor references contain no findings payloads.
         papers=sorted([x for x in repo.papers.values() if repo.project_name(x)==args['project']],key=lambda x:x.get('dir') or '')
+        # Opened from the list with a grouping folder selected (`folder`, the
+        # papers list's `group` value: 'top' = not filed in any group; this
+        # method's own `group` is the findings grouping): Previous and Next
+        # stay inside that folder.
+        group=str(args.get('folder') or '')
+        if group:
+            def in_group(x):
+                d=x.get('dir') or ''
+                g=repo.folder_group(args['project'],d,repo.local.get((args['project'],d),({},None))[1])
+                return g is None if group=='top' else g==group
+            papers=[x for x in papers if x['id']==p['id'] or in_group(x)]
         at=next((i for i,x in enumerate(papers) if x['id']==p['id']),-1)
         def ref(x):
             d=x.get('dir') or f"@{x['id']}"

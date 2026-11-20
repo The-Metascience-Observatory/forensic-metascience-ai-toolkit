@@ -127,8 +127,28 @@ test("grouping folders: opens on the top level, the selector lists each group wi
   await waitFor(() => expect(count()).toBe("3 of 3"));
   expect(asked).toContain("screen_artefacts");
   expect(document.querySelector("[data-folder-group]")?.textContent).toBe("screen_artefacts/");
+  // The choice is in the address (the top bar names it; coming back reopens
+  // it), and a review opened from a row keeps Previous/Next in the folder.
+  expect(new URL(window.location.href).searchParams.get("group")).toBe("screen_artefacts");
+  const review = [...document.querySelectorAll("a")].find((x) => x.getAttribute("href")?.includes("/review/"));
+  expect(new URL(review!.getAttribute("href")!, "http://x").searchParams.get("folder")).toBe("screen_artefacts");
   await user.selectOptions(select, "");
   await waitFor(() => expect(count()).toBe("6 of 6"));
+  const all = [...document.querySelectorAll("a")].find((x) => x.getAttribute("href")?.includes("/review/"));
+  expect(all!.getAttribute("href")).not.toContain("folder=");
+  window.history.replaceState(null, "", "/");
+});
+
+test("the list reopens on the folder named in the address", async () => {
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const p = new URL(url, "http://x").searchParams;
+    if (p.get("method") !== "papers") return new Response(JSON.stringify({ feed: { pagination: { total: 0 } } }), { status: 200 });
+    asked.push(p.get("group") || "");
+    return new Response(JSON.stringify({ papers: [], pagination: { total: 0 }, groups: [{ name: null, n: 0 }] }), { status: 200 });
+  }));
+  render(<PapersPage project="rng" initialGroup="likely_innocent" />);
+  await waitFor(() => expect(asked[0]).toBe("likely_innocent"));
 });
 
 test("no selector when the project files no paper in a group", async () => {

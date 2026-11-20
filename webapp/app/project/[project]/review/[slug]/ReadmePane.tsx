@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { readReviewer } from "@/app/ReviewerChip";
 import { errorMessage, postJson } from "@/lib/getJson";
 import { useMe } from "@/lib/useMe";
-import type { RepoView } from "@/lib/useRepo";
+import { figureUrl, type RepoView } from "@/lib/useRepo";
 import { Markdown } from "./Markdown";
 import { VisibilityPill, repoNotes } from "./RepoSummary";
 
@@ -81,6 +81,12 @@ export function ReadmePane({ project, dir, info, onInfo, onReload, onClose }: {
     setDraft(base.text); setRichKey((k) => k + 1); onClose();
   };
   const notes = repoNotes(repo);
+  /** The README shows the repository's overlay figures by relative path
+   *  (`overlays/figure_5_overlay.png`); other images are named, not loaded. */
+  const repoImage = (src: string) => {
+    const m = /^(?:\.\/)?overlays\/([A-Za-z0-9][A-Za-z0-9._-]*\.png)$/.exec(src);
+    return m ? figureUrl(project, dir, m[1]) : null;
+  };
 
   return (
     <div className="readme-pane" data-readme-pane>
@@ -137,7 +143,7 @@ export function ReadmePane({ project, dir, info, onInfo, onReload, onClose }: {
                   onChange={(e) => { setDraft(e.target.value); setRichKey((k) => k + 1); setDone(null); }} />
       )}
       {mode === "rich" && <RichEditor key={richKey} value={draft} onChange={(md) => { setDraft(md); setDone(null); }} />}
-      {mode === "view" && <div className="readme-body"><Markdown>{draft}</Markdown></div>}
+      {mode === "view" && <div className="readme-body"><Markdown imageSrc={repoImage}>{draft}</Markdown></div>}
 
     </div>
   );

@@ -29,7 +29,8 @@ type PaperRead = Loose & {
 };
 type SourceRead = { article?: Article; locators?: Locators; error?: string };
 type DetailRead = { issue?: Issue; locators?: Locators; error?: string };
-type PaperKey = ["paper", string, string, string | null, string | null, number, boolean, string | null];
+/** The last element is the grouping folder Previous/Next stay inside (`?folder=`), or null. */
+type PaperKey = ["paper", string, string, string | null, string | null, number, boolean, string | null, string | null];
 type SourceKey = ["source", string, string, string, string];
 type DetailKey = ["issue_detail", string, string, string | null];
 
@@ -41,8 +42,8 @@ const MAX_PREFETCH = 40;
 /** Findings the list loads first, and how many more each scroll to its end adds. */
 export const FINDINGS_PAGE = 100;
 
-function paperUrl([, project, slug, dir, run, limit, grouped, finding]: PaperKey) {
-  return `/api/paper?offset=0&limit=${limit}&group=${grouped ? 1 : 0}&project=${encodeURIComponent(project)}&slug=${encodeURIComponent(slug)}${dir ? `&dir=${encodeURIComponent(dir)}` : ""}${run ? `&run=${encodeURIComponent(run)}` : ""}${finding ? `&finding=${encodeURIComponent(finding)}` : ""}`;
+function paperUrl([, project, slug, dir, run, limit, grouped, finding, folder]: PaperKey) {
+  return `/api/paper?offset=0&limit=${limit}&group=${grouped ? 1 : 0}&project=${encodeURIComponent(project)}&slug=${encodeURIComponent(slug)}${dir ? `&dir=${encodeURIComponent(dir)}` : ""}${run ? `&run=${encodeURIComponent(run)}` : ""}${finding ? `&finding=${encodeURIComponent(finding)}` : ""}${folder ? `&folder=${encodeURIComponent(folder)}` : ""}`;
 }
 const fetchPaper = (key: PaperKey) => getJson<PaperRead>(paperUrl(key));
 const fetchSource = ([, project, slug, dir, run]: SourceKey) =>
@@ -59,10 +60,10 @@ const detailKeyOf = (project: string, row: Issue): DetailKey | null =>
  *
  *  Each read is an SWR key; the page is derived from them, so a refresh
  *  (30 s, focus, `workbench-review-synced`) never discards a loaded detail. */
-export function usePaperReview({ project, slug, dir, run, focusFinding }: {
+export function usePaperReview({ project, slug, dir, run, focusFinding, folder = null }: {
   project: string; slug: string; dir?: string | null;
   /** `?run=` and `?finding=` from the URL, read by the caller. */
-  run: string | null; focusFinding: string | null;
+  run: string | null; focusFinding: string | null; folder?: string | null;
 }) {
   const { cache, mutate: mutateCache } = useSWRConfig();
   // One list from the top that grows by FINDINGS_PAGE as the reader scrolls
@@ -118,7 +119,7 @@ export function usePaperReview({ project, slug, dir, run, focusFinding }: {
   }), [pageStamp]);
 
   const paperKey: PaperKey | null =
-    grouped === null ? null : ["paper", project, slug, dir ?? null, run ?? null, limit, grouped, finding];
+    grouped === null ? null : ["paper", project, slug, dir ?? null, run ?? null, limit, grouped, finding, folder];
   const paper = useSWR<PaperRead, Error>(paperKey, fetchPaper, {
     refreshInterval: REFRESH_MS,
     revalidateOnFocus: true,
@@ -137,7 +138,7 @@ export function usePaperReview({ project, slug, dir, run, focusFinding }: {
       else if (finding) {
         // The same body answers the finding-less key, so dropping `finding`
         // from the key does not blank the page while it revalidates.
-        void mutateGlobal(["paper", project, slug, dir ?? null, run ?? null, limit, grouped === true, null] satisfies PaperKey, body, { revalidate: false });
+        void mutateGlobal(["paper", project, slug, dir ?? null, run ?? null, limit, grouped === true, null, folder] satisfies PaperKey, body, { revalidate: false });
         setConsumedFinding(finding);
       }
       setAt(fi);

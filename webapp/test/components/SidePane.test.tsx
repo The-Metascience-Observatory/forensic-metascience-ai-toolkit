@@ -31,3 +31,14 @@ test("a closed pane is hidden and has no gutter; a bad stored width falls back t
   expect(document.querySelector<HTMLElement>("[data-side-pane=readme]")!.style.flexBasis).toBe("40%");
   expect(screen.getByRole("separator")).toBeTruthy();
 });
+
+test("a pane on the far right has its gutter before it, and the arrows work the other way", () => {
+  const row = createRef<HTMLDivElement>();
+  render(<div ref={row}><SidePane id="figures" side="right" label="Resize the figures pane" rowRef={row}>body</SidePane></div>);
+  const pane = document.querySelector<HTMLElement>("[data-side-pane=figures]")!;
+  const gutter = screen.getByRole("separator", { name: "Resize the figures pane" });
+  expect(gutter.nextElementSibling).toBe(pane);
+  expect(pane.style.flexBasis).toBe("40%");
+  fireEvent.keyDown(gutter, { key: "ArrowLeft" });
+  expect(pane.style.flexBasis).toBe("42%");
+});

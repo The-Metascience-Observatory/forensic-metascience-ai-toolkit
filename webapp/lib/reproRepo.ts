@@ -128,6 +128,45 @@ export async function readReadme(repoAbs: string): Promise<{ text: string; sha25
   return { text, sha256: sha256(text) };
 }
 
+/** The folder of a repository that holds its overlay figures: each published
+ *  figure with the points a generator reproduces marked on it
+ *  (`make_overlays.py` in the repository draws them). */
+export const FIGURE_DIR = "overlays";
+const FIGURE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.png$/;
+const MAX_FIGURE_BYTES = 12_000_000;
+
+/** A figure's place in the pane: whole-figure overlays in figure order, then
+ *  the close-ups of each. */
+function figureOrder(name: string): [number, string, number] {
+  const m = /^figure_([A-Za-z]*)(\d+)?[A-Za-z0-9]*_(overlay|zoom)/.exec(name);
+  if (!m) return [Number.MAX_SAFE_INTEGER, name, 2];
+  return [m[2] ? Number(m[2]) : 0, m[1].toLowerCase(), m[3] === "overlay" ? 0 : 1];
+}
+
+/** The overlay PNGs of a repository, by file name; `[]` when it has none. */
+export async function listFigures(repoAbs: string): Promise<string[]> {
+  const entries = await fsp.readdir(path.join(repoAbs, FIGURE_DIR), { withFileTypes: true }).catch(() => []);
+  const names = entries.filter((e) => e.isFile() && FIGURE_NAME.test(e.name)).map((e) => e.name);
+  return names.sort((a, b) => {
+    const [x, y] = [figureOrder(a), figureOrder(b)];
+    // Main-text figures before supplementary ones ("S3"), then by number.
+    return x[1].localeCompare(y[1]) || x[0] - y[0] || x[2] - y[2] || a.localeCompare(b);
+  });
+}
+
+/** The file of one overlay figure. Only a plain PNG file name is accepted,
+ *  and the file must be a regular file inside the repository's own folder. */
+export async function figureFile(repoAbs: string, name: string): Promise<{ abs: string; size: number; mtimeMs: number }> {
+  if (!FIGURE_NAME.test(name)) throw new Error("Not an overlay figure name");
+  const file = path.join(repoAbs, FIGURE_DIR, name);
+  const stat = await fsp.lstat(file).catch(() => null);
+  if (!stat || !stat.isFile()) throw new Error("This repository has no such figure");
+  if (stat.size > MAX_FIGURE_BYTES) throw new Error("The figure is too large to show");
+  const abs = await fsp.realpath(file);
+  if (!contained(await fsp.realpath(repoAbs), abs)) throw new Error("The figure is outside the repository");
+  return { abs, size: stat.size, mtimeMs: stat.mtimeMs };
+}
+
 /** Replace the README, but only the version the editor started from: a save
  *  over someone else's newer text is refused. Writes nothing else and runs
  *  no git command. */

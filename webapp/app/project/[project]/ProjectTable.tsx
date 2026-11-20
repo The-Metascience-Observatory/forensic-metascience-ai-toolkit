@@ -66,10 +66,14 @@ export function ProjectTable({
   project,
   papers,
   onSortChange,
+  folderGroup = null,
 }: {
   onSortChange?: (sort: SortState | null) => void;
   project: string;
   papers: Paper[];
+  /** The grouping folder chosen in the list ('top' = the top level): a review
+   *  opened from here keeps Previous/Next inside it (`?folder=`). */
+  folderGroup?: string | null;
 }) {
   const [sort, setSort] = useState<SortState | null>(() =>
     onSortChange ? { key: "findings", dir: "desc" } : defaultSort(papers),
@@ -258,7 +262,7 @@ export function ProjectTable({
       </thead>
       <tbody>
         {rows.map((p) => {
-          const href = `/project/${encodeURIComponent(project)}/review/${encodeURIComponent(p.paper_id)}?dir=${encodeURIComponent(p.dir)}`;
+          const href = `/project/${encodeURIComponent(project)}/review/${encodeURIComponent(p.paper_id)}?dir=${encodeURIComponent(p.dir)}${folderGroup ? `&folder=${encodeURIComponent(folderGroup)}` : ""}`;
           const status =
             p.review.paper_status || (p.review.reviewed ? "in_progress" : "unreviewed");
           const cite = citationLine(p);

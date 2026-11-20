@@ -16,11 +16,17 @@ export type RepoView = {
   readme: string | null;
   sha256: string | null;
   summary_md: string;
+  /** File names of the repository's overlay figures; absent from an older server. */
+  figures?: string[];
   triage_md: string;
   embargoed: boolean;
   /** The paper folder on the server; sent to admins only. */
   paper_path?: string;
 };
+
+/** Where the page loads one overlay figure of the paper's repository from. */
+export const figureUrl = (project: string, dir: string, name: string) =>
+  `/api/repo/figure?${new URLSearchParams({ project, dir, name })}`;
 
 /** The paper's reproduction repository. `set` replaces the cached view with
  *  the one a write returned, so the page never shows a stale state. */

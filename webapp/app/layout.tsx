@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { CacheStatus } from "./CacheStatus";
 import { ProjectCrumb } from "./ProjectCrumb";
 import { DeleteProgress } from "./DeleteProgress";
@@ -37,7 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </svg>
               Metascience Observatory Review Platform
             </Link>
-            <ProjectCrumb />
+            <Suspense fallback={null}><ProjectCrumb /></Suspense>
             <div style={{ marginLeft: "auto", display: "flex",
                           alignItems: "center", gap: 8 }}>
               <CacheStatus /><AdminLinks /><ThemeToggle />

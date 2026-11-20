@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { readmeSummary, triageNote } from "./readmeSummary.ts";
 import {
-  TRIAGE_NOTE, embargoMarker, findRepo, readReadme, repoState, visibility,
+  TRIAGE_NOTE, embargoMarker, findRepo, listFigures, readReadme, repoState, visibility,
   type RepoState, type Run, type Visibility,
 } from "./reproRepo.ts";
 import { paperAbsDir } from "./store.ts";
@@ -20,6 +20,9 @@ export interface RepoInfo {
   summary_md: string;
   /** The triage note, shown when there is no summary. */
   triage_md: string;
+  /** File names of the repository's overlay figures (`overlays/*.png`): each
+   *  published figure with the reproduced points marked. `[]` when none. */
+  figures: string[];
   /** An EMBARGO.json covers this paper folder. */
   embargoed: boolean;
   /** The paper folder on the server. The route sends it to admins only (and
@@ -42,11 +45,17 @@ export async function requireRepo(project: string, dir: string): Promise<{ paper
 export async function repoInfo(paperAbs: string, repoAbs: string | null, run?: Run): Promise<RepoInfo> {
   const triage = await fsp.readFile(path.join(paperAbs, TRIAGE_NOTE), "utf8").catch(() => "");
   const info: RepoInfo = {
-    repo: null, readme: null, sha256: null, summary_md: "",
+    repo: null, readme: null, sha256: null, summary_md: "", figures: [],
     triage_md: triageNote(triage), embargoed: !!embargoMarker(paperAbs),
   };
-  if (!repoAbs) return info;
-  const [state, readme] = await Promise.all([repoState(repoAbs, run), readReadme(repoAbs)]);
+  // A paper with no reproduction repo (e.g. one triaged as a screen
+  // artefact) can still have overlay figures, drawn in its own folder.
+  if (!repoAbs) {
+    info.figures = await listFigures(paperAbs);
+    return info;
+  }
+  const [state, readme, figures] = await Promise.all([repoState(repoAbs, run), readReadme(repoAbs), listFigures(repoAbs)]);
+  info.figures = figures;
   const vis: Visibility = state.inOrg ? await visibility(state.name, run) : "unknown";
   info.repo = { ...state, visibility: vis };
   if (readme) {

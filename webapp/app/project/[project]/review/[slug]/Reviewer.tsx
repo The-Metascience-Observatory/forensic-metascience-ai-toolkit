@@ -23,6 +23,7 @@ import { SidePane } from "./SidePane";
 import { IssueList } from "./IssueList";
 import { LoadMore } from "./LoadMore";
 import { ReadmePane } from "./ReadmePane";
+import { FiguresPane } from "./FiguresPane";
 import { RepoActions, RepoSummary } from "./RepoSummary";
 import { SourcePane } from "./SourcePane";
 import { FigureScreenshot } from "./FigureScreenshot";
@@ -59,18 +60,22 @@ export function Reviewer({ project, slug, dir }: {
   // and names its index; consumed once that page is on screen, so paging
   // and j/k afterwards are the reader's own.
   const focusFinding = searchParams.get("finding");
+  // `?folder=<group>` (opened from the list with a grouping folder chosen):
+  // Previous and Next stay inside that folder, and keep it in their links.
+  const folder = searchParams.get("folder");
   const setRun = (value:string) => { const q=new URLSearchParams(searchParams.toString()); q.set("run",value); router.push(`?${q}`); };
   /** Panes between the findings and the paper, each its own resizable
    *  column: the email draft, the PubPeer draft, the README. A pane once
    *  opened stays mounted while closed, so an unsaved edit survives. */
   const [readmeOpen, setReadmeOpen] = useState(false);
+  /** The repo's overlay figures: a pane on the far right, after the paper. */
+  const [figuresOpen, setFiguresOpen] = useState(false);
   const [draftOpen, setDraftOpen] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
   // "Mark email sent" / "Mark PubPeer done": one form open at a time, over one list of marks.
   const [markOpen, setMarkOpen] = useState<"email" | "pubpeer" | null>(null);
   const toggleMark = (m: "email" | "pubpeer") => setMarkOpen((o) => (o === m ? null : m));
   const [draftMounted, setDraftMounted] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
   const paneRowRef = useRef<HTMLDivElement>(null);
-  const sidePanesOpen = Number(draftOpen.email) + Number(draftOpen.pubpeer) + Number(readmeOpen);
   const split = useSplitPane({ storageKey: SPLIT_KEY, axis: "x", def: 50, min: 20, max: 80,
                                label: "Resize findings and source panes", storage: "local" });
   const pdfSplit = useSplitPane({ storageKey: PDF_SPLIT_KEY, axis: "x", def: 50, min: 20, max: 80,
@@ -87,7 +92,7 @@ export function Reviewer({ project, slug, dir }: {
     });
   };
   const { data, err, issues, review, at, setAt, hasMore, loadMore, loadingMore, grouped, onGrouped,
-          detailError, save } = usePaperReview({ project, slug, dir, run, focusFinding });
+          detailError, save } = usePaperReview({ project, slug, dir, run, focusFinding, folder });
 
   // A fresh page read (same keys as the paper fetch in `usePaperReview`)
   // starts with no jump and on the reviewer's own surface.
@@ -98,6 +103,10 @@ export function Reviewer({ project, slug, dir }: {
   // archive-only paper (`@<id>`) has no folder on this machine to hold one.
   const repoDir = data ? (data.paper?.dir || dir || slug) : null;
   const repoView = useRepo(project, repoDir && !String(repoDir).startsWith("@") ? repoDir : null);
+  const repoFigures = repoView.info?.figures ?? [];
+  // Another paper may have none: the pane closes, the preference stays.
+  const figuresShown = figuresOpen && repoFigures.length > 0;
+  const sidePanesOpen = Number(draftOpen.email) + Number(draftOpen.pubpeer) + Number(readmeOpen) + Number(figuresShown);
   const draftsView = useDrafts(project, repoDir && !String(repoDir).startsWith("@") ? repoDir : null);
   // Findings a reviewer ruled out stay out of a draft.
   const ruledOut = useMemo(() => Object.entries(review?.issues || {})
@@ -186,8 +195,9 @@ export function Reviewer({ project, slug, dir }: {
     // A run ID belongs to one paper; only an execution (a batch spanning
     // papers) means anything on the next one. Otherwise review its latest.
     destination.searchParams.set("run", run === "latest" || !run ? "latest" : data?.issues?.source?.execution_id || "latest");
+    if (folder) destination.searchParams.set("folder", folder);
     window.location.href = destination.toString();
-  }, [project, run, data?.issues?.source?.execution_id]);
+  }, [project, run, folder, data?.issues?.source?.execution_id]);
 
   useReviewKeys({ issues, grouped, setAt, goPaper, data });
 
@@ -373,6 +383,7 @@ export function Reviewer({ project, slug, dir }: {
             <div style={{ marginTop: 8 }}>
               <RepoActions info={repoView.info} readmeOpen={readmeOpen}
                            onReadme={() => setReadmeOpen((o) => !o)}
+                           figuresOpen={figuresShown} onFigures={() => setFiguresOpen((o) => !o)}
                            project={project} dir={repoDir ? String(repoDir) : undefined}
                            onInfo={repoView.set} />
             </div>
@@ -526,6 +537,13 @@ export function Reviewer({ project, slug, dir }: {
             />
           )}
         </section>
+          {/* Last column, right of the paper: the gutter is on its left. */}
+          {repoDir && figuresShown && (
+            <SidePane id="figures" side="right" def={55} rowRef={paneRowRef} label="Resize the figures pane">
+              <FiguresPane project={project} dir={String(repoDir)} figures={repoFigures}
+                           onClose={() => setFiguresOpen(false)} />
+            </SidePane>
+          )}
         </div>
       </div>
     </div>

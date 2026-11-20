@@ -149,26 +149,24 @@ function GhActions({ project, dir, info, onInfo }: {
   );
 }
 
-/** Above the findings list: the repo buttons (on every paper, greyed when
- *  there is no repo, so they never move), then the summary the reproduction
- *  repo's README opens with, or the triage note for a paper that has no repo. */
-export function RepoSummary({ info, readmeOpen, onReadme, project, dir, onInfo }: {
+type RepoProps = {
   info: RepoView | undefined; readmeOpen: boolean; onReadme: () => void;
   /** For the GitHub actions; without them the buttons are not shown. */
   project?: string; dir?: string; onInfo?: (next: RepoView) => void;
-}) {
+};
+
+/** The repo buttons: on every paper, greyed when there is no repo, so they
+ *  never move. The review page draws them under the paper verdict. */
+export function RepoActions({ info, readmeOpen, onReadme, project, dir, onInfo }: RepoProps) {
   if (!info) return null;
   const { repo } = info;
-  const fromReadme = !!info.summary_md;
-  const text = info.summary_md || info.triage_md;
   const path = info.paper_path || "";
   const notes = repo ? repoNotes(repo) : [];
   const noRepo = "This paper has no reproduction repo yet";
   // Every button is drawn on every paper, greyed when there is nothing for it
   // to act on, so none of them moves from one paper to the next.
   return (
-    <section className="repo-summary" data-repo-summary={fromReadme ? "readme" : text ? "triage" : "none"}>
-      <div className="repo-actions">
+      <div className="repo-actions" data-repo-actions>
           <button className="repo-readme-button" onClick={onReadme} aria-pressed={readmeOpen}
                   disabled={!repo || info.readme === null}
                   title={!repo ? noRepo : info.readme === null ? "This repository has no README.md" : "Read or edit the repository's README beside the findings"}>
@@ -191,6 +189,23 @@ export function RepoSummary({ info, readmeOpen, onReadme, project, dir, onInfo }
             </span>
           )}
       </div>
+  );
+}
+
+/** Above the findings list: the summary the reproduction repo's README opens
+ *  with, or the triage note for a paper that has no repo. With `actions`
+ *  (the default) the repo buttons are drawn first, inside the box; the review
+ *  page passes `actions={false}` and draws `RepoActions` under the verdict. */
+export function RepoSummary({ actions = true, ...props }: RepoProps & { actions?: boolean }) {
+  const { info } = props;
+  if (!info) return null;
+  const { repo } = info;
+  const fromReadme = !!info.summary_md;
+  const text = info.summary_md || info.triage_md;
+  if (!actions && !text) return null;
+  return (
+    <section className="repo-summary" data-repo-summary={fromReadme ? "readme" : text ? "triage" : "none"}>
+      {actions && <RepoActions {...props} />}
       {/* Open on every paper; closing it lasts until the next paper. */}
       {text && <details open>
         <summary>

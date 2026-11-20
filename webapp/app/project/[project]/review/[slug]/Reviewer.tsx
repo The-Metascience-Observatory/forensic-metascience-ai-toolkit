@@ -23,7 +23,7 @@ import { SidePane } from "./SidePane";
 import { IssueList } from "./IssueList";
 import { LoadMore } from "./LoadMore";
 import { ReadmePane } from "./ReadmePane";
-import { RepoSummary } from "./RepoSummary";
+import { RepoActions, RepoSummary } from "./RepoSummary";
 import { SourcePane } from "./SourcePane";
 import { FigureScreenshot } from "./FigureScreenshot";
 import { figureShotPages, groupShotPages } from "@/lib/vectorFigure";
@@ -339,6 +339,13 @@ export function Reviewer({ project, slug, dir }: {
               <PaperVerdictButtons paper={review?.paper as PaperReviewState | undefined}
                                    onVerdict={(v) => save({ decision: v, paper: { status: "complete", verdict: v } })} />
             </div>
+            {/* The repo buttons, under the verdict and out of the summary box. */}
+            <div style={{ marginTop: 8 }}>
+              <RepoActions info={repoView.info} readmeOpen={readmeOpen}
+                           onReadme={() => setReadmeOpen((o) => !o)}
+                           project={project} dir={repoDir ? String(repoDir) : undefined}
+                           onInfo={repoView.set} />
+            </div>
             {review?.paper?.pubpeer_url && (
               <p style={{ fontSize: 12, margin: "6px 0 0" }}>
                 <a href={review.paper.pubpeer_url} target="_blank" rel="noreferrer">
@@ -361,7 +368,7 @@ export function Reviewer({ project, slug, dir }: {
               {data.issues.headline.statement}
             </p>
           )}
-          <RepoSummary info={repoView.info} readmeOpen={readmeOpen}
+          <RepoSummary actions={false} info={repoView.info} readmeOpen={readmeOpen}
                        onReadme={() => setReadmeOpen((o) => !o)}
                        project={project} dir={repoDir ? String(repoDir) : undefined}
                        onInfo={repoView.set} />

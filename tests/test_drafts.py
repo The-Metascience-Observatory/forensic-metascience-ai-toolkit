@@ -9,6 +9,8 @@ shows it, a private repository is never linked, and nothing is ever sent.
 import json
 import os
 import re
+
+import pytest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -443,3 +445,19 @@ class TestApiKey:
         assert D.api_key({"ANTHROPIC_API_KEY": "sk-env", "FMS_ANTHROPIC_ENV": str(f)}) == "sk-env"
         assert D.api_key({"FMS_ANTHROPIC_ENV": str(f)}) == "sk-file"
         assert D.api_key({"FMS_ANTHROPIC_ENV": str(tmp_path / "none")}) is None
+
+
+class TestBlank:
+    def test_an_empty_pubpeer_draft_with_the_paper_and_authors_and_no_model_call(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(D, "_run_model", lambda *a, **k: pytest.fail("no model may be called"))
+        paper = _paper(tmp_path)
+        a = D.blank(paper, "pubpeer", who="Dan")
+        b = D.blank(paper, "pubpeer", who="Dan")
+        assert a["ok"] and b["ok"] and a["path"] != b["path"], "two quick clicks, two drafts"
+        d = json.loads(Path(a["path"]).read_text())
+        assert d["kind"] == "pubpeer" and d["model"] == "hand" and d["body"] == "" and d["sent"] is None
+        assert d["paper"]["doi"] and [c["email"] for c in d["cc"]] == ["yan@uni.edu", "zhu@uni.edu"]
+        assert re.match(r"^pubpeer-\d{8}-\d{6}\.json$", Path(a["path"]).name)
+
+    def test_only_pubpeer(self, tmp_path):
+        assert not D.blank(_paper(tmp_path), "email")["ok"]

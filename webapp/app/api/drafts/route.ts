@@ -7,7 +7,7 @@ import { rejectCrossOrigin } from "@/lib/mutation";
 import {
   KINDS, detachedPython, imageFinding, isKind, listDrafts, paperXmlAddresses, readJob, startJob,
 } from "@/lib/paperDrafts";
-import { pythonBin, pythonEnv, repoRoot } from "@/lib/python";
+import { pyModuleJson, pythonBin, pythonEnv, repoRoot } from "@/lib/python";
 import { currentUser, readProfile } from "@/lib/profiles";
 import { paperRepo, repoInfo } from "@/lib/repoInfo";
 import { guard } from "@/lib/routeGuard";
@@ -34,16 +34,33 @@ export async function GET(req: Request) {
 }
 
 /** Start drafting an email (to the journal, authors in copy) or a PubPeer
- *  comment. Returns at once; the page polls GET. Nothing is ever sent. */
+ *  comment. Returns at once; the page polls GET. Nothing is ever sent.
+ *  With `blank`, a PubPeer comment is not drafted: an empty one is written at
+ *  once for the reviewer to fill in by hand (no model is called). */
 export async function POST(req: Request) {
   const rejected = rejectCrossOrigin(req); if (rejected) return rejected;
   const refused = await guard(req); if (refused) return refused;
   const body = await req.json().catch(() => ({})) as {
     project?: string; dir?: string; kind?: string; exclude?: unknown; reviewer?: string; image?: unknown;
+    blank?: boolean;
   };
   const scoped = await guard(req, { project: body.project }); if (scoped) return scoped;
   if (!body.project || !body.dir || !isKind(body.kind)) {
     return Response.json({ error: "project, dir and kind (email or pubpeer) required" }, { status: 400 });
+  }
+  if (body.blank) {
+    if (body.kind !== "pubpeer") return Response.json({ error: "only a PubPeer comment can be written without drafting" }, { status: 400 });
+    try {
+      const paperAbs = await paperAbsDir(body.project, body.dir);
+      const who = currentUser(identity(req), String(body.reviewer || ""), loadSettings().reviewers);
+      const authors = await paperXmlAddresses(paperAbs).catch(() => [] as string[]);
+      const out = await pyModuleJson("forensic_metascience_ai_toolkit.drafts", [
+        paperAbs, "--kind", "pubpeer", "--blank", "--who", who.name.replace(/[\r\n]+/g, " ").slice(0, 80),
+        "--authors", authors.join(","),
+      ], { timeoutMs: 60_000 }) as { ok?: boolean; error?: string };
+      if (!out?.ok) return Response.json({ error: out?.error || "the blank draft was not written" }, { status: 400 });
+      return Response.json(await state(paperAbs));
+    } catch (e) { return jsonError(e); }
   }
   try {
     const { paperAbs, repoAbs } = await paperRepo(body.project, body.dir);

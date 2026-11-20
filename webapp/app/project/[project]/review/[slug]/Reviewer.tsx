@@ -28,12 +28,13 @@ import { SourcePane } from "./SourcePane";
 import { FigureScreenshot } from "./FigureScreenshot";
 import { figureShotPages, groupShotPages } from "@/lib/vectorFigure";
 import type { OtherBox } from "@/app/components/pdf/paintHits";
-import { getJson } from "@/lib/getJson";
+import { errorMessage, getJson, postJson } from "@/lib/getJson";
+import { readReviewer } from "@/app/ReviewerChip";
 import type { Issue } from "@/lib/types/review";
 import { usePaperReview } from "./usePaperReview";
 import { useReviewKeys } from "./useReviewKeys";
 import { useRepo } from "@/lib/useRepo";
-import { useDrafts, type DraftKind } from "@/lib/useDrafts";
+import { useDrafts, type DraftKind, type DraftsView } from "@/lib/useDrafts";
 
 // The findings/source split is a standing preference (localStorage), unlike
 // the image item's session-scoped panes; see `useSplitPane`.
@@ -102,6 +103,21 @@ export function Reviewer({ project, slug, dir }: {
   const ruledOut = useMemo(() => Object.entries(review?.issues || {})
     .filter(([, r]) => String((r as { decision?: string })?.decision || "").startsWith("false_positive"))
     .map(([id]) => id), [review]);
+  // "Write PubPeer comment": an empty draft, written by hand (no AI), opened
+  // in the PubPeer pane. The draft exists before the pane mounts, so the pane
+  // does not start an AI draft of its own.
+  const [writing, setWriting] = useState(false);
+  const [writeErr, setWriteErr] = useState("");
+  const writePubpeer = async () => {
+    setWriting(true); setWriteErr("");
+    try {
+      draftsView.set(await postJson<DraftsView>("/api/drafts", {
+        project, dir: String(repoDir), kind: "pubpeer", blank: true, reviewer: readReviewer() }));
+      setDraftMounted((m) => ({ ...m, pubpeer: true }));
+      setDraftOpen((o) => ({ ...o, pubpeer: true }));
+    } catch (e) { setWriteErr(errorMessage(e)); }
+    finally { setWriting(false); }
+  };
   const toggleDraft = (kind: DraftKind) => {
     setDraftMounted((m) => ({ ...m, [kind]: true }));
     setDraftOpen((o) => ({ ...o, [kind]: !o[kind] }));
@@ -336,8 +352,14 @@ export function Reviewer({ project, slug, dir }: {
                       title="Draft a PubPeer comment. You paste and post it on PubPeer yourself.">
                 Draft PubPeer comment
               </button>
+              <button onClick={writePubpeer} data-write-pubpeer
+                      disabled={writing || (!draftsView.view && !draftsView.error)}
+                      title="Write a PubPeer comment yourself, without AI drafting: opens an empty comment that saves as you type. You paste and post it on PubPeer yourself.">
+                {writing ? "Opening…" : "Write PubPeer comment"}
+              </button>
               {repoDir && <MarkEmailSentButton open={markOpen === "email"} onToggle={() => toggleMark("email")} />}
               {repoDir && <MarkPubpeerDoneButton open={markOpen === "pubpeer"} onToggle={() => toggleMark("pubpeer")} />}
+              {writeErr && <p role="alert" style={{ flexBasis: "100%", margin: 0, fontSize: 12, color: "var(--sev-impossible)" }}>{writeErr}</p>}
               {repoDir && <EmailSentPanel project={project} dir={String(repoDir)} open={markOpen !== null}
                                           mode={markOpen || "email"} onClose={() => setMarkOpen(null)} />}
             </div>

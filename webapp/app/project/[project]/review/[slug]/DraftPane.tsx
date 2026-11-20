@@ -48,6 +48,16 @@ export function DraftPane({ project, dir, kind, view, exclude, image, onView, on
   const [err, setErr] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
+  // A PubPeer comment written by hand: an empty draft, no model call.
+  const writeBlank = async () => {
+    setStarting(true); setErr(null);
+    try {
+      onView(await postJson<DraftsView>("/api/drafts", { project, dir, kind, blank: true, reviewer: readReviewer() }));
+      setPick(null);
+    } catch (e) { setErr(errorMessage(e)); }
+    finally { setStarting(false); }
+  };
+
   const start = async () => {
     setStarting(true); setErr(null);
     try {
@@ -85,6 +95,12 @@ export function DraftPane({ project, dir, kind, view, exclude, image, onView, on
                 title="Make a new draft from the paper, its findings, triage note and repository README, with the model chosen in Settings">
           {running ? "Drafting…" : drafts.length ? "Draft again" : "Draft"}
         </button>
+        {kind === "pubpeer" && (
+          <button disabled={running} onClick={writeBlank} data-write-blank
+                  title="Start an empty comment and write it yourself (no AI drafting)">
+            Write new
+          </button>
+        )}
         <span style={{ flex: 1 }} />
         <button onClick={onClose} aria-label={`Close the ${TITLE[kind]}`} title="Close and show the paper">✕</button>
       </header>
@@ -263,7 +279,7 @@ function DraftEditor({ project, dir, draft, onSaved }: {
         <textarea className="readme-edit draft-body" value={body} onChange={(e) => setBody(e.target.value)}
                   aria-label={email ? "Email body" : "PubPeer comment"} spellCheck />
       </label>
-      <p className="muted draft-small">{body.trim().split(/\s+/).filter(Boolean).length} words · drafted by {draft.model}
+      <p className="muted draft-small">{body.trim().split(/\s+/).filter(Boolean).length} words · {draft.model === "hand" ? "written by hand" : `drafted by ${draft.model}`}
         {draft.who ? ` for ${draft.who}` : ""} on {draft.created_at.slice(0, 10)}
         {draft.edited ? ` · edited by ${draft.edited.by}` : ""}</p>
       {err && <p role="alert" style={{ color: "var(--sev-impossible)" }}>{err}</p>}

@@ -1038,6 +1038,41 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         return {"ok": False, "error": msg}
 
 
+HAND_MODEL = "hand"
+
+
+def blank(paper_dir: str | Path, kind: str = "pubpeer", authors: list[str] | None = None,
+          who: str = "") -> dict:
+    """An empty PubPeer comment draft for the reviewer to write by hand: no
+    model is called. It carries what a drafted one does apart from the text
+    (the paper's title, DOI and journal, the author addresses for PubPeer's
+    "notify authors" field), so saving, copying and "Posted" work the same.
+    Returns `{ok, path, draft}` or `{ok: False, error}`."""
+    paper_dir = Path(paper_dir)
+    if kind != "pubpeer":
+        return {"ok": False, "error": "only a PubPeer comment can be written without drafting"}
+    if not paper_dir.is_dir():
+        return {"ok": False, "error": f"no paper folder {paper_dir}"}
+    facts = paper_facts(paper_dir)
+    cc = list(dict.fromkeys(a.strip().lower() for a in (authors or facts["xml_emails"]) if "@" in a))
+    draft = {
+        "kind": kind, "created_at": _iso(_now()), "who": who, "model": HAND_MODEL, "via": "",
+        "paper": {k: facts.get(k) for k in ("title", "doi", "journal", "handling_editor")},
+        "to": [], "cc": [{"email": a, "selected": True, "corresponding": a in (facts.get("corresponding") or [])}
+                         for a in cc],
+        "subject": "", "body": "", "citation": {}, "footer": {},
+        "repo_url": "", "repo_visibility": "", "contacts_note": "", "sent": None,
+    }
+    folder = paper_dir / DRAFTS_DIRNAME
+    folder.mkdir(parents=True, exist_ok=True)
+    t = _now()
+    # Draft names are to the second; two quick clicks get two drafts.
+    while (path := folder / f"{kind}-{t.strftime('%Y%m%d-%H%M%S')}.json").exists():
+        t += timedelta(seconds=1)
+    _write_json(path, draft)
+    return {"ok": True, "path": str(path), "draft": draft}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("paper_dir")
@@ -1053,8 +1088,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model", default=DRAFT_MODEL, help="drafting model")
     ap.add_argument("--lookup-model", default=LOOKUP_MODEL)
     ap.add_argument("--image-finding", default="", help="JSON file: the image duplication to draft about")
+    ap.add_argument("--blank", action="store_true",
+                    help="write an empty PubPeer draft to fill in by hand (no model call), and exit")
     a = ap.parse_args(argv)
     split = lambda s: [x.strip() for x in s.split(",") if x.strip()]  # noqa: E731
+    if a.blank:
+        rec = blank(a.paper_dir, a.kind, split(a.authors) or None, a.who)
+        print(json.dumps({k: v for k, v in rec.items() if k != "draft"}, default=str))
+        return 0 if rec.get("ok") else 2
     try:
         footer = json.loads(a.footer) if a.footer else None
     except ValueError:

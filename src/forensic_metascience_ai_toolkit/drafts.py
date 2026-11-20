@@ -774,7 +774,9 @@ Rules, non-negotiable:
 - Ask the editors to assess the matter and the authors to clarify (for
   instance, to share the raw data).
 - Greet the editors (by name when given) and the authors (the corresponding
-  author by name when known).
+  author by name when known) in ONE greeting line with "Dear" said once, at
+  the start, e.g. "Dear Professor Hermens, Bern Open Publishing editors, and
+  authors," -- never repeat "dear" ("dear editors, and dear authors").
 - END with the paragraph asking the editors and authors. Write NO sentence
   about where the code is, no plan to post, no closing ("Best regards") and
   no signature: a fixed closing with all of these is added after your text.

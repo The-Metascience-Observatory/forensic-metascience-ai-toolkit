@@ -31,6 +31,46 @@ _local_metadata_cache: dict = {}
 PAPER_VERDICTS = ('true_issue', 'unsure', 'false_positive')
 
 
+_REVIEW_STATUS_RANK = {'unreviewed': 0, 'in_progress': 1, 'complete': 2}
+_VERDICT_RANK = {'false_positive': 1, 'unsure': 2, 'true_issue': 3}
+
+
+def _viewed_rank(r):
+    """1 opened, 0 no view on file; None (sorts last) when the record could
+    not be read. The workbench records every visit (`self.visits`), so a row
+    with no record at all has no view on file: 0, like "no". (The browser-side
+    sort, for the old index file, keeps such a row last: there it means the
+    index predates view tracking.)"""
+    v = r.get('viewed')
+    if not isinstance(v, dict):
+        return 0
+    if v.get('source') == 'unreadable' or v.get('viewed') is None:
+        return None
+    return 1 if v.get('viewed') else 0
+
+
+def _pubpeer_rank(r):
+    """The PubPeer comment count; None (sorts last) when there is no entry."""
+    pp = r.get('pubpeer')
+    if not isinstance(pp, dict) or not pp.get('has_entry'):
+        return None
+    return float(pp.get('n_comments') or 0)
+
+
+def _review_rank(r):
+    """The "Reviewed?" column as a number: unreviewed < in progress <
+    complete, then by verdict (none < false positive < unsure < true issue
+    < reviewers disagree) -- the order the cell reads in."""
+    rv = r.get('review') or {}
+    status = rv.get('paper_status') or ('in_progress' if rv.get('reviewed') else 'unreviewed')
+    verdict = 4 if rv.get('verdict_conflict') else _VERDICT_RANK.get(rv.get('verdict'), 0)
+    return _REVIEW_STATUS_RANK.get(status, 1) * 10 + verdict
+
+
+#: Papers-table columns sorted by a value worked out from the row, not one field.
+PAPER_SORT_VALUES = {'viewed': _viewed_rank, 'pubpeer': _pubpeer_rank, 'review': _review_rank}
+
+
 def paper_state(events) -> dict:
     """The paper-level review from its `__paper__` events: their `extra`
     fields merged oldest first (status, PubPeer flags), who saved the latest
@@ -600,10 +640,12 @@ class Repository(SharedImageQueueMixin):
         if group: rows=[r for r in rows if (r.get('folder_group') is None if group=='top' else r.get('folder_group')==group)]
         key=args.get('sort') or 'findings'; field={'author':'first_author','folder':'dir','run':'analysed_at','version':'pipeline_version','findings':'n_non_image_findings','image':'n_image_findings','rng':'n_rng_findings','sev9':'worst_severity_9'}.get(key,key)
         reverse=args.get('direction','desc')=='desc'
-        numeric=field in ('n_non_image_findings','n_findings','n_image_findings','n_rng_findings','worst_severity_9','year')
-        missing=[r for r in rows if r.get(field) is None or r.get(field)=='']
-        rows=[r for r in rows if r.get(field) is not None and r.get(field)!='']
-        rows.sort(key=lambda r:((float(r.get(field) or 0) if str(r.get(field) or '').replace('.','',1).isdigit() else 0) if numeric else str(r.get(field) or '').lower(),r['dir']),reverse=reverse)
+        derived=PAPER_SORT_VALUES.get(key)
+        value=derived or (lambda r:r.get(field))
+        numeric=derived is not None or field in ('n_non_image_findings','n_findings','n_image_findings','n_rng_findings','worst_severity_9','year')
+        missing=[r for r in rows if value(r) is None or value(r)=='']
+        rows=[r for r in rows if value(r) is not None and value(r)!='']
+        rows.sort(key=lambda r:((float(value(r) or 0) if str(value(r) or '').replace('.','',1).isdigit() else 0) if numeric else str(value(r) or '').lower(),r['dir']),reverse=reverse)
         rows.extend(sorted(missing,key=lambda r:r['dir']))
         result,pagination=page(rows,args)
         return dict(papers=result,pagination=pagination,groups=groups,sync=self.catalog.status())

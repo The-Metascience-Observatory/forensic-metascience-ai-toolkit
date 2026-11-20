@@ -221,7 +221,16 @@ export function ProjectTable({
               </button>
             </th>
           )}
-          <th>PubPeer</th>
+          <th aria-sort={ariaSort(sort, "pubpeer")}>
+            <button
+              type="button"
+              className="sort-th"
+              onClick={() => onSort("pubpeer")}
+              title="Sort by PubPeer comment count (papers with no PubPeer entry last)"
+            >
+              PubPeer{sortMark(sort, "pubpeer")}
+            </button>
+          </th>
           <th className="stack" aria-sort={ariaSort(sort, "viewed")}>
             <button
               type="button"
@@ -232,7 +241,16 @@ export function ProjectTable({
               Viewed?{sortMark(sort, "viewed")}
             </button>
           </th>
-          <th className="review-status">Review</th>
+          <th className="review-status" aria-sort={ariaSort(sort, "review")}>
+            <button
+              type="button"
+              className="sort-th"
+              onClick={() => onSort("review")}
+              title="Sort by review state: unreviewed, in progress, complete (then by verdict)"
+            >
+              Reviewed?{sortMark(sort, "review")}
+            </button>
+          </th>
           <th className="review-go">
             <span className="sr-only">Open review</span>
           </th>
@@ -389,12 +407,20 @@ export function ProjectTable({
                 {viewedLabel(view)}
               </td>
               <td
-                className="review-status"
+                className="review-status review-status-link"
+                data-review-cell
+                onClick={(e) => {
+                  // The cell opens the review, like the arrow; a link inside
+                  // it (the PubPeer one) keeps its own target.
+                  if ((e.target as HTMLElement).closest("a")) return;
+                  if (e.metaKey || e.ctrlKey) window.open(href, "_blank");
+                  else window.location.assign(href);
+                }}
                 title={
                   p.review.reviewed_by
                     ? `reviewed by ${p.review.reviewed_by} on ${whenLabel(p.review.reviewed_at)}`
                       + (p.review.verdicts?.length ? `\n${p.review.verdicts.map((v) => `${v.reviewer}: ${verdictLabel(v.verdict)}`).join("\n")}` : "")
-                    : ""
+                    : "Open the review"
                 }
               >
                 {status}

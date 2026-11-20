@@ -538,6 +538,9 @@ table.grid td.review-go {
 }
 table.grid tr:hover td.review-status,
 table.grid tr:hover td.review-go { background: var(--hover); }
+/* The "Reviewed?" cell opens the review, like the arrow beside it. */
+table.grid td.review-status-link { cursor: pointer; }
+table.grid td.review-status-link:hover { text-decoration: underline; }
 .review-go-link {
   display: inline-flex;
   align-items: center;

@@ -892,3 +892,22 @@ test("besidePdf: a third PDF pane beside cell findings only", () => {
   assert.equal(besidePdf(["xml", "sheet"], false, false).eligible, false);
 });
 
+
+test("papers table: PubPeer and Reviewed? sort", () => {
+  const base = { paper_id: "p", dir: "p", sources: {}, runs: [], review: { reviewed: false } };
+  const mk = (dir, over) => ({ ...base, dir, paper_id: dir, ...over });
+  const papers = [
+    mk("none", {}),
+    mk("pp1", { pubpeer: { has_entry: true, n_comments: 1, figures: [], is_image_integrity: false } }),
+    mk("pp5", { pubpeer: { has_entry: true, n_comments: 5, figures: [], is_image_integrity: false } }),
+  ];
+  assert.deepEqual(sortPapers(papers, { key: "pubpeer", dir: "desc" }).map((p) => p.dir), ["pp5", "pp1", "none"]);
+  assert.deepEqual(sortPapers(papers, { key: "pubpeer", dir: "asc" }).map((p) => p.dir), ["pp1", "pp5", "none"]);
+  const reviews = [
+    mk("done", { review: { reviewed: true, paper_status: "complete", verdict: "true_issue" } }),
+    mk("open", { review: { reviewed: false } }),
+    mk("half", { review: { reviewed: true } }),
+  ];
+  assert.deepEqual(cycleSort(null, "review"), { key: "review", dir: "asc" });
+  assert.deepEqual(sortPapers(reviews, { key: "review", dir: "asc" }).map((p) => p.dir), ["open", "half", "done"]);
+});

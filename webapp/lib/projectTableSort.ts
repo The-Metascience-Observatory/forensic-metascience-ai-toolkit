@@ -16,7 +16,9 @@ export type SortKey =
   | "findings"
   | "image"
   | "rng"
-  | "viewed";
+  | "pubpeer"
+  | "viewed"
+  | "review";
 
 export type SortDir = "asc" | "desc";
 export type SortState = { key: SortKey; dir: SortDir };
@@ -26,10 +28,11 @@ export type SortState = { key: SortKey; dir: SortDir };
  * `viewed` starts ascending — "no" first — because this table is a work
  * queue, not an alphabet: the useful first click is the one that surfaces the
  * papers nobody has opened yet. Same reason `webapp_index.sort_papers` ranks
- * unreviewed ahead of reviewed. */
+ * unreviewed ahead of reviewed. `review` starts ascending for the same reason:
+ * unreviewed papers first. */
 export function firstSortDir(key: SortKey): SortDir {
   return key === "title" || key === "author" || key === "journal"
-      || key === "folder" || key === "viewed"
+      || key === "folder" || key === "viewed" || key === "review"
     ? "asc"
     : "desc";
 }
@@ -232,6 +235,24 @@ function viewedNum(p: Paper): number {
   return NaN;   // unknown and unindexed sort last in both directions
 }
 
+function pubpeerNum(p: Paper): number {
+  const pp = p.pubpeer;
+  return pp?.has_entry ? pp.n_comments || 0 : NaN;   // no entry sorts last
+}
+
+const REVIEW_STATUS_RANK: Record<string, number> = { unreviewed: 0, in_progress: 1, complete: 2 };
+const PAPER_VERDICT_RANK: Record<string, number> = { false_positive: 1, unsure: 2, true_issue: 3 };
+
+/** The "Reviewed?" column as a number: unreviewed < in progress < complete,
+ *  then by verdict (none < false positive < unsure < true issue < reviewers
+ *  disagree). Same order as the server (`workbench/repository._review_rank`). */
+export function reviewNum(p: Paper): number {
+  const rv = p.review || ({} as Paper["review"]);
+  const status = rv.paper_status || (rv.reviewed ? "in_progress" : "unreviewed");
+  const verdict = rv.verdict_conflict ? 4 : PAPER_VERDICT_RANK[String(rv.verdict)] || 0;
+  return (REVIEW_STATUS_RANK[status] ?? 1) * 10 + verdict;
+}
+
 export function pipelineVersionOf(p: Paper): string {
   const v = p.pipeline_version;
   return typeof v === "string" ? v.trim() : "";
@@ -288,6 +309,10 @@ export function sortPapers(papers: Paper[], sort: SortState | null): Paper[] {
         return cmpNum(findingsNum(a), findingsNum(b), sort.dir);
       case "viewed":
         return cmpNum(viewedNum(a), viewedNum(b), sort.dir);
+      case "pubpeer":
+        return cmpNum(pubpeerNum(a), pubpeerNum(b), sort.dir);
+      case "review":
+        return cmpNum(reviewNum(a), reviewNum(b), sort.dir);
       case "rng":
         return cmpNum(a.n_rng_findings ?? Number.NaN, b.n_rng_findings ?? Number.NaN, sort.dir);
       case "image": {

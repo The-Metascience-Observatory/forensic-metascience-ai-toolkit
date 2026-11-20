@@ -188,3 +188,21 @@ def test_papers_page_leaves_out_a_local_only_paper_whose_folder_is_gone(tmp_path
         assert [d for _, d, _, _ in c.local_papers('project')] == ['kept']
     finally:
         c.close()
+
+
+def test_papers_table_sort_values_for_viewed_pubpeer_and_review():
+    from forensic_metascience_ai_toolkit.workbench import repository as R
+    seen = {'viewed': {'viewed': True, 'source': 'recorded'}}
+    assert R._viewed_rank(seen) == 1
+    assert R._viewed_rank({'viewed': {'viewed': False}}) == 0
+    assert R._viewed_rank({}) == 0, "no record is no view on file"
+    assert R._viewed_rank({'viewed': {'source': 'unreadable', 'viewed': None}}) is None
+    assert R._pubpeer_rank({'pubpeer': {'has_entry': True, 'n_comments': 3}}) == 3
+    assert R._pubpeer_rank({'pubpeer': {'has_entry': False}}) is None
+    order = [{'review': {}},
+             {'review': {'reviewed': True}},
+             {'review': {'paper_status': 'complete', 'verdict': 'false_positive'}},
+             {'review': {'paper_status': 'complete', 'verdict': 'true_issue'}},
+             {'review': {'paper_status': 'complete', 'verdict_conflict': True}}]
+    ranks = [R._review_rank(r) for r in order]
+    assert ranks == sorted(ranks) and len(set(ranks)) == 5

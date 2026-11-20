@@ -88,7 +88,7 @@ export function ImageQueue({ project, projectName }: {
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <div style={{ padding: "0 12px", flexShrink: 0 }}><ProjectTabs project={project} active="images" /></div>
       <header style={{ display: "flex", alignItems: "center", gap: 12, padding: "6px 12px",
-                       borderBottom: "1px solid var(--line)", background: "var(--panel)", flexShrink: 0 }}>
+                       borderBottom: "1px solid var(--header-rule)", background: "var(--panel)", flexShrink: 0 }}>
         <Link prefetch={false} href={`/project/${encodeURIComponent(project)}`} style={{ fontSize: 12 }}>← {projectName}</Link>
         <div style={{ fontWeight: 600, fontSize: 13 }}>Image review</div>
         <div className="muted" style={{ fontSize: 11 }}>

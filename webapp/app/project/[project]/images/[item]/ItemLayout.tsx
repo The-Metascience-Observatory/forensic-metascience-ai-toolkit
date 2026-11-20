@@ -169,7 +169,7 @@ export function ItemLayout({
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <header style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 12px",
-                       borderBottom: "1px solid var(--line)", background: "var(--panel)", flexShrink: 0 }}>
+                       borderBottom: "1px solid var(--header-rule)", background: "var(--panel)", flexShrink: 0 }}>
 
         {/* First in the bar, at the far left: back to the queue. */}
         <Link href={queueHref(project, selection)} style={{ fontSize: 12, flexShrink: 0, whiteSpace: "nowrap" }}>← queue</Link>

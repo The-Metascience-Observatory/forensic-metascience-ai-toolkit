@@ -206,3 +206,37 @@ def test_papers_table_sort_values_for_viewed_pubpeer_and_review():
              {'review': {'paper_status': 'complete', 'verdict_conflict': True}}]
     ranks = [R._review_rank(r) for r in order]
     assert ranks == sorted(ranks) and len(set(ranks)) == 5
+
+
+def test_untriaged_top_level_papers_are_listed_as_awaiting_triage(tmp_path):
+    """In a project whose papers get a triage note, a top-level paper without
+    one is listed under "awaiting_triage", not as a top-level finding
+    (2026-11-20: a plot-jitter artefact listed as top level until triage moved
+    it); its folder is still the top level, and it moves once triaged."""
+    root = tmp_path / 'project'
+    for d in ('lead', 'new'):
+        _paper(root / d, d)
+    (root / 'lead' / 'rng_triage.md').write_text('Category: B\n')
+    c = Catalog(tmp_path / 'cache.sqlite3')
+    try:
+        c.register_root('project', root)
+        for d in ('lead', 'new'):
+            c.map_paper('project', d, root / d)
+        repo = Repository(c)
+        repo.refresh('project', 'latest', None)
+
+        def page(**kw):
+            return repo.papers_page({'project': 'project', 'limit': 10, 'offset': 0, **kw})
+
+        got = page()
+        assert {r['dir']: (r['folder_group'], r['list_group']) for r in got['papers']} == {
+            'lead': (None, None), 'new': (None, 'awaiting_triage')}
+        assert got['groups'] == [{'name': None, 'n': 1}, {'name': 'awaiting_triage', 'n': 1}]
+        assert [r['dir'] for r in page(group='top')['papers']] == ['lead']
+        assert [r['dir'] for r in page(group='awaiting_triage')['papers']] == ['new']
+        # Triaged: it joins the top level within GROUPS_TTL.
+        (root / 'new' / 'rng_triage.md').write_text('Category: C\n')
+        repo._groups_read['project'] -= Repository.GROUPS_TTL + 1
+        assert sorted(r['dir'] for r in page(group='top')['papers']) == ['lead', 'new']
+    finally:
+        c.close()

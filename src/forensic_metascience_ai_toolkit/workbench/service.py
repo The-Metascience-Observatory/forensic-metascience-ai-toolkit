@@ -361,7 +361,7 @@ class Service(ImageServiceMixin):
         if group:
             def in_group(x):
                 d=x.get('dir') or ''
-                g=repo.folder_group(args['project'],d,repo.local.get((args['project'],d),({},None))[1])
+                g=repo.list_group(args['project'],d,repo.local.get((args['project'],d),({},None))[1])
                 return g is None if group=='top' else g==group
             papers=[x for x in papers if x['id']==p['id'] or in_group(x)]
         at=next((i for i,x in enumerate(papers) if x['id']==p['id']),-1)

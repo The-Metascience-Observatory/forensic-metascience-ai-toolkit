@@ -23,7 +23,10 @@ export function ProjectCrumb() {
       {sub && sub !== "top" && (
         <span data-subfolder-crumb style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <span aria-hidden="true" style={{ color: "var(--muted)" }}>|</span>
-          <span style={{ whiteSpace: "nowrap" }}>subfolder: {sub}</span>
+          <span style={{ whiteSpace: "nowrap" }}>
+            {/* Not a folder: top-level papers the triage has not reached yet. */}
+            {sub === "awaiting_triage" ? "awaiting triage" : `subfolder: ${sub}`}
+          </span>
         </span>
       )}
     </span>

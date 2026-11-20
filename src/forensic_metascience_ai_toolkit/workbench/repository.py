@@ -145,6 +145,11 @@ class Repository(SharedImageQueueMixin):
                     'project_ids','run_review_status','channels','paper_review_rows')
     #: Seconds a papers page's folder groups are trusted before being re-read from disk.
     GROUPS_TTL = 30
+    #: The list group of a top-level paper the triage has not reached yet, in a
+    #: project whose papers get a triage note (`TRIAGE_NOTE`). Not a folder on
+    #: disk: the paper sits at the top level until the triage files it.
+    AWAITING_TRIAGE = 'awaiting_triage'
+    TRIAGE_NOTE = 'rng_triage.md'
     _shared: dict = {}
     _shared_lock = threading.Lock()
     _load_locks = weakref.WeakValueDictionary()
@@ -198,6 +203,7 @@ class Repository(SharedImageQueueMixin):
         self.feed_pages={}
         self._grouped={}
         self._root_paths={}
+        self._uses_triage={}
         self._groups_read={}; self._local_only={}; self._gone={}
         self.version=version
         self.scope=scope
@@ -535,6 +541,30 @@ class Repository(SharedImageQueueMixin):
                 return parts[0] if len(parts)==2 else None
         return None
 
+    def uses_triage(self, project):
+        """Whether the project's papers get a triage note: one exists in a
+        paper folder at the top level or in a grouping folder of a root."""
+        known=getattr(self,'_uses_triage',None)
+        if known is None: known=self._uses_triage={}
+        if project not in known:
+            roots=[Path(r['path']) for r in self.catalog.roots(project) if r['available']]
+            known[project]=any(next(root.glob(f'*/{self.TRIAGE_NOTE}'),None) or next(root.glob(f'*/*/{self.TRIAGE_NOTE}'),None)
+                               for root in roots)
+        return known[project]
+
+    def list_group(self, project, directory, stored=None):
+        """The papers list's group: the grouping folder (`folder_group`); for
+        a top-level paper of a triaged project with no triage note yet,
+        AWAITING_TRIAGE, so a paper still waiting for triage is not listed as
+        a top-level finding (2026-11-20: a plot-jitter artefact showed as
+        top level for the 48 minutes between download and triage)."""
+        g=self.folder_group(project,directory,stored)
+        if g is not None: return g
+        folder=self.paper_folder(project,directory,stored)
+        if folder and self.uses_triage(project) and not (Path(folder)/self.TRIAGE_NOTE).exists():
+            return self.AWAITING_TRIAGE
+        return None
+
     def paper_row(self, p):
         project=self.project_name(p) or p.get('local_project')
         directory=p.get('dir') or f"@{p['id']}"
@@ -621,11 +651,12 @@ class Repository(SharedImageQueueMixin):
         # project or removed (2026-11-17, three PDF-screen papers merged into
         # rng_europepmc_screen were listed as "Top level" with no folder).
         if time.monotonic()-self._groups_read.get(project,0)>self.GROUPS_TTL:
-            self._grouped.pop(project,None); self._root_paths.pop(project,None)
+            self._grouped.pop(project,None); self._root_paths.pop(project,None); self._uses_triage.pop(project,None)
             gone=set()
             for r in self.paper_pages[project]:
                 stored=self.local.get((project,r['dir']),({},None))[1]
                 r['folder_group']=self.folder_group(project,r['dir'],stored)
+                r['list_group']=self.list_group(project,r['dir'],stored)
                 if r['dir'] in self._local_only.get(project,()) and not self.paper_folder(project,r['dir'],stored):
                     gone.add(r['dir'])
             self._gone[project]=gone
@@ -636,12 +667,12 @@ class Repository(SharedImageQueueMixin):
                         or matches_paper_folder({'paper': {'dir': r.get('dir')}}, search)]
         # Grouping folders (triage sorts): counted over the searched rows, then
         # `group` narrows to one ('top' = papers not filed in any group).
-        counts=Counter(r.get('folder_group') for r in rows)
+        counts=Counter(r.get('list_group') for r in rows)
         groups=[]
         if counts.keys()-{None}:
             groups=[{'name':None,'n':counts.pop(None,0)}]+[{'name':g,'n':n} for g,n in sorted(counts.items())]
         group=str(args.get('group') or '')
-        if group: rows=[r for r in rows if (r.get('folder_group') is None if group=='top' else r.get('folder_group')==group)]
+        if group: rows=[r for r in rows if (r.get('list_group') is None if group=='top' else r.get('list_group')==group)]
         key=args.get('sort') or 'findings'; field={'author':'first_author','folder':'dir','run':'analysed_at','version':'pipeline_version','findings':'n_non_image_findings','image':'n_image_findings','rng':'n_rng_findings','sev9':'worst_severity_9'}.get(key,key)
         reverse=args.get('direction','desc')=='desc'
         derived=PAPER_SORT_VALUES.get(key)

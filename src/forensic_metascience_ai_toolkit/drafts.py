@@ -804,6 +804,10 @@ Rules, non-negotiable:
   author by name when known) in ONE greeting line with "Dear" said once, at
   the start, e.g. "Dear Professor Hermens, Bern Open Publishing editors, and
   authors," -- never repeat "dear" ("dear editors, and dear authors").
+  Add "and authors" only for authors in copy you have not named: when you
+  name every author in CC, end with the last name, e.g. "Dear Science
+  Advances Editorial Office, Wenru Su, and Yehong Zhuo," (two authors in CC,
+  both named) -- never "..., and Yehong Zhuo, and authors,".
 - END with the paragraph asking the editors and authors. Write NO sentence
   about where the code is, no plan to post, no closing ("Best regards") and
   no signature: a fixed closing with all of these is added after your text.

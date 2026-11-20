@@ -485,3 +485,9 @@ class TestApiOnly:
         monkeypatch.setattr(D, "_api_client", lambda: None)
         out, err, via = D._run_model("p", "s", "opus", "", D._DRAFT_SCHEMA, 10, 1.0, FakeCli(), None)
         assert err is None and via == "claude CLI (no API key)"
+
+
+def test_the_greeting_rule_drops_and_authors_when_every_author_is_named():
+    rule = " ".join(D._SYSTEM["email"].split())
+    assert 'Add "and authors" only for authors in copy you have not named' in rule
+    assert '"Dear Science Advances Editorial Office, Wenru Su, and Yehong Zhuo,"' in rule

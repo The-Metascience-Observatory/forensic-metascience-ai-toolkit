@@ -267,7 +267,8 @@ export function Reviewer({ project, slug, dir }: {
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <header style={{
         display: "flex", alignItems: "center", gap: 10, padding: "6px 12px",
-        borderBottom: "1px solid var(--line)", background: "var(--panel)",
+        // Black, like the site bar's rule above it (grey `--line` before).
+        borderBottom: "1px solid var(--header-rule)", background: "var(--panel)",
         flexShrink: 0,
       }}>
         {/* Back to the project's paper queue (its Non-image findings tab). */}

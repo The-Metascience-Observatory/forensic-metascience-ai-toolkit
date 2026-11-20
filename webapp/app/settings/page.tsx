@@ -57,7 +57,8 @@ export default function SettingsPage() {
         <section className="settings-section">
           <h2 style={{ fontSize: 15, margin: "10px 0 4px" }}>Drafting model</h2>
           <p className="muted" style={{ marginTop: 0 }}>
-            The Claude model that writes your email and PubPeer drafts (through the claude CLI).
+            The Claude model that writes your email and PubPeer drafts: through the Anthropic API,
+            or the claude CLI when the API has no key or fails (e.g. credit used up).
           </p>
           <p style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <select aria-label="Drafting model" value={profile.draft_model || DEFAULT_DRAFT_MODEL}

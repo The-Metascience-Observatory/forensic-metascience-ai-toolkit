@@ -379,3 +379,67 @@ class TestImageFinding:
         assert rec["ok"], rec
         f = D.paper_facts(paper)
         assert (f["volume"], f["pages"], f["xml_emails"]) == ("5", "1–9", []), "no PDF: no addresses"
+
+
+class FakeApiError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status_code, self.message = status, message
+        self.body = {"type": "error", "error": {"type": "billing_error", "message": message}}
+
+
+class FakeApi:
+    """A stand-in for `anthropic.Anthropic`: answers `messages.create`."""
+
+    def __init__(self, cli: FakeCli, error=None, pause=False):
+        self.cli, self.error, self.pause, self.calls = cli, error, pause, []
+        self.messages = self
+
+    def create(self, **kw):
+        self.calls.append(kw)
+        if self.error:
+            raise self.error
+        web = bool(kw.get("tools"))
+        if web and self.pause and len(self.calls) == 1:
+            return SimpleNamespace(stop_reason="pause_turn", content=[])
+        out = {"contacts": self.cli.contacts} if web else self.cli.draft
+        text = ("Here you go:\n" if web else "") + json.dumps(out)
+        return SimpleNamespace(stop_reason="end_turn",
+                               content=[SimpleNamespace(type="text", text=text)])
+
+
+class TestApiFirst:
+    def test_api_drafts_and_the_cli_is_not_called(self, tmp_path):
+        cli = FakeCli()
+        api = FakeApi(cli, pause=True)
+        rec = D.run(_paper(tmp_path), "email", who="Dan", run_cli=cli, fetch=fetch, api=api)
+        assert rec["ok"] and rec["draft"]["via"] == "API"
+        assert cli.calls == []
+        lookup, resumed, draft = api.calls
+        assert lookup["model"] == "claude-sonnet-5-5" and lookup["tools"][0]["type"] == "web_search_20260209"
+        assert resumed["messages"][1]["role"] == "assistant", "a paused turn is sent back"
+        assert draft["model"] == "claude-opus-5-5" and "tools" not in draft
+        fmt = draft["extra_body"]["output_config"]["format"]
+        assert fmt["type"] == "json_schema" and fmt["schema"]["additionalProperties"] is False
+
+    def test_api_failure_falls_back_to_the_cli(self, tmp_path):
+        cli = FakeCli()
+        api = FakeApi(cli, error=FakeApiError(400, "Your credit balance is too low"))
+        rec = D.run(_paper(tmp_path), "email", who="Dan", run_cli=cli, fetch=fetch, api=api)
+        assert rec["ok"] and len(cli.calls) == 2
+        assert rec["draft"]["via"].startswith("claude CLI (API 400: Your credit balance")
+
+    def test_no_key_means_the_cli(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(D, "_api_client", lambda: None)
+        cli = FakeCli()
+        out, err, via = D._run_model("p", "s", "opus", "", D._DRAFT_SCHEMA, 10, 1.0, cli)
+        assert err is None and via == "claude CLI (no API key)"
+
+
+class TestApiKey:
+    def test_env_wins_then_the_file(self, tmp_path):
+        f = tmp_path / "a.env"
+        f.write_text('# key\nexport ANTHROPIC_API_KEY="sk-file"\n')
+        assert D.api_key({"ANTHROPIC_API_KEY": "sk-env", "FMS_ANTHROPIC_ENV": str(f)}) == "sk-env"
+        assert D.api_key({"FMS_ANTHROPIC_ENV": str(f)}) == "sk-file"
+        assert D.api_key({"FMS_ANTHROPIC_ENV": str(tmp_path / "none")}) is None

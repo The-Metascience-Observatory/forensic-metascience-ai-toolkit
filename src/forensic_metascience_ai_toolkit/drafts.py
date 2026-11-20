@@ -8,13 +8,19 @@ through the tunnel may not):
    paper's XML (`webapp/lib/emails.ts`); the JATS XML is read here only when
    none are given (the CLI). An email copies them; a PubPeer comment offers
    them for PubPeer's "notify authors" field;
-2. journal contacts (email only) -- found by `claude -p` with web search,
+2. journal contacts (email only) -- found by a model with web search,
    cached per journal in `JOURNAL_CONTACTS.json` at the project root. Every
    address must come with the page it was read from, and that page is
    fetched here (a GET, nothing else) to check the address is really on it:
    a model without that check fills in plausible addresses from memory;
-3. the draft -- `claude -p` (Opus by default) from the paper's metadata,
+3. the draft -- by a model (Opus by default) from the paper's metadata,
    findings, triage note and reproduction repository README.
+
+Each model call goes to the Anthropic API when a key is found
+(`ANTHROPIC_API_KEY`, else the file named by `FMS_ANTHROPIC_ENV`, default
+`~/.config/ber/anthropic.env`). If there is no key, or the API call fails
+(credit exhausted, rate or usage limit, outage), the same call runs through
+the `claude -p` CLI on the machine's Claude Code login instead.
 
 Progress is written to `<paper>/drafts/job-<kind>.json`, the result to
 `<paper>/drafts/<kind>-<stamp>.json`. NOTHING IS SENT OR POSTED: the
@@ -351,6 +357,134 @@ def place_citation(body: str, sentence: str) -> str:
 
 # ---------------------------------------------------------- the model calls
 
+# The webapp's model setting is a `claude --model` alias; the API wants an id.
+API_MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5"}
+ANTHROPIC_ENV = Path("~/.config/ber/anthropic.env")
+_API_MAX_TOKENS = 32_000
+# Server-side web tools for the contact lookup (the CLI's WebSearch,WebFetch).
+_WEB_TOOLS = [{"type": "web_search_20260209", "name": "web_search", "max_uses": 10},
+              {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 15}]
+
+
+def api_key(environ=None) -> str | None:
+    """The Anthropic API key: the environment's, else the env file's."""
+    environ = os.environ if environ is None else environ
+    if environ.get("ANTHROPIC_API_KEY", "").strip():
+        return environ["ANTHROPIC_API_KEY"].strip()
+    f = Path(environ.get("FMS_ANTHROPIC_ENV") or ANTHROPIC_ENV).expanduser()
+    try:
+        for line in f.read_text(encoding="utf-8").splitlines():
+            line = line.strip().removeprefix("export ").strip()
+            if line.startswith("ANTHROPIC_API_KEY="):
+                key = line.split("=", 1)[1].strip().strip("'\"")
+                return key or None
+    except OSError:
+        pass
+    return None
+
+
+def _api_client():
+    """An Anthropic client, or None (no key, or no `anthropic` package)."""
+    key = api_key()
+    if not key:
+        return None
+    try:
+        import anthropic
+    except ImportError:
+        return None
+    return anthropic.Anthropic(api_key=key, max_retries=2)
+
+
+def _strict(schema):
+    """The schema as structured outputs wants it: no extra keys anywhere."""
+    if isinstance(schema, dict):
+        out = {k: _strict(v) for k, v in schema.items()}
+        if out.get("type") == "object":
+            out.setdefault("additionalProperties", False)
+        return out
+    if isinstance(schema, list):
+        return [_strict(v) for v in schema]
+    return schema
+
+
+def _json_object(text: str) -> dict | None:
+    try:
+        out = json.loads(text)
+    except ValueError:
+        m = re.search(r"\{.*\}", text, re.S)
+        try:
+            out = json.loads(m.group(0)) if m else None
+        except ValueError:
+            out = None
+    return out if isinstance(out, dict) else None
+
+
+def _run_api(client, prompt: str, system: str, model: str, web: bool, schema: dict,
+             timeout_s: int) -> tuple[dict | None, str | None]:
+    """One Messages API call returning a JSON object, or `(None, reason)`.
+    API errors (billing, rate limit, auth, outage) are RAISED, so the caller
+    can fall back to the CLI; a reply without the JSON is a returned reason."""
+    kw: dict = {"model": API_MODELS.get(model, model), "max_tokens": _API_MAX_TOKENS,
+                "system": system, "timeout": timeout_s}
+    if web:
+        # Structured outputs cannot be combined with the citations web
+        # results carry, so the lookup asks for the JSON in words.
+        kw["tools"] = _WEB_TOOLS
+        prompt += ("\n\nWhen you are done, reply with ONLY a JSON object matching this "
+                   "JSON schema, no other text:\n" + json.dumps(schema))
+        kw["extra_body"] = {"output_config": {"effort": "medium"}}
+    else:
+        kw["extra_body"] = {"output_config": {
+            "effort": "high", "format": {"type": "json_schema", "schema": _strict(schema)}}}
+    messages: list = [{"role": "user", "content": prompt}]
+    for _ in range(6):  # a long server-tool turn pauses; send it back to continue
+        msg = client.messages.create(messages=messages, **kw)
+        if msg.stop_reason != "pause_turn":
+            break
+        messages = [messages[0], {"role": "assistant", "content": [
+            b.model_dump(exclude_none=True) for b in msg.content]}]
+    if msg.stop_reason == "refusal":
+        return None, "the model declined the request"
+    if msg.stop_reason == "max_tokens":
+        return None, "the model's reply was cut off (max_tokens)"
+    texts = [b.text for b in msg.content if getattr(b, "type", "") == "text"]
+    out = _json_object(texts[-1]) if texts else None
+    if out is None and texts:
+        out = _json_object("".join(texts))
+    if out is None:
+        return None, "the model did not return the JSON asked for"
+    return out, None
+
+
+def _run_model(prompt: str, system: str, model: str, tools: str, schema: dict,
+               timeout_s: int, budget_usd: float, run_cli=None, api=None
+               ) -> tuple[dict | None, str | None, str]:
+    """The API first, the `claude -p` CLI when the API is not there or fails.
+    Returns `(out, error, via)`; `via` says which ran, and why the CLI did.
+    A test that hands in `run_cli` alone never reaches the API."""
+    client = api if api is not None else (None if run_cli else _api_client())
+    why = "no API key" if client is None else ""
+    if client is not None:
+        try:
+            out, err = _run_api(client, prompt, system, model, bool(tools), schema, timeout_s)
+            return out, err, "API"
+        except Exception as e:  # noqa: BLE001 -- any API failure falls back to the CLI
+            why = _api_failure(e)
+    out, err = _run_claude(prompt, system, model, tools, schema, timeout_s, budget_usd, run_cli)
+    return out, err, f"claude CLI ({why})"
+
+
+def _api_failure(e: Exception) -> str:
+    status = getattr(e, "status_code", None)
+    body = getattr(e, "body", None)
+    detail = ""
+    if isinstance(body, dict):
+        err = body.get("error") if isinstance(body.get("error"), dict) else body
+        detail = str(err.get("message") or err.get("type") or "")
+    detail = detail or str(getattr(e, "message", "") or e)
+    return (f"API {status}: " if status else "API: ") + detail[:200]
+
+
 def _run_claude(prompt: str, system: str, model: str, tools: str, schema: dict,
                 timeout_s: int, budget_usd: float, run_cli=None) -> tuple[dict | None, str | None]:
     """One `claude -p` call returning a JSON object, or `(None, reason)`."""
@@ -364,8 +498,9 @@ def _run_claude(prompt: str, system: str, model: str, tools: str, schema: dict,
     def default(a, text):
         # A scratch folder: no project CLAUDE.md or settings is read into it.
         with tempfile.TemporaryDirectory(prefix="email-draft-") as cwd:
+            env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
             return subprocess.run(a, input=text, capture_output=True, text=True,
-                                  timeout=timeout_s, cwd=cwd)
+                                  timeout=timeout_s, cwd=cwd, env=env)
 
     try:
         proc = (run_cli or default)(argv, prompt)
@@ -546,7 +681,7 @@ def store_contacts(contacts_file: Path, key: str, entry: dict) -> None:
 
 
 def find_contacts(facts: dict, contacts_file: Path, model: str = LOOKUP_MODEL,
-                  run_cli=None, fetch=None) -> tuple[list[dict], str]:
+                  run_cli=None, fetch=None, api=None) -> tuple[list[dict], str]:
     """The journal's contacts (cached) plus the article's handling editor.
     Returns `(contacts, note)`; raises nothing."""
     key = journal_key(facts)
@@ -557,17 +692,18 @@ def find_contacts(facts: dict, contacts_file: Path, model: str = LOOKUP_MODEL,
     editor_rows: list[dict] = []
     note = f"journal contacts from the cache ({hit['looked_up_at'][:10]})" if hit else ""
     if want_journal or want_editor:
-        out, err = _run_claude(_lookup_prompt(facts, want_journal), _LOOKUP_SYSTEM, model,
-                               "WebSearch,WebFetch", _CONTACT_SCHEMA, _LOOKUP_TIMEOUT_S, 3.0, run_cli)
+        out, err, via = _run_model(_lookup_prompt(facts, want_journal), _LOOKUP_SYSTEM, model,
+                                   "WebSearch,WebFetch", _CONTACT_SCHEMA, _LOOKUP_TIMEOUT_S, 3.0,
+                                   run_cli, api)
         if err:
-            return journal_rows, (note + "; " if note else "") + f"lookup failed: {err}"
+            return journal_rows, (note + "; " if note else "") + f"lookup failed via {via}: {err}"
         rows = check_contacts([c for c in out.get("contacts") or [] if isinstance(c, dict)], fetch)
         editor_rows = [r for r in rows if r["role"] == "handling editor"]
         if want_journal:
             journal_rows = [r for r in rows if r["role"] != "handling editor"]
             store_contacts(contacts_file, key, {
                 "journal": facts.get("journal"), "issns": facts.get("issns"),
-                "looked_up_at": _iso(_now()), "model": model,
+                "looked_up_at": _iso(_now()), "model": model, "via": via,
                 "contacts": journal_rows, "notes": str(out.get("notes") or "")[:600]})
             note = f"journal contacts looked up now ({len(journal_rows)} found)"
         if want_editor:
@@ -802,7 +938,8 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         repo_url: str = "", repo_visibility: str = "", contacts_dir: str | Path | None = None,
         exclude: list[str] | None = None, footer: dict | None = None, sign: str = "",
         draft_model: str = DRAFT_MODEL,
-        lookup_model: str = LOOKUP_MODEL, run_cli=None, fetch=None, image: dict | None = None) -> dict:
+        lookup_model: str = LOOKUP_MODEL, run_cli=None, fetch=None, image: dict | None = None,
+        api=None) -> dict:
     """The whole workflow. Returns `{ok, path, draft}` or `{ok: False, error}`;
     never raises, never sends or posts."""
     paper_dir = Path(paper_dir)
@@ -847,7 +984,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         if kind == "email":
             job.step("contacts", "running", "looking up the journal's editors (web search)")
             contacts_file = Path(contacts_dir or paper_dir.parent) / CONTACTS_FILE
-            to, note = find_contacts(facts, contacts_file, lookup_model, run_cli, fetch)
+            to, note = find_contacts(facts, contacts_file, lookup_model, run_cli, fetch, api)
             verified = sum(1 for c in to if c["verified"])
             job.step("contacts", "done" if to else "warning",
                      f"{len(to)} contact(s), {verified} verified on their source page" + (f" -- {note}" if note else ""))
@@ -858,9 +995,10 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         prompt = draft_prompt(kind, facts, [c for c in to if c["verified"]] or to, cc, who,
                               findings, "" if image else triage, "" if image else readme, repo_url,
                               {} if image else _repo_scripts(paper_dir), _supplementary_files(paper_dir), image)
-        out, err = _run_claude(prompt, _SYSTEM[kind], draft_model, "", _DRAFT_SCHEMA,
-                               _DRAFT_TIMEOUT_S, 3.0, run_cli)
+        out, err, via = _run_model(prompt, _SYSTEM[kind], draft_model, "", _DRAFT_SCHEMA,
+                                   _DRAFT_TIMEOUT_S, 3.0, run_cli, api)
         if err:
+            err = f"{err} (via {via})"
             job.step("draft", "error", err)
             job.finish("error", error=err)
             return {"ok": False, "error": err}
@@ -873,7 +1011,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
             body = place_citation(strip_closing(body), cite.get("plain", "")) + "\n\n" \
                 + email_closing("" if image else repo_url, who, foot_plain, sign, image=bool(image))
         draft = {
-            "kind": kind, "created_at": _iso(_now()), "who": who, "model": draft_model,
+            "kind": kind, "created_at": _iso(_now()), "who": who, "model": draft_model, "via": via,
             "paper": {k: facts.get(k) for k in ("title", "doi", "journal", "handling_editor")},
             "to": [{**c, "selected": c["verified"]} for c in to],
             "cc": [{"email": a, "selected": True, "corresponding": a in (facts.get("corresponding") or [])} for a in cc],
@@ -888,7 +1026,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         }
         path = paper_dir / DRAFTS_DIRNAME / f"{kind}-{stamp}.json"
         _write_json(path, draft)
-        job.step("draft", "done", path.name)
+        job.step("draft", "done", f"{path.name} (via {via})")
         job.finish("done", result=path.name)
         return {"ok": True, "path": str(path), "draft": draft}
     except Exception as e:  # noqa: BLE001 -- the job file must say why it stopped

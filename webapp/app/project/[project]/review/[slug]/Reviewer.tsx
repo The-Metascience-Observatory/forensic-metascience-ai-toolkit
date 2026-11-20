@@ -309,7 +309,11 @@ export function Reviewer({ project, slug, dir }: {
         <section className="split-left" style={{ width: `${split.pct}%` }}>
           {/* Paper actions first: they are what a reviewer does with the page. */}
           <div className="paper-actions" data-paper-actions>
-            <div className="paper-actions-row">
+            <div className="paper-actions-row" data-paper-nav-row>
+              <button disabled={!data.nav?.prev} onClick={() => goPaper(data.nav.prev)}
+                      title={data.nav?.prev ? "Previous paper with findings (←)" : "No earlier paper with findings (←)"}>
+                ← Previous paper
+              </button>
               <button
                 className="edge-strong"
                 onClick={() => goPaper(data.nav?.next ?? "caught-up")}
@@ -319,6 +323,9 @@ export function Reviewer({ project, slug, dir }: {
               >
                 Next paper →
               </button>
+            </div>
+            {/* The drafting and outreach buttons, under the paper navigation. */}
+            <div className="paper-actions-row" style={{ marginTop: 8 }}>
               <button onClick={() => toggleDraft("email")} aria-pressed={draftOpen.email}
                       disabled={!draftsView.view && !draftsView.error}
                       title="Draft one email to the journal's editors, with the authors in copy. You send it from your own mail program.">

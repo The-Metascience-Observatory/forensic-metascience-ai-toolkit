@@ -351,25 +351,32 @@ export function Reviewer({ project, slug, dir }: {
                 Next paper →
               </button>
             </div>
-            {/* The drafting and outreach buttons, under the paper navigation. */}
+            {/* The drafting and outreach buttons, under the paper navigation, in a
+                grid: email (draft, mark sent); PubPeer (write, mark done); then
+                draft PubPeer. Fixed cells, so a missing mark button leaves a gap. */}
             <div className="paper-actions-row" style={{ marginTop: 8 }}>
-              <button onClick={() => toggleDraft("email")} aria-pressed={draftOpen.email}
+             <div data-outreach-grid
+                  style={{ display: "grid", gridTemplateColumns: "max-content max-content", gap: 8, justifyItems: "stretch" }}>
+              <button style={{ gridRow: 1, gridColumn: 1 }} onClick={() => toggleDraft("email")} aria-pressed={draftOpen.email}
                       disabled={!draftsView.view && !draftsView.error}
                       title="Draft one email to the journal's editors, with the authors in copy. You send it from your own mail program.">
                 Draft email
               </button>
-              <button onClick={() => toggleDraft("pubpeer")} aria-pressed={draftOpen.pubpeer}
+              <button style={{ gridRow: 3, gridColumn: 1 }} onClick={() => toggleDraft("pubpeer")} aria-pressed={draftOpen.pubpeer}
                       disabled={!draftsView.view && !draftsView.error}
                       title="Draft a PubPeer comment. You paste and post it on PubPeer yourself.">
                 Draft PubPeer comment
               </button>
-              <button onClick={writePubpeer} data-write-pubpeer
+              <button style={{ gridRow: 2, gridColumn: 1 }} onClick={writePubpeer} data-write-pubpeer
                       disabled={writing || (!draftsView.view && !draftsView.error)}
                       title="Write a PubPeer comment yourself, without AI drafting: opens an empty comment that saves as you type. You paste and post it on PubPeer yourself.">
                 {writing ? "Opening…" : "Write PubPeer comment"}
               </button>
-              {repoDir && <MarkEmailSentButton open={markOpen === "email"} onToggle={() => toggleMark("email")} />}
-              {repoDir && <MarkPubpeerDoneButton open={markOpen === "pubpeer"} onToggle={() => toggleMark("pubpeer")} />}
+              {repoDir && <span style={{ gridRow: 1, gridColumn: 2, display: "grid" }}>
+                <MarkEmailSentButton open={markOpen === "email"} onToggle={() => toggleMark("email")} /></span>}
+              {repoDir && <span style={{ gridRow: 2, gridColumn: 2, display: "grid" }}>
+                <MarkPubpeerDoneButton open={markOpen === "pubpeer"} onToggle={() => toggleMark("pubpeer")} /></span>}
+             </div>
               {writeErr && <p role="alert" style={{ flexBasis: "100%", margin: 0, fontSize: 12, color: "var(--sev-impossible)" }}>{writeErr}</p>}
               {repoDir && <EmailSentPanel project={project} dir={String(repoDir)} open={markOpen !== null}
                                           mode={markOpen || "email"} onClose={() => setMarkOpen(null)} />}

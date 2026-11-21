@@ -814,10 +814,14 @@ _RULES = """- Describe inconsistencies, never intent. Banned words: fabricated,
   scripts or README given (never invented beyond what they show): the
   seed, the generator calls, the scaling and rounding, with a short comment
   on each line saying which column or value it makes (e.g. `% column
-  "Unrectified 10 Vpp"`). Give it IN FULL when it is 25 lines or fewer.
-  Only when it is longer, keep the lines that show the method and replace
-  the repetitive rest with one comment line saying what is left out (e.g.
-  `% ... 17 more columns`), so the block stays under 25 lines. Introduce
+  "Unrectified 10 Vpp"`). Give it IN FULL when it is 50 lines or fewer:
+  every call that draws from the generator, in order, so the block runs
+  as shown and reproduces the values. Never replace draws with a comment
+  such as "# pain and swelling: stream 540-719" -- skipped draws shift
+  everything after them. Only when the full code is over 50 lines, keep
+  the lines that show the method and replace the repetitive rest with one
+  comment line saying what is left out (e.g. `% ... 17 more columns`), so
+  the block stays at 50 lines or fewer. Introduce
   it with a sentence such as "The code to reproduce the columns looks like
   this:". Indent each code line by four spaces, with a blank line before
   and after the block and none inside it. The code does not count towards
@@ -960,7 +964,7 @@ def _repo_readme(paper_dir: Path) -> str:
     return ""
 
 
-_SCRIPT_CHARS = 6000
+_SCRIPT_CHARS = 20000  # the largest replay script in the corpus is 17.5 KB
 
 
 def _repo_scripts(paper_dir: Path) -> dict[str, str]:

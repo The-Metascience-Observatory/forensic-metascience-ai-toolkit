@@ -275,14 +275,14 @@ class TestEmail:
         paper = _paper(tmp_path)
         repo = paper / "Journal-2023-repo"
         (repo / "replay.R").write_text("set.seed(1); z <- rnorm(270)\nround(23.26 + 5.38 * z[121:150], 2)\n")
-        (repo / "replay.py").write_text("x = 1\n" * 3000)
+        (repo / "replay.py").write_text("x = 1\n" * 4000)  # 24 KB, over the 20 KB cap
         (repo / "analysis.R").write_text("not a replay script")
         cli = FakeCli()
         D.run(paper, "pubpeer", run_cli=cli)
         prompt = cli.calls[-1]["prompt"]
         assert "REPRODUCTION SCRIPT replay.R" in prompt and "rnorm(270)" in prompt
         assert "replay.py" not in prompt and "analysis.R" not in prompt
-        assert "IN FULL when it is 25 lines or fewer" in cli.calls[-1]["argv"][cli.calls[-1]["argv"].index("--append-system-prompt") + 1]
+        assert "IN FULL when it is 50 lines or fewer" in cli.calls[-1]["argv"][cli.calls[-1]["argv"].index("--append-system-prompt") + 1]
 
     def test_a_failed_lookup_still_drafts(self, tmp_path):
         def cli(argv, text):

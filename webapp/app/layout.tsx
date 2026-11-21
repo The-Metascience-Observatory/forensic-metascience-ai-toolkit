@@ -8,6 +8,7 @@ import "./globals.css";
 import { AdminLinks } from "./AdminLinks";
 import { ReviewerChip } from "./ReviewerChip";
 import { ThemeToggle } from "./ThemeToggle";
+import { FETCH_GUARD } from "@/lib/fetchGuard";
 
 export const metadata: Metadata = {
   title: "Metascience Observatory Review Platform",
@@ -22,6 +23,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+        {/* "Failed to fetch" -> "your sign-in has expired" (lib/fetchGuard.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: FETCH_GUARD }} />
       </head>
       <body>
         <div className="shell">

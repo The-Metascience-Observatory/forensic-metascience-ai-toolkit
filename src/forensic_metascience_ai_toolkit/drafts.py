@@ -335,6 +335,59 @@ def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = 
     return "\n\n".join(parts)
 
 
+SEED42_NOTE = "Seed 42 is a standard seed value used in Python codes."
+# R's set.seed(42) is left out: the note is about Python.
+_SEED42 = re.compile(r"(?<!set\.)\bseed\s*\(\s*42\b|\bseeds?\s+(?:of\s+|=\s*)?42\b"
+                     r"|RandomState\(\s*42\s*\)|default_rng\(\s*42\s*\)", re.I)
+# The sentence must be about the values coming from that seed, not, say, a
+# bootstrap the paper seeded with 42 that has nothing to do with the finding.
+_SEED42_CLAIM = re.compile(r"match|generat|draw|reproduc|stream|produc|equal", re.I)
+
+
+_ABBREV = {"fig", "figs", "eq", "eqs", "no", "vs", "e.g", "i.e", "ref", "refs", "al", "approx", "tab", "sec"}
+
+
+def _sentence_end(line: str, at: int) -> int | None:
+    """Index just past the full stop ending the sentence that runs through
+    `at` ("Fig. 5" and "e.g." do not end one), or None at end of line."""
+    for m in re.finditer(r"[.!?](?=\s+[A-Z0-9(\"]|\s*$)", line[at:]):
+        word = re.search(r"([A-Za-z.]+)$", line[:at + m.start()])
+        if m.group() == "." and word and word.group(1).lower().rstrip(".") in _ABBREV:
+            continue
+        return at + m.end()
+    return None
+
+
+def add_seed42_note(body: str) -> str:
+    """After the first prose sentence saying the values come from seed 42,
+    add `SEED42_NOTE` (Dan's wording). Code lines (indented or fenced) are
+    skipped; a body that already has the note is returned unchanged."""
+    if SEED42_NOTE in body:
+        return body
+    lines = body.split("\n")
+    fenced = False
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced or line.startswith(("    ", "\t")):
+            continue
+        m = _SEED42.search(line)
+        if not m:
+            continue
+        end = _sentence_end(line, m.end())
+        start = max(line.rfind(". ", 0, m.start()) + 1, 0)
+        stop = end if end is not None else len(line)
+        if not _SEED42_CLAIM.search(line[start:stop]):
+            continue
+        if end is not None:
+            lines[i] = line[:stop] + " " + SEED42_NOTE + line[stop:]
+        else:
+            lines[i] = line.rstrip() + ("" if line.rstrip().endswith((".", ":")) else ".") + " " + SEED42_NOTE
+        return "\n".join(lines)
+    return body
+
+
 def strip_closing(body: str) -> str:
     """Drop a closing or signature the model wrote anyway (from a line like
     "Best regards," on), so the fixed one is not doubled."""
@@ -1041,7 +1094,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         foot_plain = [str(x) for x in foot.get("plain") or []]
         body = str(out.get("body") or "").strip()
         if kind == "email":
-            body = place_citation(strip_closing(body), cite.get("plain", "")) + "\n\n" \
+            body = add_seed42_note(place_citation(strip_closing(body), cite.get("plain", ""))) + "\n\n" \
                 + email_closing("" if image else repo_url, who, foot_plain, sign, image=bool(image))
         draft = {
             "kind": kind, "created_at": _iso(_now()), "who": who, "model": draft_model, "via": via,

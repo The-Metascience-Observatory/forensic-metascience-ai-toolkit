@@ -335,9 +335,9 @@ def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = 
     return "\n\n".join(parts)
 
 
-SEED42_NOTE = "Seed 42 is a standard seed value used in Python codes."
-# R's set.seed(42) is left out: the note is about Python.
-_SEED42 = re.compile(r"(?<!set\.)\bseed\s*\(\s*42\b|\bseeds?\s+(?:of\s+|=\s*)?42\b"
+SEED42_NOTE = "A seed of 42 is commonly used, especially in Python code tutorials."
+_OLD_SEED42_NOTES = ("Seed 42 is a standard seed value used in Python codes.",)
+_SEED42 = re.compile(r"\bseed\s*\(\s*42\b|\bseeds?\s+(?:of\s+|=\s*)?42\b"
                      r"|RandomState\(\s*42\s*\)|default_rng\(\s*42\s*\)", re.I)
 # The sentence must be about the values coming from that seed, not, say, a
 # bootstrap the paper seeded with 42 that has nothing to do with the finding.
@@ -361,7 +361,10 @@ def _sentence_end(line: str, at: int) -> int | None:
 def add_seed42_note(body: str) -> str:
     """After the first prose sentence saying the values come from seed 42,
     add `SEED42_NOTE` (Dan's wording). Code lines (indented or fenced) are
-    skipped; a body that already has the note is returned unchanged."""
+    skipped; a body that already has the note is returned unchanged, and
+    an earlier wording of it is replaced."""
+    for old in _OLD_SEED42_NOTES:
+        body = body.replace(old, SEED42_NOTE)
     if SEED42_NOTE in body:
         return body
     lines = body.split("\n")

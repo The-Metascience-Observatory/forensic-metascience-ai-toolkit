@@ -514,10 +514,16 @@ def test_seed42_note_skips_abbreviations_and_digits():
     assert ("seed(42). " + D.SEED42_NOTE + " 1,489") in D.add_seed42_note(body)
 
 
-def test_seed42_note_not_added_for_r_code_or_unrelated_seed():
+def test_seed42_note_for_r_code_but_not_an_unrelated_seed():
     r = "The dots match numbers from R's generator after set.seed(42). Each lies close."
-    assert D.add_seed42_note(r) == r
+    assert ("set.seed(42). " + D.SEED42_NOTE + " Each") in D.add_seed42_note(r)
     boot = "The only randomness mentioned is the bootstrap (seed 42), which does not concern these values."
     assert D.add_seed42_note(boot) == boot
     code_only = "The values match.\n\n    np.random.seed(42)\n"
     assert D.add_seed42_note(code_only) == code_only
+
+
+def test_seed42_note_replaces_the_earlier_wording():
+    body = "The values match draws after np.random.seed(42). Seed 42 is a standard seed value used in Python codes. Next."
+    out = D.add_seed42_note(body)
+    assert "standard seed value" not in out and out.count(D.SEED42_NOTE) == 1

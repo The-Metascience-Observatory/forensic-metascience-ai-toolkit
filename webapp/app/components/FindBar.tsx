@@ -49,11 +49,16 @@ export function useFindShortcut(
   closeFind: () => void,
   stepMatch: (delta: number) => void,
   isOpen: () => boolean,
+  /** Two article panes on one page both listen on `window`. Only the one
+   *  this returns true for opens on Ctrl+F; Esc and F3 still reach any pane
+   *  whose bar is open. Omitted: always active. */
+  isActive?: () => boolean,
 ) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const isFind = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f";
       if (isFind) {
+        if (isActive && !isActive()) return;
         e.preventDefault();
         e.stopPropagation();
         openFind();
@@ -72,5 +77,5 @@ export function useFindShortcut(
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [openFind, closeFind, stepMatch, isOpen]);
+  }, [openFind, closeFind, stepMatch, isOpen, isActive]);
 }

@@ -133,3 +133,62 @@ def test_figure_dependencies_detect_nested_arrivals_and_manifest_changes(tmp_pat
     assert before != after
     (paper/'pmc_figures').mkdir(); (paper/'pmc_figures/manifest.json').write_text('{}')
     assert after != figure_dependencies(paper)
+
+
+def _typed(tmp_path, article_type, back=""):
+    paper = tmp_path / "10.1234--typed"
+    paper.mkdir()
+    (paper / "10.1234--typed.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        f'<article article-type="{article_type}"><front><article-meta>'
+        '<article-id pub-id-type="doi">10.1234/typed</article-id>'
+        '<title-group><article-title>Typed Paper</article-title></title-group>'
+        '</article-meta></front>'
+        f'<body><sec><title>Text</title><p>Body.</p></sec></body><back>{back}</back></article>',
+        encoding="utf-8",
+    )
+    return paper
+
+
+def test_article_type_is_printed_above_the_title_and_notices_are_marked(tmp_path):
+    html = article_view(_typed(tmp_path, "correction"))["html"]
+    assert 'data-article-type="correction"' in html and ">Correction</p>" in html
+    assert "xml-article-type-notice" in html
+    assert html.index("xml-article-type") < html.index("<h1>")
+    other = tmp_path / "b"
+    other.mkdir()
+    html = article_view(_typed(other, "research-article"))["html"]
+    assert ">Research article</p>" in html and "xml-article-type-notice" not in html
+
+
+def test_an_unlisted_or_hostile_article_type_is_shown_escaped_never_dropped(tmp_path):
+    from forensic_metascience_ai_toolkit.extraction.xml_html import article_type_label
+    assert article_type_label("some-new_type") == "Some new type"
+    assert article_type_label("") == ""
+    html = article_view(_typed(tmp_path, "x&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"))["html"]
+    assert "<script" not in html and "&lt;script&gt;" in html
+
+
+def test_no_article_type_and_no_references_add_nothing(tmp_path):
+    html = article_view(_xml(tmp_path, "<sec><title>R</title><p>x</p></sec>"))["html"]
+    assert "xml-article-type" not in html and "xml-references" not in html
+
+
+def test_reference_list_is_rendered_last_with_anchors_and_escaped(tmp_path):
+    back = ('<ref-list>'
+            '<ref id="B1"><element-citation><person-group><name><surname>Smith</surname>'
+            '<given-names>J</given-names></name></person-group><year>2019</year>'
+            '<article-title>A &lt;b&gt;bold&lt;/b&gt; claim</article-title><source>J Demo</source>'
+            '<volume>4</volume><issue>2</issue><fpage>10</fpage><lpage>19</lpage>'
+            '<pub-id pub-id-type="doi">10.5555/abc&quot;onmouseover=&quot;x</pub-id></element-citation></ref>'
+            '<ref id="B2"><mixed-citation>Plain prose citation, 2001.</mixed-citation></ref>'
+            '</ref-list>')
+    html = article_view(_typed(tmp_path, "research-article", back))["html"]
+    assert html.rstrip().endswith("</ol></section>")
+    assert '<section class="xml-references" id="references"><h2>References</h2>' in html
+    assert '<li id="ref-1" data-ref-id="B1">' in html and '<li id="ref-2" data-ref-id="B2">' in html
+    assert "Smith J." in html and "(2019)" in html and "<i>J Demo</i>" in html and "4(2):" in html and "10-19" in html
+    assert "<b>bold" not in html and "&lt;b&gt;bold&lt;/b&gt;" in html
+    assert 'onmouseover="' not in html and 'rel="noreferrer"' in html
+    assert "Plain prose citation, 2001." in html
+    assert html.index('id="references"') > html.index("Body.")

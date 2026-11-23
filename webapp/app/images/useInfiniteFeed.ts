@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { unstable_serialize, useSWRConfig } from "swr";
 import { errorMessage, getJson, postJson } from "@/lib/getJson";
 import { queuePages } from "@/lib/infiniteFeed";
+import { filterQuery } from "@/lib/images/filters";
 import type { Feed, Filter } from "./lib";
 
 // Three SWR keys per queue view. The rows are ONE key holding every loaded
@@ -26,9 +27,7 @@ function queryOf(project: string, run: string, filter: Partial<Filter>, extra: R
     project,
     run,
     component: COMPONENT,
-    ...Object.fromEntries(
-      Object.entries(filter).map(([k, v]) => [k, Array.isArray(v) ? JSON.stringify(v) : String(v)]),
-    ),
+    ...filterQuery(filter),
     ...extra,
   });
 }

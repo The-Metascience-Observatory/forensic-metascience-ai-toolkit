@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { RunSelector } from "@/app/RunSelector";
 import type { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { Fragment, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { pubpeerLink } from "@/lib/citation";
 import { useSplitPane } from "@/app/useSplitPane";
@@ -42,18 +42,21 @@ import { imageDraftFinding } from "@/lib/imageDraft";
 import { useDrafts, type DraftKind } from "@/lib/useDrafts";
 import { ExportedBadge } from "./ExportedBadge";
 import { MissedDuplicationPanel, missedBoxes, regionFor, type MissedDraft } from "./MissedDuplication";
-import { PaperReference, PaperReferences } from "./PaperReferences";
+import { PaperReference } from "./PaperReferences";
+import { CrossContextStrip } from "./CrossContextStrip";
+import { paperPaneLayout } from "@/lib/images/crossLayout";
 import type { ImagePdfBox } from "@/lib/imagePdfBoxes";
 import { describeTransform, type placementOrientation } from "@/lib/affine";
 import { zoomIn, zoomOut } from "@/lib/sourceView";
 import {
-  buildPaneLocator, DECISIONS, type Item,
+  buildPaneLocator, DECISIONS, decisionLabel, decisionsForItem, type Item,
   itemHref, mediaUrl, paneDocument, queueHref,
 } from "@/app/images/lib";
 import type { ItemData } from "./useItemData";
 
 const LEFT_KEY = "metascience.images.split.left.v2";
 const TOP_KEY = "metascience.images.split.top";
+const CROSS_KEY = "metascience.images.split.cross";
 function paperOf(it: Item, dir: string) {
   return it.papers.find((p) => p.dir === dir) || it.paper;
 }
@@ -75,6 +78,10 @@ export type ItemLayoutProps = ItemData & {
   videoOpen: boolean; setVideoOpen: Dispatch<SetStateAction<boolean>>;
   selectedVideo: string | null; setSelectedVideo: Dispatch<SetStateAction<string | null>>;
   side: 0 | 1; jumpTo: (s: 0 | 1) => void; focusTid: string | null;
+  /** Select a side without scrolling its pane (a click inside that article). */
+  selectSide: (s: 0 | 1) => void;
+  /** Per side, bumped by `jumpTo`: that article returns to its figure and takes focus. */
+  paneJump: [number, number];
   zoom: number; applyZoom: (z: number) => void; refitPdf: () => void; pdfRefit: number;
   paperReady: boolean;
   missed: MissedDraft | null; setMissed: Dispatch<SetStateAction<MissedDraft | null>>;
@@ -95,7 +102,7 @@ export function ItemLayout({
   carryOffers, outbox, decide,
   err, setErr, notice, setNotice, saving, revealing, setRevealing, activeKey,
   detailsOpen, setDetailsOpen, videoOpen, setVideoOpen, selectedVideo, setSelectedVideo,
-  side, jumpTo, focusTid, zoom, applyZoom, refitPdf, pdfRefit, paperReady,
+  side, jumpTo, selectSide, paneJump, focusTid, zoom, applyZoom, refitPdf, pdfRefit, paperReady,
   missed, setMissed, note, setNote,
   panelErrors, panelSizes, printed, printedImages, pdfMatches,
 }: ItemLayoutProps) {
@@ -103,8 +110,17 @@ export function ItemLayout({
   // survives client navigation to the next finding.
   const cols = useSplitPane({ storageKey: LEFT_KEY, axis: "x", def: 16, min: 12, max: 70,
                               label: "Resize the notes and evidence panes" });
-  const rows = useSplitPane({ storageKey: TOP_KEY, axis: "y", def: 46, min: 12, max: 85,
+  // Cross-paper item, both papers read from XML: the two articles side by
+  // side, with their own divider (`paperPaneLayout`).
+  const twoArticles = paperPaneLayout(item) === "two_articles";
+  // Two articles and the context strip need more of the column than one PDF
+  // pane does (measured on the first corpus item: 46% left the articles a
+  // 130 px slit at 1050 px), so that posture has its own default and memory.
+  const rows = useSplitPane({ storageKey: twoArticles ? `${TOP_KEY}.cross` : TOP_KEY, axis: "y",
+                              def: twoArticles ? 30 : 46, min: 12, max: 85,
                               label: "Resize the panel comparison and PDF panes" });
+  const articles = useSplitPane({ storageKey: CROSS_KEY, axis: "x", def: 50, min: 15, max: 85,
+                                  label: "Resize the two article panes" });
 
   const pa = item.panels[0], pb = item.panels[1];
   const srcA = pa?.image ? mediaUrl(project, pa.paper_dir, pa.image) : null;
@@ -212,9 +228,8 @@ export function ItemLayout({
           <div style={{ marginBottom: 6 }}>
             <button type="button" disabled={!next} onClick={() => go(next)} title="next (j)">next ›</button>
           </div>
-          <PaperReferences item={item} />
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-            {DECISIONS.map(([key, k, label]) => {
+            {decisionsForItem(item).map(([key, k, label]) => {
               const on = item.decision?.decision === key;
               return (
                 <button key={key} type="button" onClick={() => decide(key)} disabled={saving}
@@ -229,7 +244,7 @@ export function ItemLayout({
                     style={{ width: "100%", minHeight: 44, fontSize: 12 }} />
           {item.decision && (
             <p className="muted" style={{ margin: "4px 0 8px" }}>
-              decided <b>{item.decision.decision}</b> by {item.decision.reviewer} at {item.decision.at}
+              decided <b title={item.decision.decision}>{decisionLabel(item.decision.decision)}</b> by {item.decision.reviewer} at {item.decision.at}
             </p>
           )}
 
@@ -372,8 +387,30 @@ export function ItemLayout({
               </span>
             )}
           </div>
+          <CrossContextStrip item={item} />
           <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
-            {!paperReady ? <p>Loading paper…</p> : pdfUrl ? (
+            {!paperReady ? <p>Loading paper…</p> : twoArticles ? (
+              <div className={`split${articles.dragging ? " dragging" : ""}`} ref={articles.containerRef}
+                   data-two-articles style={{ height: "100%" }}>
+                {([0, 1] as const).map((i) => (
+                  <Fragment key={i}>
+                    {i === 1 && <div {...articles.separatorProps} />}
+                    {/* A click inside an article selects that side (its find
+                        bar, PubPeer link and folder), without moving it. */}
+                    <div data-article-side={"AB"[i]} data-active={side === i ? "true" : undefined}
+                         onPointerDownCapture={() => { if (side !== i) selectSide(i); }}
+                         style={{ flex: i === 0 ? `0 0 ${articles.pct}%` : 1, minWidth: 0, minHeight: 0, height: "100%",
+                                  boxSizing: "border-box",
+                                  borderTop: `2px solid ${side === i ? "var(--accent)" : "transparent"}` }}>
+                      <XmlPaperPane project={project} panel={item.panels[i]} run={item.run_id}
+                        item={item} sizes={panelSizes} label={"AB"[i]} active={side === i} jump={paneJump[i]}
+                        component="image_forensics" revision={String(item.record_revision || '')}
+                        reason="No PDF location." />
+                    </div>
+                  </Fragment>
+                ))}
+              </div>
+            ) : pdfUrl ? (
               <>
                 <PdfZoomControls
                   zoom={zoom}

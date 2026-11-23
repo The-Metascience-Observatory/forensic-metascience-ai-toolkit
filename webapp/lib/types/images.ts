@@ -146,7 +146,32 @@ export type Item = {
   video_generation?: VideoJob;
   exhibit_gate?: string | null;
   decision: Decision | null;
+  /** Queue rows only: the distinct categories of the item's model opinions. */
+  model_opinions?: string[];
+  /** Cross-paper re-use scan only; both absent on older cross items. */
+  cross_context?: CrossContext | null;
+  model_triage?: ModelTriage[] | null;
 };
+
+/** What two papers sharing an image have in common, computed by the corpus
+ *  re-use scan (`selection_family: cross:reuse_scan`). Read-only context for
+ *  the reviewer; absent on older cross-paper items. */
+export type CrossContext = {
+  shared_surnames?: string[]; same_journal?: boolean; journals?: (string | null)[];
+  years?: (number | null)[]; article_types?: (string | null)[];
+  related_article_link?: boolean; cites_other?: boolean | null;
+  labels?: string[]; byte_identical?: boolean;
+};
+
+/** v2 (`reuse-scan-triage-v2`), then the two v1 names older items still carry. */
+export type ModelTriageCategory = "look_alike_not_same_image" | "furniture_or_template"
+  | "version_or_correction" | "credited_reproduction" | "own_earlier_figure"
+  | "possible_improper_reuse" | "cannot_tell"
+  | "shared_furniture_or_template" | "legitimate_repeat";
+
+/** One model's opinion of a cross-paper pair. A machine opinion, never a decision. */
+export type ModelTriage = { model: string; category: ModelTriageCategory | string;
+  confidence: "low" | "medium" | "high" | string; reason: string; prompt_version?: string };
 
 export type SpotCheck = { seed: string; per_kind: number;
   strata: Record<string, { population: number; sampled: number; right: number; wrong: number }> };
@@ -172,6 +197,9 @@ export type Feed = {
   project: string; built_at: string; seconds: number;
   counts: Record<string, number>; items: Item[]; notes: string[];
   judgment_counts?: Record<string, number>;
+  /** Items per model-opinion category GIVEN the other filters; an item with
+   *  two categories counts under both. Empty on a store without the column. */
+  model_opinion_counts?: Record<string, number>;
   selection?: string; runs?: RunOption[]; coverage?: {runs:number;states:Record<string,number>};
   latest_info?: LatestInfo;
   refresh_needed?: boolean; refresh_error?: string;
@@ -215,7 +243,11 @@ export type Filter = { text_context?: "exclude" | "include" | "only"; verdict: "
                        spot_check?: string;
                        /** Whether the item's archived panel pixels resolve on this computer. */
                        evidence?: "all" | "available" | "missing" | "unknown";
-                       undecided: boolean; adjudicator?: string; judgments?: string[] };
+                       undecided: boolean; adjudicator?: string; judgments?: string[];
+                       /** Model-opinion categories (`model_triage`): an item passes when ANY
+                        *  of its categories is listed; `not_screened` is one of the choices.
+                        *  Empty = no restriction (unlike `judgments`, where empty is none). */
+                       model_opinions?: string[] };
 
 export type QueueSort = "triage" | "score" | "paper" | "decision" | "year";
 

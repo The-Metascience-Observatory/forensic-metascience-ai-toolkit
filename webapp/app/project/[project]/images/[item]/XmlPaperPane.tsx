@@ -31,6 +31,9 @@ export function XmlPaperPane({
   reason,
   item,
   sizes,
+  label,
+  active = true,
+  jump = 0,
 }: {
   project: string;
   panel: Panel;
@@ -40,6 +43,13 @@ export function XmlPaperPane({
   reason: string;
   item?: Item;
   sizes?: (ImageSize | null)[];
+  /** "A" or "B" when two articles are shown side by side: names this pane's
+   *  controls, which would otherwise be two identical "Article figure" lists. */
+  label?: string;
+  /** Whether this is the selected pane (it alone answers Ctrl+F). */
+  active?: boolean;
+  /** Bumped by the page's a / B keys: return to this panel's figure and take focus. */
+  jump?: number;
 }) {
   const key: SourceKey = ["source", project, panel.paper_dir, run, component];
   const [navigation, setNavigation] = useState<{ key: string; anchor: string; nonce: number }>();
@@ -53,6 +63,13 @@ export function XmlPaperPane({
     revalidateOnFocus: true,
     refreshWhenHidden: false,
   });
+  const seenJump = useRef(jump);
+  useEffect(() => {
+    if (seenJump.current === jump) return;
+    seenJump.current = jump;
+    setNative(undefined);
+    setNavigation(undefined);
+  }, [jump]);
   const seenRevision = useRef(revision);
   useEffect(() => {
     if (seenRevision.current === revision) return;
@@ -84,7 +101,10 @@ export function XmlPaperPane({
     return (
       <>
         <p role="status" className="muted" style={{ padding: "0 12px" }}>
-          {current.error || article?.warning || "XML paper unavailable."}
+          {/* Named, so two panes never leave one side unexplained: which
+              paper has no readable article, why, and what is shown instead. */}
+          <strong>{label ? `${label} · ` : ""}No article text for {panel.paper_dir}.</strong>{" "}
+          {current.error || article?.warning || "XML paper unavailable."} Showing the figure image instead.
         </p>
         <NativeImagePane
           item={item}
@@ -98,11 +118,11 @@ export function XmlPaperPane({
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column", minHeight: 0 }}>
       <div className="xml-navigation">
-        <strong>XML paper</strong>
+        <strong>{label ? `${label} · XML paper` : "XML paper"}</strong>
         <label>
           Figure{" "}
           <select
-            aria-label="Article figure"
+            aria-label={label ? `Article figure, paper ${label}` : "Article figure"}
             value={anchor || ""}
             onChange={(e) => {
               setNative(undefined);
@@ -166,7 +186,9 @@ export function XmlPaperPane({
           figureAnchor={anchor || ""}
           figureImage={image}
           imageBoxes={showBoxes ? boxes : undefined}
-          jumpNonce={`${panelKey}:${navigation?.nonce || 0}`}
+          jumpNonce={`${panelKey}:${navigation?.nonce || 0}:${jump}`}
+          findActive={active}
+          focusNonce={jump}
         />
       )}
     </div>

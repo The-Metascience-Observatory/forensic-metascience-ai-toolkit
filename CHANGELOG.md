@@ -9,6 +9,33 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-11-22 — cross-paper image re-use review
+
+- **Four image decisions for cross-paper pairs** in `review_io.IMAGE_DECISIONS`:
+  `false_positive_version`, `false_positive_credited`,
+  `false_positive_furniture`, `false_positive_own_earlier`. Rejections like
+  every `false_positive*`; `constants.gen.ts` regenerated; the image
+  package's `benchmark.FP_DECISIONS` lists them. The item page offers them on
+  `kind: cross` items only (keys `p` `r` `f` `e`); decision keys now ignore
+  Ctrl/Cmd/Alt chords.
+- **Two articles side by side** on a cross-paper item whose papers are both
+  read from XML, each on its own figure with its match box
+  (`lib/images/crossLayout.ts`); `CrossContextStrip` shows both references,
+  the scan's `cross_context` facts and the `model_triage` opinions (marked as
+  machine opinions). Needs `cross_context` / `model_triage` in the image
+  package's compact `item_core` projection.
+- **Model opinion filter** on the image queue, beside the adjudicator one:
+  `model_opinions` (ANY of the chosen categories, `not_screened` included,
+  empty = off) with `model_opinion_counts` facets, in the local and shared
+  queues (`queue_fields.model_opinion_*`). The image package stores the
+  categories in `image_queue.model_opinion`; `image_import --model-opinions`
+  reads `<root>/.analysis_runs/model_opinions.jsonl`, replaces `model_triage`
+  in the stored details of the current runs' items and re-projects them. A
+  populated store is altered only by that action, never on open.
+- `extraction/xml_html.py`: the JATS article type above the title
+  (corrections and retractions marked) and the reference list, anchored
+  `ref-N`, at the end of the article HTML.
+
 ## [1.102.0] — 2026-11-17 — severity ladder 1-7 (ladder version 4)
 
 MINOR: a severity-ladder change, so reviews across this boundary are not

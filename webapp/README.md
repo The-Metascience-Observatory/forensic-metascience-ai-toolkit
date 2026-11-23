@@ -179,7 +179,16 @@ Image queue: ↑ / ↓ moves the loaded-row cursor; Enter opens the item.
 Image item: `j` / `k` next/prev, `n` next undecided, `1`–`9` decide
 (true issue / unsure / FP same condition / FP other / false positive /
 chart / overlay / supplement / magnification). A successful decision
-advances to the next undecided item. Esc returns to the queue.
+advances to the next undecided item. Esc returns to the queue. A decision is
+a bare key: with Ctrl, Cmd or Alt held the key stays the browser's.
+On a cross-paper item four more reasons are offered, and only there:
+`p` preprint / published version or correction (`false_positive_version`),
+`r` credited or permitted reproduction (`false_positive_credited`), `f`
+journal furniture, stock image or shared template
+(`false_positive_furniture`), `e` same authors re-showing their earlier,
+cited figure (`false_positive_own_earlier`). `a` / `B` select paper A / B
+and, when the two articles are side by side, return that article to its
+figure and give it the keyboard.
 Copy/paste: `j` / `k` next/prev in the loaded page; a decision also
 advances to the next undecided item.
 
@@ -197,6 +206,40 @@ span. **Highlight 1** / **Highlight 2** appear only when one finding has two
 distinct places to compare. XML has no pages, so a weak locate is still a
 section scroll rather than a box.
 
+
+## Cross-paper findings
+
+A `kind: cross` item whose two panels belong to two papers that are both
+read from XML (no PDF on either side; `lib/images/crossLayout.ts`) shows the
+two articles side by side under the comparator, A left and B right, each
+scrolled to its own figure with its match box, each with its own figure
+list, scrolling and find bar (Ctrl+F opens the selected side's). The divider
+between them is session-sticky like the other two. If either side has a PDF
+or cannot be read as XML, the page keeps the single pane that follows the
+selected side. Above the articles, `CrossContextStrip` prints both
+references, the scan's `cross_context` facts (shared author surnames,
+journals, years, article types with corrections and retractions marked,
+related-article link, citation, byte identity) and every `model_triage`
+opinion, labelled as machine opinions: context only, never a decision.
+Items without those two fields show the references alone. The article HTML
+(`extraction/xml_html.py`) prints the JATS article type above the title and
+the reference list, each entry anchored `ref-N`, at the end.
+
+## Model opinion filter
+
+The image queue has a **Model opinion** dropdown beside **Adjudicator
+output**, built the same way (checkboxes, counts that follow the other
+filters, saved with the filter per project and run). An item passes when ANY
+of its models' categories is ticked; nothing ticked is no restriction, and
+**Not screened** is a choice like the others. The categories are the v2
+triage names (`lib/images/crossContext.ts`); a v1 name still held by the run
+is listed after them. The row prints `Model: …` under the adjudicator output.
+These are machine opinions, never decisions. The values come from each
+item's `model_triage`, which
+`python -m forensic_metascience_ai_toolkit.workbench.image_import --model-opinions --project NAME`
+replaces from `<root>/.analysis_runs/model_opinions.jsonl` for the current
+runs; that action also adds the `image_queue.model_opinion` column to a store
+that predates it (opening such a store never does).
 
 ## Checks
 

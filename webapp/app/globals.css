@@ -205,6 +205,14 @@ table.grid tr:hover td { background: var(--hover); }
 .xml-article th, .xml-article td { border: 1px solid var(--line); padding: 3px 6px; }
 .xml-article .byline { color: var(--muted); }
 .xml-article .xml-table { margin: 16px 0; }
+/* The JATS article type, above the title. A correction or retraction notice
+   re-prints another paper's figures, so that type is made to stand out. */
+.xml-article .xml-article-type { margin: 0 0 4px; font-size: 12px; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--muted); }
+.xml-article .xml-article-type-notice { display: inline-block; color: inherit; font-weight: 700;
+  border: 1px solid var(--sev-highly); border-left-width: 3px; padding: 1px 6px; border-radius: 3px; }
+.xml-article .xml-references { font-size: 13px; overflow-wrap: anywhere; }
+.xml-article .xml-references li { margin: 0 0 4px; scroll-margin-top: 12px; }
 table.sheet { border-collapse: collapse; font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; }
 table.sheet td { border: 1px solid var(--line); padding: 2px 6px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 table.sheet td.rowhead { color: var(--muted); background: var(--hover); text-align: right; }

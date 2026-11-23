@@ -20,6 +20,26 @@ export const DECISIONS: [string, string, string][] = [
   ["false_positive_logo", "l", "False positive: logo"],
 ];
 
+/** Why the SAME image in two different papers is not a problem (2026-11-22).
+ *  Offered only on a cross-paper item. Keys are letters no other item-page
+ *  handler uses: the page takes j k n a b c l, the comparator s b o v. */
+export const CROSS_DECISIONS: [string, string, string][] = [
+  ["false_positive_version", "p", "FP — preprint / published version, or correction"],
+  ["false_positive_credited", "r", "FP — credited or permitted reproduction"],
+  ["false_positive_furniture", "f", "FP — journal furniture, stock image or shared template"],
+  ["false_positive_own_earlier", "e", "FP — same authors re-showing their earlier, cited figure"],
+];
+
+/** The decisions one item offers: the cross-paper reasons only where two papers are compared. */
+export function decisionsForItem(item: { kind?: string } | null | undefined): [string, string, string][] {
+  return item?.kind === "cross" ? [...DECISIONS, ...CROSS_DECISIONS] : DECISIONS;
+}
+
+/** A saved decision in the words its button uses; an unknown value is shown as stored. */
+export function decisionLabel(decision: string): string {
+  return [...DECISIONS, ...CROSS_DECISIONS].find(([key]) => key === decision)?.[2] ?? decision;
+}
+
 export function judgmentDecision(it: Item): string {
   return (
     it.screening?.decision ||

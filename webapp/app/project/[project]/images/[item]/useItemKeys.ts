@@ -2,8 +2,13 @@
 
 import type { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { DECISIONS, type Item, queueHref } from "@/app/images/lib";
+import { decisionsForItem, type Item, queueHref } from "@/app/images/lib";
 import type { Decide, Neighbor } from "./useItemData";
+
+/** The decision a key records on this item; the cross-paper reasons only on a cross item. */
+export function decisionForKey(item: { kind?: string } | null, key: string): string | null {
+  return decisionsForItem(item).find((x) => x[1] === key)?.[0] ?? null;
+}
 
 /** The item page's keyboard map: j/k next/prev, n next undecided, a/B the
  *  shown side, 1–9 decide, Esc back to the queue (README "Keyboard"). */
@@ -26,9 +31,10 @@ export function useItemKeys({ go, next, prev, nextUndecided, jumpTo, decide, ite
       else if (e.key === "a") jumpTo(0);
       else if (e.key === "b" && e.shiftKey === false && !item?.panels[1]) { /* comparator uses b */ }
       else if (e.key === "B" || (e.key === "b" && item?.panels[1] && e.altKey)) jumpTo(1);
-      else if (DECISIONS.some((x) => x[1] === e.key)) {
-        const d = DECISIONS.find((x) => x[1] === e.key);
-        if (d) decide(d[0]);
+      // A decision is a bare key: Ctrl+C, Ctrl+F or Ctrl+R must stay the
+      // browser's, never "different channels" or a cross-paper reason.
+      else if (!e.ctrlKey && !e.metaKey && !e.altKey && decisionForKey(item, e.key)) {
+        decide(decisionForKey(item, e.key)!);
       } else if (e.key === "Escape") router.push(queueHref(project, selection));
     }
     window.addEventListener("keydown", onKey);

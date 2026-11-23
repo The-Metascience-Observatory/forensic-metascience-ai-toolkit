@@ -43,6 +43,11 @@ export const IMAGE_COLS: DecisionColumns = [
     ["false_positive_scale_bar", "False positive: scale bar"],
     ["false_positive_channels", "False positive: different channels"],
     ["false_positive_logo", "False positive: logo"],
+    // Cross-paper re-use reasons (the image item page offers them on cross items only).
+    ["false_positive_version", "FP — preprint / published version, or correction"],
+    ["false_positive_credited", "FP — credited or permitted reproduction"],
+    ["false_positive_furniture", "FP — journal furniture, stock image or shared template"],
+    ["false_positive_own_earlier", "FP — same authors re-showing their earlier, cited figure"],
   ],
 ];
 

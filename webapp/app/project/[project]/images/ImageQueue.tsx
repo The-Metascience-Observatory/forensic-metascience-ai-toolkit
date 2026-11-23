@@ -11,9 +11,11 @@ import { useQueueFilters } from "./useQueueFilters";
 import { BULK_REASONS, useBulkReview } from "./useBulkReview";
 import { useQueueKeyboard } from "./QueueKeyboard";
 import { QueueThumbnailCell, type HoverTarget } from "./QueueThumbnail";
+import { modelOpinionOptions, modelOpinionSummary, triageCategoryLabel } from "@/lib/images/crossContext";
+import { toggleModelOpinion } from "@/lib/images/filters";
 
 import {
-  DEFAULT_FILTER, FIGURE_SPANS, type Filter, itemHref,
+  DEFAULT_FILTER, FIGURE_SPANS, type Filter, itemHref, decisionLabel,
   verdictLabel, queueHref,
   paperColumn, cycleQueueSort, queueSortMark, queueAriaSort, QUEUE_SORTS, queueSortOf, queueSortFirst,
   MATCH_REGIONS, matchRegionLabel,
@@ -243,6 +245,28 @@ export function ImageQueue({ project, projectName }: {
             <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>Counts cover the selected run before filters, across all confidence levels.</div>
           </div>
         </details>
+        {/* Beside the adjudicator filter and built the same way. A machine
+            opinion, not a decision: an item passes when ANY of its models'
+            categories is ticked; nothing ticked is no restriction. */}
+        <details style={{ position: "relative" }} data-model-opinion-filter>
+          <summary style={{ cursor: "pointer", border: "1px solid var(--line)", borderRadius: 4, padding: "5px 8px" }}>
+            Model opinion: {modelOpinionSummary(filter.model_opinions)}
+          </summary>
+          <div style={{ position: "absolute", top: "100%", left: 0, zIndex: 30, minWidth: 260,
+            padding: 10, background: "var(--panel)", border: "1px solid var(--line)", borderRadius: 4,
+            boxShadow: "0 4px 16px rgba(0,0,0,0.2)" }}>
+            {modelOpinionOptions(feed?.model_opinion_counts, filter.model_opinions).map(([value, label]) => (
+              <label key={value} style={{ display: "flex", gap: 8, padding: "5px 0", alignItems: "center" }}>
+                <input type="checkbox" checked={filter.model_opinions?.includes(value) || false}
+                  onChange={(e) => setF({ model_opinions: toggleModelOpinion(filter.model_opinions, value, e.target.checked) })} />
+                {label} ({feed?.model_opinion_counts && Object.keys(feed.model_opinion_counts).length
+                  ? (feed.model_opinion_counts[value] || 0).toLocaleString() : "…"})
+              </label>
+            ))}
+            <button type="button" disabled={!filter.model_opinions?.length} onClick={() => setF({ model_opinions: [] })}>Clear (any)</button>
+            <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>Machine opinions, not decisions. An item with several opinions counts under each. Counts follow the other filters.</div>
+          </div>
+        </details>
         <label title="Matches the paper folder in the Paper column. A DOI with a slash also matches the -- folder name.">
           Paper folder{" "}
           <input className="mono" value={filter.q || ""}
@@ -376,6 +400,12 @@ export function ImageQueue({ project, projectName }: {
                   <td style={{...td, whiteSpace:"nowrap"}} className="mono">{it.detector_kind} <span className="muted" style={{fontSize:10, marginLeft:6}}>v{it.provenance?.version || "unknown"}</span></td>
                   <td style={td}>
                     {verdictLabel(it)}
+                    {!!it.model_opinions?.length && (
+                      <div className="muted" style={{ fontSize: 10 }} data-model-opinions
+                           title="What the triage models called this pair. A machine opinion, not a decision.">
+                        Model: {it.model_opinions.map((c) => triageCategoryLabel(c)).join(", ")}
+                      </div>
+                    )}
                     {it.adjudication?.explanation && (
                       <div className="muted" style={{ fontSize: 10, maxWidth: 300,
                                                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
@@ -387,7 +417,7 @@ export function ImageQueue({ project, projectName }: {
                   <td style={td}>
                     {it.decision ? (
                       <span title={`${it.decision.reviewer || ""} ${it.decision.at || ""}\n${it.decision.note || ""}`}>
-                        {it.decision.decision === "false_positive" ? "False positive" : it.decision.decision}
+                        {decisionLabel(it.decision.decision)}
                       </span>
                     ) : <span className="muted">—</span>}
                   </td>

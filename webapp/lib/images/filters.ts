@@ -31,6 +31,7 @@ export const DEFAULT_FILTER: Filter = {
   direction: "asc",
   undecided: false,
   judgments: ["issue", "unresolved", "missing"],
+  model_opinions: [],
   spot_check: "",
   evidence: "all",
 };
@@ -102,7 +103,29 @@ export function restoreFilter(value: unknown): Filter {
         : "all",
     undecided: saved.undecided === true,
     judgments,
+    // Category names as the service stores them; anything else is dropped,
+    // so a malformed saved value cannot become an invisible restriction.
+    model_opinions: Array.isArray(saved.model_opinions)
+      ? [...new Set(saved.model_opinions.filter(
+          (v): v is string => typeof v === "string" && /^[a-z0-9_]{1,64}$/.test(v)))]
+      : [],
   };
+}
+
+/** The filter as the request's query string carries it: arrays as JSON (the
+ *  service parses `judgments` and `model_opinions` back), the rest as text. */
+export function filterQuery(filter: Partial<Filter>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(filter)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => [k, Array.isArray(v) ? JSON.stringify(v) : String(v)]),
+  );
+}
+
+/** Check or uncheck one model-opinion category. */
+export function toggleModelOpinion(selected: string[] | undefined, value: string, on: boolean): string[] {
+  const rest = (selected || []).filter((v) => v !== value);
+  return on ? [...rest, value] : rest;
 }
 
 /** Queue and item page share one restore path so a retired key cannot

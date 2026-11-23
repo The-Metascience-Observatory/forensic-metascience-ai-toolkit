@@ -831,3 +831,31 @@ def test_queue_knows_which_items_have_their_evidence_on_this_computer(local,tmp_
     with local.db:local.db.execute("update image_queue set evidence_checked='2000-01-01' where run='ar_gone'")
     images.refresh_availability()
     assert local.reader.execute("select evidence from image_queue where run='ar_gone'").fetchone()[0]=='available'
+
+
+@pytest.mark.parametrize('decision',['false_positive_version','false_positive_credited','false_positive_furniture','false_positive_own_earlier'])
+def test_cross_paper_reasons_save_locally_and_reject_like_every_false_positive(local,decision):
+    images=LocalImages(local);args=dict(project='project',run='r_old',item='i_0',reviewer='Dan',decision=decision,event_id='cross-'+decision)
+    saved=images.save_review(args)
+    assert saved['decision']==decision and saved['storage']=='local'
+    result=images.item(args,compact=True)
+    assert result['decision']['decision']==decision and result['publication_status']=='cleared'
+    with pytest.raises(ValueError,match='Valid decision'):images.save_review(dict(args,decision='false_positive_not_a_reason',event_id='bad'))
+
+
+def test_item_core_carries_cross_paper_context_and_model_opinions(local):
+    """The item page reads `item_core`; its compact projection must not drop
+    the two read-only blocks the cross-paper strip shows, and must not invent
+    them on an item that has neither."""
+    key=json.dumps([next(r['id'] for r in local.records('component_items') if r['item_uid']=='i_0')])
+    full=local.detail('component_items',key)['record']
+    context={'shared_surnames':['Li'],'same_journal':True,'journals':['J','J'],'years':[2019,None],'article_types':['research-article','correction'],
+             'related_article_link':True,'cites_other':None,'labels':['correction_pair'],'byte_identical':False}
+    triage=[{'model':'m','category':'legitimate_repeat','confidence':'high','reason':'B corrects A.'}]
+    raw=local.record('component_items',key)
+    local.save_detail('component_items',key,{**raw,'record':{**full,'cross_context':context,'model_triage':triage}},local.record_token('component_items',key))
+    images=LocalImages(local)
+    core=images.item(dict(project='project',run='r_old',item='i_0'),compact=True)
+    assert core['cross_context']==context and core['model_triage']==triage
+    other=images.item(dict(project='project',run='r_old',item='i_1'),compact=True)
+    assert 'cross_context' not in other and 'model_triage' not in other

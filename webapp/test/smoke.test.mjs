@@ -860,8 +860,8 @@ test("smoke", async () => {
   assert.equal(describeTransform({}), null);
 
   // The video view exists only when a video was rendered.
-  assert.deepEqual(viewModes(true), ["side", "blink", "overlay", "video"]);
-  assert.deepEqual(viewModes(false), ["side", "blink", "overlay"]);
+  assert.deepEqual(viewModes(true), ["side", "overlay", "video"]);
+  assert.deepEqual(viewModes(false), ["side", "overlay"]);
 
   // Byte ranges must return the requested bytes, especially video suffix probes.
   const { byteRange } = await import("../lib/byteRange.ts");

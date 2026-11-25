@@ -127,8 +127,9 @@ export function Comparator({
   const [gifBusy, setGifBusy] = useState(false);
   const [gifError, setGifError] = useState<string | null>(null);
   const gifGeneration = useRef(0);
-  const gifSourceKey = JSON.stringify([srcA, srcB, affine, boxA, boxB, regions, flip]);
-  const views: (View | "gif")[] = [...viewModes(!!video), ...(gifUrl ? ["gif" as const] : [])];
+  const gifSourceKey = JSON.stringify([srcA, srcB, affine, boxA, boxB, regions, flip, hz]);
+  // The blink is offered only as a GIF: "View GIF" renders it on demand.
+  const views: (View | "gif")[] = [...viewModes(false), "gif", ...(video ? ["video" as const] : [])];
   useEffect(
     () => () => {
       if (gifUrl) URL.revokeObjectURL(gifUrl);
@@ -201,7 +202,7 @@ export function Comparator({
         setShowB(true);
       }
       if (e.key === "s") setMode("side");
-      if (e.key === "b") setMode("blink");
+      if (e.key === "b" || e.key === "g") { setGifError(null); setMode("gif"); }
       if (e.key === "o") setMode("overlay");
       if (e.key === "v" && video) setMode("video");
       if (e.key === "-" || e.key === "_") zoomStep(-1);
@@ -491,6 +492,12 @@ export function Comparator({
     }
   };
 
+  // Opening the GIF view (or changing what it shows while open) renders it.
+  useEffect(() => {
+    if (mode === "gif" && !gifUrl && !gifBusy && !gifError && imgA && imgB) void generateGif();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, gifUrl, gifBusy, gifError, imgA, imgB]);
+
   const status = (() => {
     if (mode === "gif") return "";
     if (mode === "video") {
@@ -531,7 +538,10 @@ export function Comparator({
           <button
             key={m}
             type="button"
-            onClick={() => setMode(m)}
+            onClick={() => {
+              if (m === "gif") setGifError(null);
+              setMode(m);
+            }}
             className={m === "video" ? "primary" : undefined}
             style={{
               fontWeight: mode === m ? 700 : 400,
@@ -546,7 +556,7 @@ export function Comparator({
                   : m === "overlay"
                     ? "o"
                     : m === "gif"
-                      ? "View the generated blink GIF"
+                      ? "b — generate and show a looping GIF alternating A and B (aligned)"
                       : "v — the rendered animation for this match"
             }
           >
@@ -558,14 +568,6 @@ export function Comparator({
           </button>
         ))}
         {videoActions || (!video && <span className="muted">no video rendered</span>)}
-        <button
-          type="button"
-          onClick={generateGif}
-          disabled={gifBusy || !imgA || !imgB}
-          title="Generate a looping GIF using the blink alignment and speed"
-        >
-          {gifBusy ? "Generating GIF…" : "Generate GIF"}
-        </button>
         {gifUrl && (
           <a className="btn" href={gifUrl} download="blink-comparison.gif">
             Download GIF
@@ -598,7 +600,7 @@ export function Comparator({
             </button>
           </>
         )}
-        {mode === "blink" && (
+        {mode === "gif" && (
           <label>
             Hz{" "}
             <input
@@ -628,7 +630,11 @@ export function Comparator({
         )}
         <span className="muted">{status}</span>
       </div>
-      {mode === "gif" && gifUrl ? (
+      {mode === "gif" && !gifUrl ? (
+        <p className="muted" style={{ padding: 12 }}>
+          {gifError ? `Could not generate the GIF: ${gifError}` : !imgA || !imgB ? "Loading images…" : "Generating GIF…"}
+        </p>
+      ) : mode === "gif" && gifUrl ? (
         <img
           src={gifUrl}
           alt="Generated blink comparison"

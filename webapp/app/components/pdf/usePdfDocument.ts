@@ -35,6 +35,10 @@ export function usePdfDocument({ url, zoom, refitNonce, locator, host: hostRef, 
   latestLocator.current = locator;
   const [textReady, setTextReady] = useState(false);
   const [ready, setReady] = useState(false);
+  // Bumped each time the pages are (re)built. `ready` alone can stay true
+  // across a zoom re-render (false and true batch together), so painters that
+  // must redraw onto the new page elements key on this.
+  const [layout, setLayout] = useState(0);
 
   // Document lifetime is independent of zoom, pane width and finding selection.
   useEffect(() => {
@@ -162,6 +166,7 @@ export function usePdfDocument({ url, zoom, refitNonce, locator, host: hostRef, 
       desired.add(firstPage);
       void pump();
       setReady(true);
+      setLayout((n) => n + 1);
       observer = new IntersectionObserver((entries) => {
         for (const entry of entries) {
           const n = Number((entry.target as HTMLElement).dataset.page) - 1;
@@ -195,5 +200,5 @@ export function usePdfDocument({ url, zoom, refitNonce, locator, host: hostRef, 
     };
   }, [pdfDocument, zoom, refitNonce, closeFind, runSearch, hostRef, pagesRef, findOpenRef, findInput, matchAtRef]);
 
-  return { err, nPages, ready, textReady };
+  return { err, nPages, ready, textReady, layout };
 }

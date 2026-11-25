@@ -106,6 +106,10 @@ export function ItemLayout({
   missed, setMissed, note, setNote,
   panelErrors, panelSizes, printed, printedImages, pdfMatches,
 }: ItemLayoutProps) {
+  // PDF text highlighter: the toggle, a clear request, and the current count.
+  const [highlighting, setHighlighting] = useState(false);
+  const [clearHighlights, setClearHighlights] = useState(0);
+  const [highlightCount, setHighlightCount] = useState(0);
   // Two dividers, both session-sticky, so a posture chosen on one finding
   // survives client navigation to the next finding.
   const cols = useSplitPane({ storageKey: LEFT_KEY, axis: "x", def: 16, min: 12, max: 70,
@@ -417,11 +421,23 @@ export function ItemLayout({
                   onZoomIn={() => applyZoom(zoomIn(zoom))}
                   onFit={refitPdf}
                   style={{ right: 12 }}
-                />
+                >
+                  <button type="button" aria-pressed={highlighting} onClick={() => setHighlighting(v => !v)}
+                          title="Highlight text: while on, select text in the PDF to mark it yellow (kept for this paper in this browser)"
+                          style={highlighting ? { background: "rgba(255, 221, 0, 0.55)", fontWeight: 700 } : undefined}>
+                    🖍 Highlight
+                  </button>
+                  {highlightCount > 0 && (
+                    <button type="button" onClick={() => setClearHighlights(n => n + 1)}
+                            title="Remove every highlight on this PDF">clear {highlightCount}</button>
+                  )}
+                </PdfZoomControls>
                 <PdfPane url={pdfUrl} locator={locator} label={"AB"[side]} focusTargetId={focus}
                          zoom={zoom} refitNonce={cols.settled + pdfRefit}
                          imageBoxes={missed ? [...matchBoxes, ...missedBoxes(missed, shownPaper?.dir, documentPath)] : matchBoxes}
-                         onDrawRegion={drawRegion} />
+                         onDrawRegion={drawRegion}
+                         highlighting={highlighting} clearHighlightsNonce={clearHighlights}
+                         onHighlightCount={setHighlightCount} />
               </>
             ) : shownPanel && canReadXml(shownPanel) && !shownPaper?.pdf ? (
               <XmlPaperPane project={project} panel={shownPanel} run={item.run_id}

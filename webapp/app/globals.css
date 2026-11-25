@@ -761,3 +761,11 @@ button.edge-strong { border-color: var(--edge-strong); }
 .figures-body.half.full .figures-frame { width: max-content; }
 .figures-body.half.full img { width: auto; margin-left: 0; transform: translateX(-50%); margin-right: -50%; }
 .readme-body .md img { max-width: 100%; height: auto; }
+/* Reviewer text highlights (PdfPane `highlighting`), under the text layer. */
+.pdf-user-highlight {
+  position: absolute;
+  background: rgba(255, 221, 0, 0.42);
+  mix-blend-mode: multiply;
+}
+.pdf-highlighting .textLayer.pdf-text-layer :is(span, br) { cursor: text; }
+.pdf-highlighting .textLayer.pdf-text-layer ::selection { background: rgba(255, 221, 0, 0.55); }

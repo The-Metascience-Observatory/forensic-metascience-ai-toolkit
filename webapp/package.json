@@ -16,7 +16,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:components": "node test/run-scripts.mjs test/cloneComparatorBrowser.mjs test/clonePdfBrowser.mjs test/gifGenerationBrowser.mjs test/imageHoverBrowser.mjs test/imageQueueSummaryBrowser.mjs test/textRegionAuditBrowser.mjs test/xmlPaperBrowser.mjs",
+    "test:components": "node test/run-scripts.mjs test/cloneComparatorBrowser.mjs test/clonePdfBrowser.mjs test/gifGenerationBrowser.mjs test/imageHoverBrowser.mjs test/imageQueueSummaryBrowser.mjs test/pdfHighlightBrowser.mjs test/textRegionAuditBrowser.mjs test/xmlPaperBrowser.mjs",
     "test:security": "node test/auditSecurity.mjs",
     "test:live": "node test/run-scripts.mjs test/browser.mjs test/run-history.mjs test/infiniteQueueBrowser.mjs test/bulkImageReviewBrowser.mjs test/imageScreeningStatus.mjs test/onDemandVideoBrowser.mjs test/workbench-browser.mjs test/workbench.mjs",
     "test:browser": "node test/browser.mjs",

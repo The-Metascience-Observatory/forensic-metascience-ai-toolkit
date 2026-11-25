@@ -191,6 +191,33 @@ def pdf_emails(paper_dir: Path, pages: int = 3) -> list[str]:
     return list(dict.fromkeys(e.strip().strip(".").lower() for e in found if "@" in e))
 
 
+_OPENING_CHARS = 8000
+
+
+def opening_text(paper_dir: Path, chars: int = _OPENING_CHARS) -> str:
+    """The start of the paper's text (abstract, introduction, the first of
+    the methods), where its groups and conditions are defined, so an image
+    draft can say what "test A" is. Read cheaply: the XML with its tags
+    stripped, else the PDF's first pages via PyMuPDF; "" when neither."""
+    xml_file = _xml_path(paper_dir)
+    if xml_file is not None:
+        xml = xml_file.read_text(encoding="utf-8", errors="replace")
+        xml = re.sub(r"<(ref-list|back|table-wrap)\b.*?</\1>", " ", xml, flags=re.S)
+        m = re.search(r"<abstract\b", xml)
+        return " ".join(_strip(xml[m.start() if m else 0:]).split())[:chars]
+    own = paper_dir / f"{paper_dir.name}.pdf"
+    pdf = own if own.is_file() else next(iter(sorted(paper_dir.glob("*.pdf"))), None)
+    if pdf is None:
+        return ""
+    try:
+        import fitz  # PyMuPDF
+        with fitz.open(pdf) as doc:
+            text = " ".join(page.get_text() for page in list(doc)[:4])
+    except Exception:  # noqa: BLE001 -- no excerpt rather than no draft
+        return ""
+    return " ".join(text.split())[:chars]
+
+
 def paper_facts(paper_dir: Path) -> dict:
     """Title, DOI, journal, ISSNs, publisher, authors, the handling editor
     the XML names, and the addresses it marks as corresponding."""
@@ -837,13 +864,6 @@ _RULES = """- Describe inconsistencies, never intent. Banned words: fabricated,
   element"), and whether the paper says anywhere that they were simulated;
   when the notes give no such statement, say you found none and that the
   text and caption present them as measurements.
-- When an IMAGE FINDING is given, the text is about that image
-  duplication, and the code rules above do not apply (there is no code).
-  Say which panels appear to show the same image (figure and panel
-  labels), how they match (identical, rotated, flipped, rescaled, partly
-  overlapping) and what the captions say each panel shows (e.g. different
-  conditions, samples or time points). Say it was found by automated image
-  comparison and checked by a person. Use the reviewer's note when given.
 The reviewer's notes (triage note, repository README) are the reviewed
 account: where they and the raw findings differ, follow the notes."""
 
@@ -875,8 +895,7 @@ Rules, non-negotiable:
 - The subject starts with "Question about". Default form: "Question about
   source data for Fig. 3e in \"<full article title>\"" (the title in double
   quotes), naming the figure(s) or
-  table(s) concerned (e.g. "Figs. 5-7"). For an IMAGE FINDING: "Question
-  about Fig. 2b and Fig. 4c in \"<full article title>\"". No accusations.
+  table(s) concerned (e.g. "Figs. 5-7"). No accusations.
 """ + _RULES,
     "pubpeer": """You draft one short PubPeer comment for a
 research-integrity reviewer. PubPeer readers know the article (the comment
@@ -894,6 +913,82 @@ Rules, non-negotiable:
 """ + _RULES,
 }
 
+# Image findings have their own prompts (Dan, 2026-11-25): the issue is
+# told in a sentence or two, the way a reviewer writes it on PubPeer, with
+# none of the code and source-data rules above.
+IMAGE_EXAMPLE = ("An image is apparently duplicated after being mirrored/flipped. In figure 3 the image "
+                 "it is said to be from the \"test B group\" (zirconia-microgrooved implants) while in "
+                 "figure 7 it is said to be from the \"test A\" group (zirconia implants).")
+
+_IMAGE_RULES = """The text is about ONE image duplication, given as IMAGE FINDING:
+panels that appear to show the same image. Describe it VERY briefly: one
+to three sentences, at most 70 words. Example of the length and tone wanted:
+
+    """ + IMAGE_EXAMPLE + """
+
+- Say what is repeated (an image, a panel, part of a panel), how it
+  matches when it is not a plain copy (mirrored/flipped, rotated by a
+  clear angle such as 90 or 180 degrees, cropped, partly overlapping), and
+  where: the figures and panels by their labels only, never with page
+  numbers. Leave out small rotations (under about 10 degrees) and small
+  changes of scale: they are measurement noise, not part of the finding.
+- Then say what each copy is said to show, from its caption (the group,
+  condition, sample, time point), quoting only the few words that name
+  it (the "test B group"), never a whole caption sentence. When the
+  PAPER TEXT defines that name, add the definition in parentheses, e.g.
+  (zirconia-microgrooved implants). That contrast is the point. When the
+  captions give no difference, just say the same image appears in both
+  places.
+- For a finding between two papers, name the other paper briefly (first
+  author, year, journal) for the copy that is in it.
+- Hedge as a reviewer would ("apparently", "appears to"). Describe the
+  observation, never intent. Banned words: fabricated, fabrication, fraud,
+  fraudulent, manipulated, manipulation, misconduct, fake.
+- Nothing about how it was found: no detector, software, AI, scores,
+  screening or review process, and no "checked by a person".
+- The reviewer's decision and note are the reviewed account: follow the
+  note where it differs from the detector's sentence, the screening or the
+  adjudication text."""
+
+_IMAGE_SYSTEM = {
+    "email": """You draft one short email from a research-integrity
+reviewer to a journal's editors, with the article's authors in copy, about
+an apparent image duplication in the article.
+Rules, non-negotiable:
+- Three short paragraphs after the greeting and nothing else: the OPENING
+  SENTENCE given, word for word and on its own; the description of the
+  duplication (rules below); and this request: "I ask the editors to
+  assess this matter, and the authors to clarify how these figures were
+  prepared and to share the original, unprocessed images."
+- Greet the editors (by name when given) and the authors (the corresponding
+  author by name when known) in ONE greeting line with "Dear" said once,
+  e.g. "Dear Professor Hermens, Bern Open Publishing editors, and
+  authors,". Add "and authors" only for authors in copy you have not named.
+- Write NO closing, no "Best regards" and no signature: a fixed closing is
+  added after your text.
+- Plain text, no markdown.
+- The subject: "Question about Fig. 3 and Fig. 7 in \"<full article
+  title>\"", naming the figures concerned. No accusations.
+""" + _IMAGE_RULES,
+    "pubpeer": """You draft one short PubPeer comment for a
+research-integrity reviewer about an apparent image duplication. PubPeer
+readers know the article (the comment is posted on its page), so do not
+restate its title or DOI.
+Rules, non-negotiable:
+- The comment is the description of the duplication and nothing else: no
+  greeting, no sign-off, no request to the authors, no mention of code or
+  data. Plain sentences, no headings or bullet lists. The subject field is
+  unused: return an empty string for it.
+""" + _IMAGE_RULES,
+}
+
+
+def system_prompt(kind: str, image: bool = False) -> str:
+    """The drafter's system prompt: the image prompts for an image finding,
+    else the source-data (RNG) ones."""
+    return (_IMAGE_SYSTEM if image else _SYSTEM)[kind]
+
+
 _DRAFT_SCHEMA = {
     "type": "object",
     "properties": {"subject": {"type": "string"}, "body": {"type": "string"}},
@@ -908,7 +1003,7 @@ def _clip(text: str, n: int) -> str:
 def draft_prompt(kind: str, facts: dict, to: list[dict], cc: list[str], who: str,
                  findings: dict | None, triage: str, readme: str, repo_url: str,
                  scripts: dict[str, str] | None = None, supplementary: list[str] | None = None,
-                 image: dict | None = None) -> str:
+                 image: dict | None = None, opening: str = "") -> str:
     parts = [
         "Draft the email." if kind == "email" else "Draft the PubPeer comment.",
         "",
@@ -924,7 +1019,7 @@ def draft_prompt(kind: str, facts: dict, to: list[dict], cc: list[str], who: str
             + (f"; corresponding: {', '.join(facts.get('corresponding') or [])}" if facts.get("corresponding") else ""),
             f"OPENING SENTENCE (verbatim, its own paragraph after the greeting): {citation(facts).get('plain', '')}",
         ]
-    else:
+    elif not image:  # an image comment mentions no code
         parts.append(f"REPRODUCTION REPOSITORY: {repo_url}" if repo_url
                      else "REPRODUCTION REPOSITORY: none -- say the code is available on request")
     if supplementary:
@@ -935,6 +1030,9 @@ def draft_prompt(kind: str, facts: dict, to: list[dict], cc: list[str], who: str
         parts += ["", "REPOSITORY README", _clip(readme.strip(), _README_CHARS)]
     for name, text in (scripts or {}).items():
         parts += ["", f"REPRODUCTION SCRIPT {name}", text]
+    if image and opening:
+        parts += ["", "PAPER TEXT (its opening, for what the groups and conditions are; not to be summarised)",
+                  opening]
     if image:
         parts += ["", "IMAGE FINDING (the duplication a person reviewed; the text is about this)",
                   _clip(json.dumps(image, indent=1, ensure_ascii=False, default=str), _FINDINGS_CHARS)]
@@ -1087,8 +1185,9 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         # while it is private, since recipients cannot open it until then.
         prompt = draft_prompt(kind, facts, [c for c in to if c["verified"]] or to, cc, who,
                               findings, "" if image else triage, "" if image else readme, repo_url,
-                              {} if image else _repo_scripts(paper_dir), _supplementary_files(paper_dir), image)
-        out, err, via = _run_model(prompt, _SYSTEM[kind], draft_model, "", _DRAFT_SCHEMA,
+                              {} if image else _repo_scripts(paper_dir), _supplementary_files(paper_dir), image,
+                              opening_text(paper_dir) if image else "")
+        out, err, via = _run_model(prompt, system_prompt(kind, bool(image)), draft_model, "", _DRAFT_SCHEMA,
                                    _DRAFT_TIMEOUT_S, 3.0, run_cli, api, api_only)
         if err:
             err = f"{err} (via {via})"

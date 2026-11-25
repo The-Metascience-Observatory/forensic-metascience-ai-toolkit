@@ -386,6 +386,34 @@ class TestImageFinding:
         assert (f["volume"], f["pages"], f["xml_emails"]) == ("5", "1–9", []), "no PDF: no addresses"
 
 
+    def test_an_image_draft_uses_the_brief_image_prompt(self, tmp_path):
+        paper = _paper(tmp_path)
+        for kind in ("email", "pubpeer"):
+            cli = FakeCli(draft={"subject": "", "body": "An image is apparently duplicated."})
+            assert D.run(paper, kind, run_cli=cli, fetch=fetch, image=IMAGE)["ok"]
+            argv = cli.calls[-1]["argv"]
+            system = " ".join(argv[argv.index("--append-system-prompt") + 1].split())
+            assert system == " ".join(D.system_prompt(kind, image=True).split())
+            assert "at most 70 words" in system and "mirrored/flipped" in system
+            assert "Show the code" not in system, "the source-data rules stay out"
+            assert "REPRODUCTION REPOSITORY" not in cli.calls[-1]["prompt"]
+
+    def test_an_image_draft_gets_the_papers_opening_for_its_group_names(self, tmp_path, monkeypatch):
+        paper = _paper(tmp_path)
+        monkeypatch.setattr(D, "opening_text", lambda d: "zirconia implants (test A)")
+        cli = FakeCli(draft={"subject": "", "body": "x"})
+        assert D.run(paper, "pubpeer", run_cli=cli, image=IMAGE)["ok"]
+        assert "PAPER TEXT" in cli.calls[-1]["prompt"] and "zirconia implants (test A)" in cli.calls[-1]["prompt"]
+        cli = FakeCli(draft={"subject": "", "body": "x"})
+        assert D.run(paper, "pubpeer", run_cli=cli, fetch=fetch)["ok"]
+        assert "PAPER TEXT" not in cli.calls[-1]["prompt"], "only image drafts carry it"
+
+    def test_without_an_image_the_source_data_prompt_is_unchanged(self):
+        for kind in ("email", "pubpeer"):
+            assert D.system_prompt(kind) is D._SYSTEM[kind]
+            assert "IMAGE FINDING" not in D._SYSTEM[kind]
+
+
 class FakeApiError(Exception):
     def __init__(self, status, message):
         super().__init__(message)

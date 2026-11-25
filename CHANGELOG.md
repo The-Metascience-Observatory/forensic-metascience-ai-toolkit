@@ -9,6 +9,19 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-11-25 — image drafts get their own prompt
+
+- **Email and PubPeer drafts about an image finding use their own system
+  prompts** (`drafts._IMAGE_SYSTEM`, chosen by `drafts.system_prompt`), not
+  the source-data prompts with an image bullet. The issue is told in one to
+  three sentences (at most 70 words) in the manner of a reviewer's PubPeer
+  comment (`drafts.IMAGE_EXAMPLE`): what is repeated, how (small rotations
+  and rescaling left out), and the group each copy's caption names, with the
+  paper's definition of it. The model is given the paper's opening text for
+  those definitions (`drafts.opening_text`, XML or the PDF's first pages).
+  Nothing about detectors or review; the PubPeer comment is the description
+  alone, the email adds a request for the original images.
+
 ## [Unreleased] — 2026-11-22 — cross-paper image re-use review
 
 - **Four image decisions for cross-paper pairs** in `review_io.IMAGE_DECISIONS`:

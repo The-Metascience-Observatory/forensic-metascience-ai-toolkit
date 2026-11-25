@@ -70,7 +70,7 @@ export type Printed = {
 };
 
 export type ItemLayoutProps = ItemData & {
-  project: string; projectName: string; itemId: string; selection: string;
+  project: string; itemId: string; selection: string;
   router: ReturnType<typeof useRouter>;
   /** The item on screen: the one in the URL, or the previous one while it loads. */
   item: Item;
@@ -97,7 +97,7 @@ export type ItemLayoutProps = ItemData & {
  *  the panel comparison above the paper pane: two session-sticky dividers
  *  (README "Pane sizes"). */
 export function ItemLayout({
-  project, projectName, itemId, selection, router,
+  project, itemId, selection, router,
   item, stale, filter, nav, navError, prev, next, nextUndecided, go,
   carryOffers, outbox, decide,
   err, setErr, notice, setNotice, saving, revealing, setRevealing, activeKey,
@@ -203,7 +203,6 @@ export function ItemLayout({
         <a href={`/api/images/summary?project=${encodeURIComponent(project)}&run=${encodeURIComponent(item.run_id)}&item=${encodeURIComponent(item.id)}`}
            title="one PNG: both panels, boxes and labels baked in — ready for a PubPeer comment"
            style={{ fontSize: 12 }}>summary PNG</a>
-        <span className="muted" style={{ fontSize: 11 }}>{projectName}</span>
         <button type="button" disabled={!prev} onClick={() => go(prev)} title="previous (k)">‹ prev</button>
         <div style={{ fontSize: 12 }}>{nav?.position ? `${nav.position} of ${nav.total}` : nav ? "Outside current filters" : ""}</div>
         <button type="button" disabled={!next} onClick={() => go(next)} title="next (j)">next ›</button>

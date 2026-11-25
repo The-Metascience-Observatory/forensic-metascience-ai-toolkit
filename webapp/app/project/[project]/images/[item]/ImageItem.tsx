@@ -17,8 +17,8 @@ import { useItemData } from "./useItemData";
 import { useItemKeys } from "./useItemKeys";
 import { usePrefetchNeighbours } from "./usePrefetchNeighbours";
 
-export function ImageItem({ project, projectName, itemId }: {
-  project: string; projectName: string; itemId: string;
+export function ImageItem({ project, itemId }: {
+  project: string; itemId: string;
 }) {
   const router = useRouter();
   const selection = useSearchParams().get("run") || "latest";
@@ -134,7 +134,7 @@ export function ImageItem({ project, projectName, itemId }: {
 
   return (
     <ItemLayout {...data} item={item}
-                project={project} projectName={projectName} itemId={itemId} selection={selection} router={router}
+                project={project} itemId={itemId} selection={selection} router={router}
                 detailsOpen={detailsOpen} setDetailsOpen={setDetailsOpen}
                 videoOpen={videoOpen} setVideoOpen={setVideoOpen}
                 selectedVideo={selectedVideo} setSelectedVideo={setSelectedVideo}

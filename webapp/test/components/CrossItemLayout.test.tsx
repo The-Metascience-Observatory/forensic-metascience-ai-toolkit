@@ -44,7 +44,7 @@ const crossItem = (papers: object[] = [{ dir: "PMC1", title: "First paper" }, { 
 function show(item: object, extra: Partial<ItemLayoutProps> = {}) {
   const decide = vi.fn(), jumpTo = vi.fn(), selectSide = vi.fn();
   const props = {
-    project: "p", projectName: "P", itemId: "cross-1", selection: "latest", router: { push: vi.fn() },
+    project: "p", itemId: "cross-1", selection: "latest", router: { push: vi.fn() },
     item, stale: false, filter: { spot_check: "" }, nav: null, navError: null, prev: null, next: null, nextUndecided: null, go: vi.fn(),
     carryOffers: null, outbox: { failures: [], pending: new Map(), submit: vi.fn() }, decide,
     err: null, setErr: vi.fn(), notice: null, setNotice: vi.fn(), saving: false, revealing: false, setRevealing: vi.fn(), activeKey: { current: "" },

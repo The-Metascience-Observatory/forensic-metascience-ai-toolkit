@@ -67,7 +67,7 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
         <p className="muted" style={{ fontSize: 11, margin: "4px 0 0" }}>
           From the paper&apos;s PDF, or its XML when there is no PDF; for PubPeer&apos;s notify field.
         </p>
-        <AuthorEmails project={project} item={item} autoStart />
+        <AuthorEmails project={project} item={item} />
       </aside>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
       <div ref={toolbarRef} style={{ display: "flex", flexDirection: "column", gap: 8 }}>

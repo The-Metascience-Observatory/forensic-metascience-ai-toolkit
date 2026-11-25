@@ -53,10 +53,9 @@ export function joinEmails(emails: readonly string[]): string {
 
 /** Author e-mail addresses read from each paper's PDF (or its XML when it
  *  has none), for a PubPeer submission. One list per paper: a cross-paper
- *  item has two author sets. `autoStart` reads the paper as soon as the
- *  component mounts (the summary-figure dialog, where the addresses are
- *  wanted at once); the item page keeps the explicit button. */
-export function AuthorEmails({ project, item, autoStart = false }: { project: string; item: Item; autoStart?: boolean }) {
+ *  item has two author sets. The paper is read as soon as the component
+ *  mounts, once per item: the addresses are always wanted. */
+export function AuthorEmails({ project, item }: { project: string; item: Item }) {
   const [found, setFound] = useState<Found[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
@@ -84,13 +83,13 @@ export function AuthorEmails({ project, item, autoStart = false }: { project: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project, runId, paperKey]);
 
-  // Once per item when asked to start on its own; a re-extract is still the button.
+  // Once per item.
   const startedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!autoStart || startedFor.current === key || !papers.length) return;
+    if (startedFor.current === key || !papers.length) return;
     startedFor.current = key;
     void run();
-  }, [autoStart, key, run, papers.length]);
+  }, [key, run, papers.length]);
 
   async function copy(dir: string, email: string) {
     await navigator.clipboard.writeText(email);
@@ -99,10 +98,11 @@ export function AuthorEmails({ project, item, autoStart = false }: { project: st
 
   return (
     <div style={{ margin: "8px 0" }}>
-      <button type="button" onClick={run} disabled={busy || !papers.length}
-              title="read author e-mail addresses from the paper's PDF, or its XML when there is no PDF (for PubPeer's notify-authors field)">
-        {busy ? "reading paper…" : found ? "re-extract emails" : "Extract author emails"}
-      </button>
+      <div style={{ fontWeight: 600 }}
+           title="Author e-mail addresses read from the paper's PDF, or its XML when there is no PDF (for PubPeer's notify-authors field)">
+        Author e-mails{busy && <span className="muted" style={{ fontWeight: 400 }}> — reading paper…</span>}
+      </div>
+      {!papers.length && <p className="muted" style={{ margin: 0 }}>No paper on this item to read.</p>}
       {found?.map(f => (
         <div key={f.dir} style={{ marginTop: 6 }}>
           {papers.length > 1 && <div className="mono muted" style={{ fontSize: 11 }}>{f.dir}</div>}

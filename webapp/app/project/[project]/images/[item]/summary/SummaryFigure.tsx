@@ -27,13 +27,13 @@ function pubpeerLinks(item: Item): { label: string; href: string; title: string 
  *  Mounted only while the figure is shown; the state lives in
  *  `SummaryFigureButton` and the crop editor. */
 export function SummaryFigure({ project, item, editor, meta, error, busy, website, setWebsite, resizing, setResizing,
-  close, generate, download, copy, cropAndDownload, exportBlob, openResize, changeBoxSize, boxPercent, canExpand }: {
+  close, generate, download, downloadForPubpeer, pubpeerNote, copy, cropAndDownload, exportBlob, openResize, changeBoxSize, boxPercent, canExpand }: {
   project: string; item: Item; editor: CropEditor;
   meta: { name: string; note: string | null }; error: string | null; busy: boolean;
   website: boolean; setWebsite: Dispatch<SetStateAction<boolean>>;
   resizing: boolean; setResizing: (resizing: boolean) => void;
   close: () => void; generate: (force?: boolean) => Promise<boolean>;
-  download: (suffix?: string) => Promise<void>; copy: () => Promise<void>; cropAndDownload: () => Promise<void>;
+  download: (suffix?: string) => Promise<void>; downloadForPubpeer: () => Promise<void>; pubpeerNote: string | null; copy: () => Promise<void>; cropAndDownload: () => Promise<void>;
   exportBlob: () => Promise<Blob>; openResize: () => void;
   changeBoxSize: (percent: number) => void; boxPercent: number | undefined; canExpand: boolean;
 }) {
@@ -75,6 +75,7 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
         <b>Summary figure{edited ? " (edited)" : ""}</b>
         <span className="muted">{hint}</span>
         {meta.note && <span className="muted">{meta.note}</span>}
+        {pubpeerNote && <span className="muted" role="status">{pubpeerNote}</span>}
         {error && <span role="alert" style={{ color: "var(--sev-impossible)" }}>{error}</span>}
         <span style={{ flex: 1 }} />
         <span style={{ display: "inline-flex", gap: 3, alignItems: "center" }} title="Draw a box: pick a colour, then drag on the image">
@@ -105,6 +106,8 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
           <input type="checkbox" checked={brand} onChange={e => setBrand(e.target.checked)} /> logo
         </label>
         <button type="button" onClick={() => download()}>download PNG</button>
+        <button type="button" onClick={downloadForPubpeer}
+                title="Download under PubPeer's 3 MB image limit: the PNG when it fits, otherwise a JPEG, scaled down only if it must be">download for PubPeer</button>
         <button type="button" onClick={copy}>{copied ? "copied" : "copy"}</button>
         {pubpeerLinks(item).map(l => (
           <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" title={l.title}>{l.label} ↗</a>

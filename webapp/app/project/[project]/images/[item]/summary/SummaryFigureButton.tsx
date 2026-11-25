@@ -9,7 +9,7 @@ import type { RenderedFigure } from "./RenderedFigure";
 import { annotateFigure, flatten, placePiece } from "./CanvasDraw";
 import { compose } from "./ComposeFigure";
 import { fetchFigures } from "./useFigureData";
-import { saveBlob, toBlob } from "./ExportPng";
+import { fitUnder, saveBlob, toBlob } from "./ExportPng";
 import { useCropEditor } from "./CropEditor";
 import { SummaryFigure } from "./SummaryFigure";
 
@@ -23,6 +23,8 @@ export function SummaryFigureButton({ project, item, boxes, sizes, autoStart }: 
   const [error, setError] = useState<string | null>(null);
   const [website, setWebsite] = useState(false);
   const [resizing, setResizing] = useState(false);
+  /** What the last PubPeer download gave up to fit under the size limit. */
+  const [pubpeerNote, setPubpeerNote] = useState<string | null>(null);
 
   const generated = useRef<RenderedFigure | null>(null);
   const boxScales = useRef(new WeakMap<HTMLCanvasElement, number>());
@@ -36,7 +38,7 @@ export function SummaryFigureButton({ project, item, boxes, sizes, autoStart }: 
   const discard = useCallback(() => {
     generated.current = null;
     setShown(false); setMeta(null); setHistory([]); setFloating(null); setSelection(null);
-    setCopied(false); setWebsite(false); setResizing(false);
+    setCopied(false); setWebsite(false); setResizing(false); setPubpeerNote(null);
   }, [setHistory, setFloating, setSelection, setCopied]);
   useEffect(() => { discard(); setError(null); }, [item.id, item.run_id, discard]);
   /** Hide the dialog, keeping the edits; a lifted piece is placed where it is. */
@@ -55,6 +57,20 @@ export function SummaryFigureButton({ project, item, boxes, sizes, autoStart }: 
     if (!meta) return;
     try { saveBlob(await exportBlob(), `${meta.name}${suffix}.png`); }
     catch (e) { setError(`Download failed: ${String(e)}`); }
+  }
+  /** PubPeer takes images under 3 MB: the PNG when it fits, else a JPEG. */
+  async function downloadForPubpeer() {
+    if (!meta) return;
+    const current = settle();
+    if (!current) return;
+    const flat = flatten(current, brand);
+    try {
+      const fitted = await fitUnder(flat);
+      saveBlob(fitted.blob, `${meta.name}_pubpeer.${fitted.ext}`);
+      const mb = (fitted.blob.size / 1e6).toFixed(2);
+      setPubpeerNote(fitted.change ? `Saved for PubPeer: ${mb} MB, ${fitted.change}.` : `Saved for PubPeer: ${mb} MB PNG, unchanged.`);
+    } catch (e) { setError(`PubPeer download failed: ${String(e)}`); }
+    finally { flat.width = 0; flat.height = 0; }
   }
   async function copy() {
     try { await navigator.clipboard.write([new ClipboardItem({ "image/png": exportBlob() })]); setCopied(true); }
@@ -166,7 +182,7 @@ export function SummaryFigureButton({ project, item, boxes, sizes, autoStart }: 
       {open && meta && (
         <SummaryFigure project={project} item={item} editor={editor} meta={meta} error={error} busy={busy}
                        website={website} setWebsite={setWebsite} resizing={resizing} setResizing={setResizing}
-                       close={close} generate={generate} download={download} copy={copy} cropAndDownload={cropAndDownload}
+                       close={close} generate={generate} download={download} downloadForPubpeer={downloadForPubpeer} pubpeerNote={pubpeerNote} copy={copy} cropAndDownload={cropAndDownload}
                        exportBlob={exportBlob} openResize={openResize} changeBoxSize={changeBoxSize}
                        boxPercent={boxPercent} canExpand={canExpand} />
       )}

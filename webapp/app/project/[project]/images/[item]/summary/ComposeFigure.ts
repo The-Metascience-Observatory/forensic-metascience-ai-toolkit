@@ -18,10 +18,10 @@ function renderGroup(project: string, group: SummaryGroup): Promise<RenderedFigu
 }
 
 function label(group: SummaryGroup): string {
-  const sides = group.sides.map(s => "AB"[s]).join("+");
-  const figure = group.figureLabels.join(", ") || "Figure";
-  if (group.kind === "image") return `${sides} · ${figure}`;
-  return `${sides} · ${figure} · p. ${group.page}${group.framed ? "" : " (whole page)"}`
+  // The figure number names the picture; A/B stand in only when it is unknown.
+  const figure = group.figureLabels.join(", ") || `${group.sides.map(s => "AB"[s]).join("+")} · Figure`;
+  if (group.kind === "image") return figure;
+  return `${figure} · p. ${group.page}${group.framed ? "" : " (whole page)"}`
     + (group.boxes.length ? "" : " · no box to draw");
 }
 

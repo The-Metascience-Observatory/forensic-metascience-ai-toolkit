@@ -1,8 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Item } from "@/app/images/lib";
 import { isoDate, normalisePubpeerUrl } from "@/lib/websiteFinding";
+
+/** An uploaded image re-encoded as PNG in the browser, so the website keeps
+ *  one image format whatever the person picked (JPEG, WebP, GIF's first frame…). */
+export async function imageFileToPng(file: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error("That file is not an image the browser can read."); });
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width; canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("The browser could not convert the image.");
+    ctx.drawImage(bitmap, 0, 0);
+    const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
+    if (!png) throw new Error("The browser could not convert the image to PNG.");
+    return png;
+  } finally { bitmap.close(); }
+}
 
 type WebsiteResult = { id: string; website: string; files: string[]; page: string; embargoOverridden?: string };
 
@@ -22,6 +38,16 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
   // Set when the server refuses because the corpus is under a selection embargo;
   // the override is then offered, for this one finding, as "submit anyway".
   const [embargo, setEmbargo] = useState<string | null>(null);
+  // "generated" sends the summary figure as shown; "upload" sends a file the person picked instead.
+  const [imageSource, setImageSource] = useState<"generated" | "upload">("generated");
+  const [upload, setUpload] = useState<File | null>(null);
+  const [uploadPreview, setUploadPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!upload) { setUploadPreview(null); return; }
+    const u = URL.createObjectURL(upload); setUploadPreview(u);
+    return () => URL.revokeObjectURL(u);
+  }, [upload]);
+  const imageOk = imageSource === "generated" || !!upload;
   const urlOk = !!normalisePubpeerUrl(url);
   const labels = [...new Set(item.panels.map(p => p.figure_label).filter(Boolean))].join(" and ");
 
@@ -32,7 +58,7 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
       form.set("project", project); form.set("dir", dir);
       form.set("pubpeerUrl", url); form.set("summary", summary); form.set("submitted", date);
       form.set("alt", `Annotated ${labels || "figure"} with the matching regions outlined.`);
-      form.set("image", await exportBlob(), "summary.png");
+      form.set("image", imageSource === "upload" && upload ? await imageFileToPng(upload) : await exportBlob(), "summary.png");
       if (override) form.set("embargoOverride", "submit-anyway");
       const response = await fetch("/api/images/website", { method: "POST", body: form });
       const body = await response.json().catch(() => ({}));
@@ -56,7 +82,25 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
   return (
     <div style={box}>
       <b>Add to website</b>
-      <span className="muted">The figure as shown now (with any crop and edits, and the logo if ticked) goes to the image-findings page with this comment.</span>
+      <fieldset style={{ border: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <input type="radio" name="website-image" checked={imageSource === "generated"} onChange={() => setImageSource("generated")} />
+          the generated figure as shown now (with any crop and edits, and the logo if ticked)
+        </label>
+        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <input type="radio" name="website-image" checked={imageSource === "upload"} onChange={() => setImageSource("upload")} />
+          upload my own image instead
+        </label>
+        {imageSource === "upload" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingLeft: 22 }}>
+            <input type="file" accept="image/*" aria-label="image to put on the website"
+                   onChange={e => setUpload(e.target.files?.[0] ?? null)} />
+            {uploadPreview && <img src={uploadPreview} alt="uploaded image preview"
+                                   style={{ maxWidth: 240, maxHeight: 160, objectFit: "contain", alignSelf: "flex-start" }} />}
+            <span className="muted">Saved on the website as a PNG.</span>
+          </div>
+        )}
+      </fieldset>
       {dirs.length > 1 && (
         <label style={{ display: "flex", gap: 6, alignItems: "center" }}>paper the comment is on
           <select value={dir} onChange={e => setDir(e.target.value)}>
@@ -85,13 +129,13 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
             one finding, the marker is left in place, and the override is written to <code>EMBARGO_OVERRIDES.jsonl</code> beside it.</span>
           <div>
             <button type="button" onClick={() => submit(true)}
-                    disabled={busy || !urlOk || !summary.trim() || !dir || !date}>
+                    disabled={busy || !urlOk || !summary.trim() || !dir || !date || !imageOk}>
               {busy ? "adding…" : "submit anyway"}</button>
           </div>
         </div>
       )}
       <div style={{ display: "flex", gap: 8 }}>
-        <button type="button" onClick={() => submit(false)} disabled={busy || !urlOk || !summary.trim() || !dir || !date}>
+        <button type="button" onClick={() => submit(false)} disabled={busy || !urlOk || !summary.trim() || !dir || !date || !imageOk}>
           {busy ? "adding…" : "add to website"}</button>
         <button type="button" onClick={onClose} disabled={busy}>cancel</button>
       </div>

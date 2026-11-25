@@ -88,7 +88,6 @@ export async function compose(project: string, item: Item, groups: SummaryGroup[
       limit: [x + box.limit[0] * sx, imageTop + box.limit[1] * sy,
         x + box.limit[2] * sx, imageTop + box.limit[3] * sy] as [number, number, number, number] })));
 
-    ctx.strokeStyle = "#999"; ctx.lineWidth = 1; ctx.strokeRect(x + .5, imageTop + .5, w - 1, h - 1);
     if (layout === "horizontal") x += w + GAP; else y = imageTop + h + GAP;
     crop.width = 0; crop.height = 0;
   });

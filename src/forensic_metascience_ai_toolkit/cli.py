@@ -2683,8 +2683,8 @@ def _require_backend(backend: Optional[str], config) -> None:
     if backend or (config is not None and not config.uses_llm):
         return
     console.print(
-        "[red]--backend is required: claude, codex, grok, antigravity or openrouter "
-        "(e.g. --backend claude).[/red]")
+        "[red]--backend is required: claude, anthropic, codex, grok, antigravity or "
+        "openrouter (e.g. --backend claude).[/red]")
     raise typer.Exit(2)
 
 from .tool_cli import tool_app  # noqa: E402
@@ -2811,7 +2811,7 @@ def models_cmd(
 @app.command("backends")
 def backends_cmd(
     backend: Optional[str] = typer.Option(
-        None, "--backend", help="Show one backend only (default: all five)."),
+        None, "--backend", help="Show one backend only (default: all six)."),
     no_models: bool = typer.Option(
         False, "--no-models", help="Skip the model listings (no CLI/API calls "
                                    "beyond `--version`)."),

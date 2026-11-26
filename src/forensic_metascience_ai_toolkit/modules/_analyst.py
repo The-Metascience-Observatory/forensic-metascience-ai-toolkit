@@ -319,7 +319,7 @@ async def parse_output(ctx, settings, stage, label, producer, limitations):
             salvage = _final_assistant_texts(stage.get("messages") or [])
             if salvage:
                 raw = salvage
-        if raw and not config.complete_review and be.name != "claude":
+        if raw and not config.complete_review and be.cli_family != "claude":
             # FAIL CLOSED. A partial pipeline's repair must run with no
             # tools, and only Claude can: Codex keeps a read-only shell and
             # Grok `read_file`, which neither CLI can drop. So on those
@@ -660,11 +660,12 @@ def stage_budget_share(config, fraction: float) -> float:
 #: working set (2026-10-18) Sonnet's tools_only run left 56 of its own
 #: suspicious-or-worse results neither filed nor dismissed -- fewer than
 #: Grok's 143, not zero -- and the pass costs nothing when there are none.
-UNFILED_RECOVERY_BACKENDS = frozenset({"grok", "openrouter", "codex", "antigravity", "claude"})
+UNFILED_RECOVERY_BACKENDS = frozenset(
+    {"grok", "openrouter", "codex", "antigravity", "claude", "anthropic"})
 #: Backends whose zero-call dump gets a second full retry (`retry_if_empty`):
 #: the unfiled-pass set as it stood before Claude joined it. Claude has not
 #: been seen to dump an empty document, so its runs keep one retry.
-ZERO_CALL_RETRY_BACKENDS = UNFILED_RECOVERY_BACKENDS - {"claude"}
+ZERO_CALL_RETRY_BACKENDS = UNFILED_RECOVERY_BACKENDS - {"claude", "anthropic"}
 #: At most this many results are sent back, most severe first.
 MAX_UNFILED_ITEMS = 40
 _SEVERITY_RANK = {"impossible": 0, "highly_suspicious": 1, "suspicious": 2}

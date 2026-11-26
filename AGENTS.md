@@ -29,7 +29,12 @@ data-integrity anomalies. `llm_backend.py` dispatches the configured Claude Code
 Codex, Grok or Antigravity (`agy`; per-run `HOME`, see `docs/specs/pipeline.md`
 §11c) backend, or `openrouter` (our own agent loop, `openrouter_loop.py`,
 which speaks Claude's stream-json and needs `OPENROUTER_API_KEY`); do not substitute backend names into package names or
-CLI syntax. On the CLI `--backend` is REQUIRED for `analyze`/`run`/`batch` (a
+CLI syntax. `anthropic` is the Claude Code CLI billed to an API key
+(`anthropic_key.py`: `$ANTHROPIC_API_KEY`, else `~/.config/ber/anthropic.env`);
+`claude` strips that key so it always bills the subscription. Who paid is
+checked against the init event's `apiKeySource` and recorded as stage-meta
+`billing`. Branch on `Backend.cli_family == "claude"`, never `name == "claude"`,
+or the API backend misses a Claude path. On the CLI `--backend` is REQUIRED for `analyze`/`run`/`batch` (a
 pipeline file's `backend:` also counts; `METASCIENCE_LLM_CLI` does not;
 `image_detect`/`raw_data_only` call no model and need none):
 `cli._require_backend`, `PipelineConfig.uses_llm`. The stdio MCP server exposes **62 of 64 registered tools** (the two

@@ -22,6 +22,8 @@ If for some reason you don't want a database, running `metascience db-setup --no
 
 The system supports Claude Code (`--backend claude`), Codex (`--backend
 codex`), Grok Build (`--backend grok`), or Google Antigravity (`--backend antigravity`). Run `metascience backends` to see which of these are properly installed on your machine and which models each one offers. The system can also be run via an API subscription using OpenRouter, however this has not been tested much and costs about 15-25 times more compared to a $200/month Claude Code or Codex plan. To use OpenRouter, make sure OPENROUTER_API_KEY is set in your environment or is set in a .env file placed in the root of this repository.
+
+To pay per token with an Anthropic API key instead of the Claude Code subscription, use `--backend anthropic`. It drives the same Claude Code CLI with the same tools and the same `--max-budget-usd` cap, and bills only the key: `ANTHROPIC_API_KEY` from the environment, else the file named by `FMS_ANTHROPIC_ENV` (default `~/.config/ber/anthropic.env`, containing a line `ANTHROPIC_API_KEY=...`). Without a key it refuses to start, and if the CLI reports any other billing source the stage stops before the first model turn. `--backend claude` removes `ANTHROPIC_API_KEY` from its environment, so it always uses the subscription. `metascience preflight --backend anthropic` shows where the key was found.
  
 
 ## Quick start
@@ -73,6 +75,7 @@ models, `--json` for scripts).
 
 ```bash
 metascience analyze paper.pdf --backend claude        # Claude Code (model opus)
+metascience analyze paper.pdf --backend anthropic     # Claude Code billed to ANTHROPIC_API_KEY
 metascience analyze paper.pdf --backend codex         # Codex CLI (model gpt-5.6-sol)
 metascience analyze paper.pdf --backend grok          # Grok CLI (model grok-4.6)
 metascience analyze paper.pdf --backend openrouter    # our own agent loop; needs OPENROUTER_API_KEY

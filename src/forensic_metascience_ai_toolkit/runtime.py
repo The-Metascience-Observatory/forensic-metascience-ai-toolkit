@@ -23,6 +23,7 @@ from .llm_backend import (
     fatal_backend_reason as _fatal_backend_reason,
     MCPUnavailable,
     as_invocation,
+    billing_from_init,
     build_invocation,
     make_stream_normalizer,
     mcp_discovery_error,
@@ -355,6 +356,8 @@ async def _run_stage(
 
         started = time.monotonic()
         env = _build_env()
+        for name in getattr(inv, "env_remove", ()):
+            env.pop(name, None)
         env.update(inv.env_overlay)
 
         if inv.prompt_delivery == "prompt_file":
@@ -462,7 +465,10 @@ async def _run_stage(
     num_turns: int | None = None
     tool_calls = 0
     mcp_discovery: dict | None = None
-    mcp_abort: MCPUnavailable | None = None
+    # MCPUnavailable (our tools never came up) or BackendUnavailable (the
+    # `anthropic` backend found itself on the subscription login).
+    mcp_abort: Exception | None = None
+    billing: dict | None = None
     # Live-only mirrors of the token counters (see the note in the assistant
     # branch). Never returned; never merged into the recorded totals.
     live_in = 0
@@ -521,7 +527,7 @@ async def _run_stage(
         nonlocal is_error, error_subtype
         nonlocal cache_creation_tokens, cache_read_tokens, tool_calls
         nonlocal live_in, live_out, live_cache_creation, live_cache_read
-        nonlocal structured_output, mcp_discovery, mcp_abort, current_tool
+        nonlocal structured_output, mcp_discovery, mcp_abort, current_tool, billing
         nonlocal stop_reason, num_turns, schema_errors
         # Assistant turns are re-emitted once per content block, so the same
         # message id can arrive several times; counting its usage each time
@@ -579,8 +585,14 @@ async def _run_stage(
                     mcp_discovery = mcp_discovery_from_init(
                         event, inv.backend, inv.forensic_mcp)
                     err = mcp_discovery_error(mcp_discovery)
-                    if err:
+                    billing = billing_from_init(event, inv.backend)
+                    if billing and billing.get("error"):
+                        # Checked before the MCP gate: who pays is an
+                        # account fault, and the batch must stop on it.
+                        mcp_abort = BackendUnavailable(billing["error"])
+                    elif err:
                         mcp_abort = MCPUnavailable(err)
+                    if mcp_abort is not None:
                         try:
                             proc.kill()
                         except ProcessLookupError:
@@ -736,12 +748,19 @@ async def _run_stage(
             "wall_seconds": time.monotonic() - started,
             "llm_backend": inv.backend.name,
             "mcp_discovery": mcp_discovery,
+            # Who the Claude CLI says paid (`api_key` / `subscription` /
+            # `unknown`, with its raw `apiKeySource`); None off the Claude family.
+            "billing": billing,
             "current_tool": current_tool,
             "tool_calls": tool_calls,
             "stop_reason": stop_reason,
             "num_turns": num_turns,
             "usage_guard": (
-                "unsupported_for_backend"
+                # API-key billing has no 5-hour/weekly gauge to probe; the
+                # spend cap is --max-budget-usd. Said so, not "unsupported".
+                "not_applicable_api_key_billing"
+                if getattr(inv.backend, "billing", "") == "api_key"
+                else "unsupported_for_backend"
                 if not inv.backend.supports_usage_probe
                 else None
             ),

@@ -72,6 +72,7 @@ to what `_build_claude_cmd` already emitted.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import os
 import re
@@ -382,6 +383,15 @@ class Backend:
     builtin_tools: tuple[str, ...]
     denied_tools: tuple[str, ...]
     sandbox_weaker: bool
+    #: The CLI this backend drives, for the code paths that build its argv and
+    #: read its stream. `anthropic` is the Claude Code CLI billed to an API key,
+    #: so it shares `claude`'s family; branch on this, never on `name ==
+    #: "claude"`, or the API backend silently misses a Claude-only path.
+    cli_family: str = ""
+    #: Who pays: "subscription" (claude: the Claude Code login, NEVER an API
+    #: key), "api_key" (anthropic: ANTHROPIC_API_KEY, never the login), or ""
+    #: (the other backends bill their own way).
+    billing: str = ""
 
     def assert_mcp_live(self, sandbox: Path | None) -> None:
         """Pre-spend liveness. Claude: no-op. Grok: `mcp doctor --json`.
@@ -483,6 +493,10 @@ class Invocation:
     #: than inferred from the argv, because absence of a flag cannot distinguish
     #: "not asked for" from "asked for and lost".
     forensic_mcp: bool = True
+    #: Variables deleted from the child's environment before `env_overlay` is
+    #: applied. The `claude` backend removes ANTHROPIC_API_KEY so a key left in
+    #: the shell cannot silently move a subscription run onto API billing.
+    env_remove: tuple[str, ...] = ()
 
 
 CLAUDE = Backend(
@@ -500,7 +514,22 @@ CLAUDE = Backend(
         "Task", "ToolSearch",
     ),
     sandbox_weaker=False,
+    cli_family="claude",
+    billing="subscription",
 )
+
+#: The Claude Code CLI billed to an Anthropic API key (`anthropic_key`:
+#: $ANTHROPIC_API_KEY, else `~/.config/ber/anthropic.env`). Same argv, tools,
+#: MCP route and spend cap as `claude`; what differs is who pays, and that is
+#: enforced, not assumed: no key refuses before launch, and a stream whose
+#: init event does not report the key as its source is aborted. No usage
+#: probe: the subscription's 5-hour and weekly gauges do not meter this.
+ANTHROPIC = dataclasses.replace(
+    CLAUDE, name="anthropic", supports_usage_probe=False, billing="api_key")
+
+#: The `apiKeySource` the Claude CLI reports in its init event when it is
+#: authenticating with the environment's key.
+API_KEY_SOURCE = "ANTHROPIC_API_KEY"
 
 GROK = Backend(
     name="grok",
@@ -574,7 +603,7 @@ ANTIGRAVITY = Backend(
     sandbox_weaker=False,
 )
 
-_BACKENDS = {"claude": CLAUDE, "grok": GROK, "codex": CODEX,
+_BACKENDS = {"claude": CLAUDE, "anthropic": ANTHROPIC, "grok": GROK, "codex": CODEX,
              "openrouter": OPENROUTER, "antigravity": ANTIGRAVITY}
 
 #: Spellings of a backend name that resolve to it. `agy` is the command the
@@ -590,8 +619,8 @@ def resolve_backend(name: str | Backend | None = None) -> Backend:
     raw = _BACKEND_ALIASES.get(raw, raw)
     if raw not in _BACKENDS:
         raise ValueError(
-            f"unknown LLM backend {raw!r}; expected 'claude', 'grok', 'codex', "
-            f"'openrouter' or 'antigravity'"
+            f"unknown LLM backend {raw!r}; expected 'claude', 'anthropic', 'grok', "
+            f"'codex', 'openrouter' or 'antigravity'"
         )
     return _BACKENDS[raw]
 
@@ -762,7 +791,7 @@ def list_backend_models(name: str, timeout: float = 60.0
     command). Raises `RuntimeError` naming the failure; an empty live answer
     is returned empty."""
     be = resolve_backend(name)
-    if be.name == "claude":
+    if be.cli_family == "claude":
         return [(a, "alias") for a in CLAUDE_MODEL_ALIASES], "static"
     if be.name == "grok":
         return _cli_models([be.binary, "models"], parse_grok_models, timeout), "live"
@@ -886,7 +915,7 @@ def build_invocation(
             f"{backend.name} has no spend cap; re-run without --max-budget-usd "
             f"or use --backend claude"
         )
-    if backend.name == "claude":
+    if backend.cli_family == "claude":
         builtin = list(claude_builtin_tools or CLAUDE.builtin_tools)
         denied = denied_tools if denied_tools is not None \
             else list(claude_denied_tools or CLAUDE.denied_tools)
@@ -909,6 +938,7 @@ def build_invocation(
             permission_mode=permission_mode,
             env_overlay=env_overlay,
             settings_json=settings_json,
+            backend=backend,
         )
     if permission_mode is not None or env_overlay or settings_json:
         raise ValueError(
@@ -1079,7 +1109,16 @@ def _build_claude_invocation(
     permission_mode: str | None = None,
     env_overlay: dict[str, str] | None = None,
     settings_json: str | None = None,
+    backend: Backend | None = None,
 ) -> Invocation:
+    backend = backend or CLAUDE
+    overlay = dict(env_overlay or {})
+    env_remove: tuple[str, ...] = ()
+    if backend.billing == "api_key":
+        overlay["ANTHROPIC_API_KEY"] = billing_env(backend, dict(os.environ))[
+            "ANTHROPIC_API_KEY"]
+    else:
+        env_remove = ("ANTHROPIC_API_KEY",)
     # FLAG ORDER IS LOAD-BEARING FOR THE BYTE-IDENTICAL PIN. Do not "clean up".
     cmd = [
         "claude",
@@ -1108,9 +1147,10 @@ def _build_claude_invocation(
         argv=cmd,
         prompt_delivery="stdin",
         workdir=None,
-        env_overlay=dict(env_overlay or {}),
+        env_overlay=overlay,
+        env_remove=env_remove,
         cleanup=lambda: None,
-        backend=CLAUDE,
+        backend=backend,
         forensic_mcp=forensic_mcp and _claude_declares_forensic(mcp_config_json),
         allowed_tools=tuple(allowed_tools),
     )
@@ -2343,7 +2383,7 @@ def mcp_discovery_from_init(event: dict, backend: Backend,
     foreign = [n for n in names if n != FORENSIC_SERVER]
     # The OpenRouter loop starts the servers itself and reports what its
     # own MCP handshake returned, so its status is as live as Claude's.
-    status_is_live = backend.name in ("claude", "openrouter")
+    status_is_live = backend.cli_family == "claude" or backend.name == "openrouter"
     ok = declared and not foreign
     if status_is_live:
         ok = ok and our_status == "connected"
@@ -3019,6 +3059,56 @@ class CodexStreamNormalizer:
             "message": {"content": [block]},
             "codex_raw": raw,
         }
+
+
+def billing_env(backend: Backend, base: dict[str, str]) -> dict[str, str]:
+    """`base` with the Anthropic key set or removed to match `backend`'s
+    billing, for a Claude-family launch outside `build_invocation` (the batch
+    probe). Raises `BackendUnavailable` when `anthropic` finds no key."""
+    env = dict(base)
+    if backend.cli_family != "claude":
+        return env
+    if backend.billing == "api_key":
+        from .anthropic_key import api_key, key_location
+        key = api_key(base)
+        if not key:
+            raise BackendUnavailable(
+                f"--backend {backend.name} needs an Anthropic API key and found "
+                f"none ({key_location(base)[1]}); set ANTHROPIC_API_KEY or put "
+                f"ANTHROPIC_API_KEY=... in that file, or use --backend claude "
+                f"for the subscription")
+        env["ANTHROPIC_API_KEY"] = key
+    else:
+        env.pop("ANTHROPIC_API_KEY", None)
+    return env
+
+
+def billing_from_init(event: dict, backend: Backend) -> dict | None:
+    """Who the Claude CLI says is paying, from its `system/init` event.
+
+    Returns None for a backend outside the Claude family (they bill their own
+    way and report no such field). `billing` is `api_key` only when the CLI
+    names the environment key as its source; `oauth` is the subscription
+    login; anything else is `unknown` and carried verbatim. `error` is set
+    when the backend's declared billing and the CLI's disagree -- the
+    `anthropic` backend on a subscription login -- and the stage must stop.
+    """
+    if backend.cli_family != "claude":
+        return None
+    source = event.get("apiKeySource")
+    if source == API_KEY_SOURCE:
+        billing = "api_key"
+    elif source == "oauth":
+        billing = "subscription"
+    else:
+        billing = "unknown"
+    out = {"billing": billing, "api_key_source": source}
+    if backend.billing == "api_key" and billing != "api_key":
+        out["error"] = (
+            f"--backend {backend.name} must bill the Anthropic API key, but the "
+            f"Claude CLI reports apiKeySource={source!r}; stopped before any "
+            f"model turn so the run is not charged to the subscription")
+    return out
 
 
 def as_invocation(cmd) -> Invocation:

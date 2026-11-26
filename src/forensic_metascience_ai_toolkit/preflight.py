@@ -104,8 +104,19 @@ def fatal_checks(refresh: bool = False, backend=None) -> list[CheckRow]:
         backend_row = (
             f"{be.binary} CLI", binary is not None,
             binary or f"not on PATH; the agent pipeline cannot run with --backend {be.name}")
+    billing_rows: list[CheckRow] = []
+    if be.billing == "api_key":
+        # FATAL: without the key the CLI would fall back to the subscription
+        # login, the one thing choosing this backend rules out.
+        from .anthropic_key import key_location
+        found, where = key_location()
+        billing_rows.append((
+            "Anthropic API key", found,
+            f"from {where}" if found else
+            f"not found -- {where}; --backend {be.name} cannot run"))
     rows: list[CheckRow] = [
         backend_row,
+        *billing_rows,
         _module_check(
             "statcheck importable", "statcheck", "in THIS interpreter",
             "MISSING here -- statcheck returns success:false and the corpus will "

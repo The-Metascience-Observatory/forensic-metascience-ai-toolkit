@@ -9,6 +9,27 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-11-25 — `--backend anthropic`: Claude Code on an API key
+
+- **New backend `anthropic`**: the Claude Code CLI with the same argv,
+  tools, MCP route and `--max-budget-usd` cap as `claude`, billed to an
+  Anthropic API key. The key is read by `anthropic_key.py` (shared with
+  `drafts.py`): `$ANTHROPIC_API_KEY`, else `$FMS_ANTHROPIC_ENV`, else
+  `~/.config/ber/anthropic.env`. No key: preflight fails (fatal row "Anthropic
+  API key", naming where it looked) and `build_invocation` raises
+  `BackendUnavailable`. An init event whose `apiKeySource` is not
+  `ANTHROPIC_API_KEY` stops the stage before any model turn
+  (`BackendUnavailable`, so a batch stops).
+- **`claude` now removes `ANTHROPIC_API_KEY` from its child environment**
+  (stages, the batch probe, the `/usage` probe). Before this, a key left in
+  the shell silently moved a subscription run onto API billing.
+- **Stage meta records who paid**: `billing` (`api_key` / `subscription` /
+  `unknown`) and the raw `api_key_source`. The usage guard is not run for
+  `anthropic` (`usage_guard: not_applicable_api_key_billing`).
+- `Backend.cli_family` / `Backend.billing`; Claude-only branches (model list,
+  invocation, batch probe, MCP status, tool-free repair, eval default model)
+  now test `cli_family`.
+
 ## [Unreleased] — 2026-11-25 — image drafts get their own prompt
 
 - **Email and PubPeer drafts about an image finding use their own system

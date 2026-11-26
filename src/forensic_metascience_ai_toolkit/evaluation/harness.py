@@ -124,7 +124,7 @@ async def eval_one(
         # fable); any other backend takes its own default -- forwarding the
         # claude name to grok made its CLI exit with "unknown model id"
         # before spending a cent (measured 2026-08-21, cerebrolysin_flow).
-        model = "sonnet" if _be.name == "claude" else _be.default_model
+        model = "sonnet" if _be.cli_family == "claude" else _be.default_model
     print(f"[{name}] preparing inputs...")
     paper_dir = prepare_paper_dir(fixture, run_dir, root)
 

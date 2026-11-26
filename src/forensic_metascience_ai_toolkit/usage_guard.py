@@ -229,8 +229,11 @@ def _warn(msg: str) -> None:
 
 def _probe_env() -> dict[str, str]:
     """Same env hygiene as the analysis stages: strip CLAUDECODE so a parent
-    Claude Code session doesn't bleed into the probe."""
-    return {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    Claude Code session doesn't bleed into the probe, and drop the Anthropic
+    API key: the probe reads the SUBSCRIPTION's gauges, and `--backend claude`
+    launches without the key too (`--backend anthropic` is not probed)."""
+    return {k: v for k, v in os.environ.items()
+            if k not in ("CLAUDECODE", "ANTHROPIC_API_KEY")}
 
 
 def parse_usage(text: str) -> tuple[int | None, int | None]:

@@ -42,6 +42,9 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .anthropic_key import DEFAULT_ENV_FILE
+from .anthropic_key import api_key as _shared_api_key
+
 DRAFTS_DIRNAME = "drafts"
 KINDS = ("email", "pubpeer")
 
@@ -448,7 +451,7 @@ def place_citation(body: str, sentence: str) -> str:
 
 # The webapp's model setting is a `claude --model` alias; the API wants an id.
 API_MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5"}
-ANTHROPIC_ENV = Path("~/.config/ber/anthropic.env")
+ANTHROPIC_ENV = DEFAULT_ENV_FILE
 _API_MAX_TOKENS = 32_000
 # Server-side web tools for the contact lookup (the CLI's WebSearch,WebFetch).
 _WEB_TOOLS = [{"type": "web_search_20260209", "name": "web_search", "max_uses": 10},
@@ -456,20 +459,9 @@ _WEB_TOOLS = [{"type": "web_search_20260209", "name": "web_search", "max_uses": 
 
 
 def api_key(environ=None) -> str | None:
-    """The Anthropic API key: the environment's, else the env file's."""
-    environ = os.environ if environ is None else environ
-    if environ.get("ANTHROPIC_API_KEY", "").strip():
-        return environ["ANTHROPIC_API_KEY"].strip()
-    f = Path(environ.get("FMS_ANTHROPIC_ENV") or ANTHROPIC_ENV).expanduser()
-    try:
-        for line in f.read_text(encoding="utf-8").splitlines():
-            line = line.strip().removeprefix("export ").strip()
-            if line.startswith("ANTHROPIC_API_KEY="):
-                key = line.split("=", 1)[1].strip().strip("'\"")
-                return key or None
-    except OSError:
-        pass
-    return None
+    """The Anthropic API key: the environment's, else the env file's
+    (`anthropic_key`, shared with the `anthropic` LLM backend)."""
+    return _shared_api_key(environ)
 
 
 def _api_client():

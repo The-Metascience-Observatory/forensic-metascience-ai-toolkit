@@ -51,3 +51,19 @@ test("an uploaded image replaces the generated one, re-encoded as PNG", async ()
   expect(await (form.get("image") as Blob).text()).toBe("converted");
   expect(exportBlob).not.toHaveBeenCalled();
 });
+
+test("a paper already on the website can be replaced, naming the entry it replaces", async () => {
+  const user = userEvent.setup();
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ error: "already", code: "exists", id: "yang-2017" }), { status: 409 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ id: "yang-2017", website: "w", files: [], page: "p", replaced: true })));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<AddToWebsite project="p" item={item} exportBlob={async () => new Blob(["g"])} onClose={() => {}} />);
+  await fill(user);
+  await user.click(screen.getByRole("button", { name: "add to website" }));
+  await user.click(await screen.findByRole("button", { name: "replace yang-2017" }));
+  await screen.findByText(/Replaced the website entry/);
+  const forms = fetchMock.mock.calls.map(c => (c as [string, RequestInit])[1].body as FormData);
+  expect(forms[0].get("replace")).toBeNull();
+  expect(forms[1].get("replace")).toBe("yang-2017");
+});

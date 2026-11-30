@@ -20,7 +20,7 @@ export async function imageFileToPng(file: Blob): Promise<Blob> {
   } finally { bitmap.close(); }
 }
 
-type WebsiteResult = { id: string; website: string; files: string[]; page: string; embargoOverridden?: string };
+type WebsiteResult = { id: string; website: string; files: string[]; page: string; replaced?: boolean; embargoOverridden?: string };
 
 /** "Add to website": the PubPeer link and comment for this finding, sent
  *  with the current summary figure to the Observatory website checkout. */
@@ -38,6 +38,9 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
   // Set when the server refuses because the corpus is under a selection embargo;
   // the override is then offered, for this one finding, as "submit anyway".
   const [embargo, setEmbargo] = useState<string | null>(null);
+  // Set when the paper is already on the website: the id of that entry, offered for replacing.
+  const [existing, setExisting] = useState<string | null>(null);
+  const [embargoOverride, setEmbargoOverride] = useState(false);
   // "generated" sends the summary figure as shown; "upload" sends a file the person picked instead.
   const [imageSource, setImageSource] = useState<"generated" | "upload">("generated");
   const [upload, setUpload] = useState<File | null>(null);
@@ -51,7 +54,7 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
   const urlOk = !!normalisePubpeerUrl(url);
   const labels = [...new Set(item.panels.map(p => p.figure_label).filter(Boolean))].join(" and ");
 
-  async function submit(override = false) {
+  async function submit(override = embargoOverride, replace: string | null = null) {
     setBusy(true); setError(null);
     try {
       const form = new FormData();
@@ -60,9 +63,11 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
       form.set("alt", `Annotated ${labels || "figure"} with the matching regions outlined.`);
       form.set("image", imageSource === "upload" && upload ? await imageFileToPng(upload) : await exportBlob(), "summary.png");
       if (override) form.set("embargoOverride", "submit-anyway");
+      if (replace) form.set("replace", replace);
       const response = await fetch("/api/images/website", { method: "POST", body: form });
       const body = await response.json().catch(() => ({}));
       if (response.status === 403 && body.code === "embargo") { setEmbargo(String(body.marker || "")); return; }
+      if (response.status === 409 && body.code === "exists") { setEmbargoOverride(override); setEmbargo(null); setExisting(String(body.id || "")); return; }
       if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
       setDone(body as WebsiteResult);
     } catch (e) { setError(String(e instanceof Error ? e.message : e)); }
@@ -72,7 +77,7 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
   const box = { border: "1px solid var(--line)", borderRadius: 6, padding: 10, display: "flex", flexDirection: "column" as const, gap: 6 };
   if (done) return (
     <div style={box}>
-      <span>Added to the website as <b>{done.id}</b>: wrote {done.files.map(f => <code key={f} style={{ marginRight: 6 }}>{f}</code>)}
+      <span>{done.replaced ? "Replaced the website entry" : "Added to the website as"} <b>{done.id}</b>: wrote {done.files.map(f => <code key={f} style={{ marginRight: 6 }}>{f}</code>)}
         in <code>{done.website}</code>. Nothing is public until the website is committed and deployed.</span>
       {done.embargoOverridden && <span role="status">The selection embargo was overridden for this finding; recorded in <code>EMBARGO_OVERRIDES.jsonl</code> beside <code>{done.embargoOverridden}</code>.</span>}
       <span className="muted">It will appear at <code>{done.page}</code>.</span>
@@ -134,8 +139,20 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
           </div>
         </div>
       )}
+      {existing !== null && (
+        <div role="alert" style={{ border: "1px solid var(--line)", borderRadius: 6, padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+          <span>This paper is already on the website as <b>{existing}</b>. Replacing it overwrites that entry&apos;s
+            PubPeer link, comment, date, citation and image with what is entered here; it keeps the id <code>{existing}</code>.</span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" onClick={() => submit(embargoOverride, existing)}
+                    disabled={busy || !urlOk || !summary.trim() || !dir || !date || !imageOk}>
+              {busy ? "replacing…" : `replace ${existing}`}</button>
+            <button type="button" onClick={() => setExisting(null)} disabled={busy}>keep the existing entry</button>
+          </div>
+        </div>
+      )}
       <div style={{ display: "flex", gap: 8 }}>
-        <button type="button" onClick={() => submit(false)} disabled={busy || !urlOk || !summary.trim() || !dir || !date || !imageOk}>
+        <button type="button" onClick={() => { setExisting(null); submit(false); }} disabled={busy || !urlOk || !summary.trim() || !dir || !date || !imageOk}>
           {busy ? "adding…" : "add to website"}</button>
         <button type="button" onClick={onClose} disabled={busy}>cancel</button>
       </div>

@@ -51,7 +51,10 @@ export async function GET(req: Request) {
 /** Add a PubPeer-reported image finding to the website's image-findings page:
  *  the summary figure PNG into public/assets, one entry appended to
  *  findings.json. Writes the local website checkout only -- committing and
- *  deploying stay with the person, so nothing here reaches the public site. */
+ *  deploying stay with the person, so nothing here reaches the public site.
+ *  A paper already on the page is refused (409, code "exists", its id) unless
+ *  `replace` names that entry's id: the entry is then overwritten in place,
+ *  keeping its id, position and image file name. */
 export async function POST(req: Request) {
   const rejected = rejectCrossOrigin(req); if (rejected) return rejected;
   const refused = await guard(req); if (refused) return refused;
@@ -106,11 +109,19 @@ export async function POST(req: Request) {
   catch (e) { return fail(`Could not read ${findingsPath}: ${errMsg(e)}`, 500); }
   if (!Array.isArray(findings)) return fail(`${findingsPath} is not a list.`, 500);
   const existing = findings.find(f => String(f.doi).toLowerCase() === doi.toLowerCase());
-  if (existing) return fail(`This paper is already on the website as "${existing.id}". Edit findings.json to change that entry.`, 409);
-  const taken = new Set(findings.map(f => f.id));
+  // The confirmation names the entry it replaces, so a stale one cannot overwrite another.
+  if (existing && field("replace") !== String(existing.id)) {
+    return NextResponse.json({ error: `This paper is already on the website as "${existing.id}".`,
+      code: "exists", id: String(existing.id) }, { status: 409 });
+  }
   const imageDir = path.join(site, IMAGE_DIR);
-  let id = findingId(citation, taken);
-  while (fs.existsSync(path.join(imageDir, `${id}.png`))) { taken.add(id); id = findingId(citation, taken); }
+  let id: string;
+  if (existing) id = String(existing.id);
+  else {
+    const taken = new Set(findings.map(f => f.id));
+    id = findingId(citation, taken);
+    while (fs.existsSync(path.join(imageDir, `${id}.png`))) { taken.add(id); id = findingId(citation, taken); }
+  }
 
   // The override is recorded before anything is written to the website: if the
   // record cannot be kept, nothing is published.
@@ -125,18 +136,21 @@ export async function POST(req: Request) {
     image: { src: `${IMAGE_URL}/${id}.png`, width: size.width, height: size.height, alt },
   };
   const pngPath = path.join(imageDir, `${id}.png`);
+  // On a replace the old PNG is kept in memory, to be put back if findings.json cannot be written.
+  const oldPng = existing && fs.existsSync(pngPath) ? fs.readFileSync(pngPath) : null;
+  const next = existing ? findings.map(f => (f === existing ? entry : f)) : [...findings, entry];
   try {
     fs.mkdirSync(imageDir, { recursive: true });
-    fs.writeFileSync(pngPath, bytes, { flag: "wx" });
+    fs.writeFileSync(pngPath, bytes, { flag: existing ? "w" : "wx" });
     const tmp = `${findingsPath}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify([...findings, entry], null, 2) + "\n");
+    fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + "\n");
     fs.renameSync(tmp, findingsPath);
   } catch (e) {
-    try { fs.rmSync(pngPath, { force: true }); } catch { /* best effort */ }
+    try { if (oldPng) fs.writeFileSync(pngPath, oldPng); else fs.rmSync(pngPath, { force: true }); } catch { /* best effort */ }
     return fail(`Writing the website files failed: ${errMsg(e)}`, 500);
   }
   return NextResponse.json({
-    id, doi, website: site, ...(marker ? { embargoOverridden: marker } : {}),
+    id, doi, website: site, ...(existing ? { replaced: true } : {}), ...(marker ? { embargoOverridden: marker } : {}),
     files: [path.relative(site, findingsPath), path.relative(site, pngPath)],
     page: `${PAGE_PATH}#${id}`,
     entry,

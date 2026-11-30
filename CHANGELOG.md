@@ -9,6 +9,17 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-11-29 — replace an image finding already on the website
+
+- **Image editor, "Add to website"**: a paper already on the website's
+  image-findings page is no longer a dead end ("Edit findings.json to change
+  that entry"). The form now offers **replace <id>**, which overwrites that
+  entry's PubPeer link, comment, date, citation and PNG in place, keeping its
+  id and position in `findings.json`. The request must name the id it
+  replaces, so a stale confirmation cannot overwrite another entry; if
+  `findings.json` cannot be written, the old PNG is put back. Webapp only;
+  still writes the local website checkout, never the public site.
+
 ## [Unreleased] — 2026-11-25 — `--backend anthropic`: Claude Code on an API key
 
 - **New backend `anthropic`**: the Claude Code CLI with the same argv,

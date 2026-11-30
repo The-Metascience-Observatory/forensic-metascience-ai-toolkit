@@ -7,7 +7,7 @@ row in `outreach_events`
 (the status events the findings site and its dashboard read), dated the day
 the person gives. Its event id is `<kind>:<doi>:manual:<date>`, so marking
 the same day twice changes nothing, and "Undo" voids exactly that row. After
-a change the site checkout's snapshot (`data/`) is rewritten, as for a sent
+a change the site checkout's snapshot (`data/forensic_findings/`) is rewritten, as for a sent
 draft (`draft_sent.py`); committing and pushing the site stay with the person.
 
     python -m forensic_metascience_ai_toolkit.email_sent <paper_dir> --list

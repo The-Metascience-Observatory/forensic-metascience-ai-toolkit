@@ -84,7 +84,7 @@ def reset_cmd(doi: str, project: str = typer.Option(..., "--project"),
 
 
 @publish_app.command("snapshot")
-def snapshot_cmd(out: Path = typer.Option(..., "--out", help="The site repo's data folder")):
+def snapshot_cmd(out: Path = typer.Option(..., "--out", help="The snapshot folder: data/forensic_findings in the main website repo")):
     """Write the site's JSON files. Prints what changed. Does not commit, push or deploy."""
     from . import db_push, publication as P
     try:

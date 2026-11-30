@@ -10,8 +10,9 @@ sent (`webapp/app/api/drafts/save`). It
    ids name the draft, so marking it again changes nothing and "Undo" voids
    exactly these rows. A PubPeer draft marked posted adds
    `pubpeer_submitted` the same way;
-2. rewrites the snapshot in the site checkout's `data/`
-   (`publication.write_snapshot`). Committing and pushing the site stay
+2. rewrites the snapshot in the main website checkout, in
+   `data/forensic_findings/` (`publication.write_snapshot`). The findings
+   pages there are `/scaling-forensic-metascience/findings`. Committing and pushing the site stay
    with the person: nothing here reaches the public site.
 
 The outcome is written into the draft file (`sent.db`) and printed as JSON.
@@ -33,12 +34,15 @@ from pathlib import Path
 
 from . import publication as P
 
-SITE_REPO = "scaling-forensic-metascience"
+# The findings pages are part of the main website repo (since 2026-11-30); the
+# snapshot has its own folder there, so nothing else in `data/` is touched.
+SITE_REPO = "metascience-observatory-website"
+SNAPSHOT_DIR = Path("data") / "forensic_findings"
 NAME = re.compile(r"^(?:email|pubpeer)-[\w.-]+\.json$")
 
 
 def site_dir(repo_root: Path | None = None) -> Path:
-    """`$METASCIENCE_FORENSICS_SITE_DIR`, else `website/scaling-forensic-metascience`
+    """`$METASCIENCE_FORENSICS_SITE_DIR`, else `website/metascience-observatory-website`
     beside the folder that holds this toolkit checkout."""
     env = os.environ.get("METASCIENCE_FORENSICS_SITE_DIR", "").strip()
     if env:
@@ -85,12 +89,13 @@ def record(conn, draft: dict, draft_name: str, sent: bool, who: str = "") -> lis
 
 
 def refresh_snapshot(out: dict, site: str | Path | None = None, snapshot=None) -> None:
-    """Rewrite the site checkout's `data/`; the outcome goes into `out`
+    """Rewrite the snapshot in the site checkout (`SNAPSHOT_DIR`); the outcome goes into `out`
     (`snapshot` or `snapshot_error`). Nothing is committed or pushed."""
-    data = Path(site or site_dir()) / "data"
+    root = Path(site or site_dir())
+    data = root / SNAPSHOT_DIR
     try:
-        if not data.parent.is_dir():
-            raise FileNotFoundError(f"no site checkout at {data.parent}")
+        if not root.is_dir():
+            raise FileNotFoundError(f"no site checkout at {root}")
         res = (snapshot or P.write_snapshot)(data)
         out["snapshot"] = {"dir": str(data), "files": res.get("files"), "papers": res.get("papers")}
     except Exception as e:  # noqa: BLE001

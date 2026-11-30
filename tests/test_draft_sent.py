@@ -53,7 +53,7 @@ def test_sent_adds_one_event_per_kind_of_recipient_and_refreshes_the_snapshot(tm
         ("10.1038/x_1", "journal_emailed", "2026-11-17", "Dan", f"journal_emailed:10.1038/x_1:{NAME}"),
         ("10.1038/x_1", "authors_emailed", "2026-11-17", "Dan", f"authors_emailed:10.1038/x_1:{NAME}"),
     ]
-    assert snaps == [site / "data"] and out["snapshot"]["papers"] == 3
+    assert snaps == [site / "data" / "forensic_findings"] and out["snapshot"]["papers"] == 3
     saved = json.loads((paper / "drafts" / NAME).read_text())
     assert saved["sent"]["db"]["events"] == ["journal_emailed", "authors_emailed"]
 
@@ -89,7 +89,7 @@ def test_a_missing_site_checkout_is_reported(tmp_path):
 
 def test_the_site_is_found_beside_the_toolkit(tmp_path, monkeypatch):
     monkeypatch.delenv("METASCIENCE_FORENSICS_SITE_DIR", raising=False)
-    assert S.site_dir(tmp_path / "AA" / "toolkit") == (tmp_path / "website" / "scaling-forensic-metascience").resolve()
+    assert S.site_dir(tmp_path / "AA" / "toolkit") == (tmp_path / "website" / "metascience-observatory-website").resolve()
     monkeypatch.setenv("METASCIENCE_FORENSICS_SITE_DIR", str(tmp_path / "s"))
     assert S.site_dir() == (tmp_path / "s").resolve()
 

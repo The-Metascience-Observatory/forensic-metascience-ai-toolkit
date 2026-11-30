@@ -57,7 +57,7 @@ def test_mark_adds_one_event_per_recipient_kind_and_refreshes_the_snapshot(tmp_p
     ]
     assert out["marked"] == ["journal_emailed", "authors_emailed"]
     assert [e["source"] for e in out["events"]] == ["manual", "draft"]
-    assert snaps == [site / "data"]
+    assert snaps == [site / "data" / "forensic_findings"]
 
 
 def test_listing_touches_nothing_and_skips_the_snapshot(tmp_path):

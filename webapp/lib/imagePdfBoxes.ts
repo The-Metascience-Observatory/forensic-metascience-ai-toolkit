@@ -1,3 +1,4 @@
+import { fromAffine, quadThrough, toOriginalB } from "./affine.ts";
 import { matchDirection, type FlipDirection } from "./flipArrow.ts";
 import { cropToParent, finite, isRect, matchRegions, unmirror } from "./geometry/project.ts";
 import type { Box, Crop, Size } from "./geometry/types.ts";
@@ -79,6 +80,41 @@ export function projectImagePolygon(
   });
 }
 
+/** Rotations closer than this to a right angle keep B's measured rectangle. */
+const ROTATED_DEG = 1;
+
+/** `quad` shrunk about its centre just enough to lie inside [0, w] x [0, h],
+ *  so it stays a rectangle with its corners in order (the flip arrow reads its
+ *  first edge as the panel's x axis). Null when its centre is outside. */
+export function fitInFrame(quad: [number, number][], [w, h]: [number, number]): [number, number][] | null {
+  const cx = quad.reduce((s, p) => s + p[0], 0) / quad.length;
+  const cy = quad.reduce((s, p) => s + p[1], 0) / quad.length;
+  if (!(cx > 0 && cx < w && cy > 0 && cy < h)) return null;
+  let k = 1;
+  for (const [x, y] of quad) {
+    if (x < 0) k = Math.min(k, cx / (cx - x));
+    if (x > w) k = Math.min(k, (w - cx) / (x - cx));
+    if (y < 0) k = Math.min(k, cy / (cy - y));
+    if (y > h) k = Math.min(k, (h - cy) / (y - cy));
+  }
+  return k === 1 ? quad : quad.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
+}
+
+/** B's region when the measured A -> B transform is rotated off the axes: A's
+ *  box carried through that transform, in B's pixels as stored (un-mirrored),
+ *  shrunk about its centre if it would run off B's panel. B's own `inlier_box_b` is only the axis-aligned bounds
+ *  of its inliers, so it cannot show the turn (Dan, 2026-11-29, ncomms13885
+ *  IMGDUP-53, rotation 36°). Null when the match is not rotated. */
+export function rotatedMatchB(ms: Record<string, unknown>, sizeB: [number, number]): [number, number][] | null {
+  const m = fromAffine(ms.affine);
+  const a = ms.inlier_box_a;
+  if (!m || !finite(a, 4)) return null;
+  const toB = toOriginalB(m, ms.flip === true, sizeB[0]);
+  const deg = Math.abs((Math.atan2(m[1], m[0]) * 180) / Math.PI) % 90;
+  if (Math.min(deg, 90 - deg) < ROTATED_DEG) return null;
+  return fitInFrame(quadThrough(a as Box, toB), sizeB);
+}
+
 /** Detector kinds whose match IS the whole panel: the same image placed twice
  *  (identical stream, same xref, or a near-identical perceptual hash). They
  *  carry no inlier box, so without this the summary figure drew nothing for
@@ -128,10 +164,13 @@ export function imagePdfBoxes(
             ? document.path
             : pl.document_path || panel.document?.path;
         if (!isPdfReference(documentPath) || !Number.isInteger(pl.page) || pl.page < 1) return;
+        const turned = !clone && !wholePanel && side === 1 ? rotatedMatchB(ms, size) : null;
         const points =
           clone && Array.isArray(record.polygon)
             ? projectImagePolygon(panel, pl, size, record.polygon)
-            : projectImageBox(panel, pl, size, box);
+            : turned
+              ? projectImagePolygon(panel, pl, size, turned)
+              : projectImageBox(panel, pl, size, box);
         if (points)
           result.push({
             page: pl.page,

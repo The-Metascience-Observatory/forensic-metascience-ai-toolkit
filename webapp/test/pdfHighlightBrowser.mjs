@@ -27,7 +27,7 @@ try {
   for(const [name,file] of [
     ['./paneDocument.ts','lib/paneDocument.ts'],['../affine.ts','lib/affine.ts'],['./geometry/project.ts','lib/geometry/project.ts'],
     ['./flipArrow.ts','lib/flipArrow.ts'],['@/lib/flipArrow','lib/flipArrow.ts'],['./FlipArrow','app/images/FlipArrow.tsx'],['@/app/images/FlipArrow','app/images/FlipArrow.tsx'],
-    ['@/lib/imagePdfBoxes','lib/imagePdfBoxes.ts'],['@/lib/textHighlightBoxes','lib/textHighlightBoxes.ts'],
+    ['./affine.ts','lib/affine.ts'],['@/lib/imagePdfBoxes','lib/imagePdfBoxes.ts'],['@/lib/textHighlightBoxes','lib/textHighlightBoxes.ts'],
     ['@/lib/severity','lib/severity.ts'],['@/lib/targets','lib/targets.ts'],
     ['./FindBar','app/components/FindBar.tsx'],['@/app/components/FindBar','app/components/FindBar.tsx'],
     ['@/lib/pdfjs','lib/pdfjs.ts'],

@@ -73,3 +73,30 @@ test("imagePdfBoxes", async () => {
     measurements: {inlier_box_a:[0,0,50,50], inlier_box_b:[0,0,50,50]}}, [[200,100],[200,100]])[0].points[0], [130,110]);
   console.log('Whole-image duplication: whole-panel box on both sides, no invented box for localized kinds');
 });
+
+test("a rotated match draws B as A's box turned through the measured transform", async () => {
+  const { fitInFrame, rotatedMatchB } = await import('../lib/imagePdfBoxes.ts');
+  // ncomms13885 IMGDUP-53: rotation 36.2°, B's inlier box only its axis-aligned bounds.
+  const ms = { affine: [[0.804935, -0.59006, 24.205333], [0.59006, 0.804935, -30.81991]],
+    inlier_box_a: [132.4, 14.8, 425.9, 239.8], inlier_box_b: [56.4, 68.3, 342.4, 315.6], flip: false };
+  const size = [450, 420];
+  const pl = { page: 1, document_path: 'paper.pdf', bbox_kind: 'stream_exact', parent_size: size,
+    transform: [450, 0, 0, 420, 0, 0], page_size: [600, 800], page_rotation: 0 };
+  const panel = { paper_dir: 'paper', crop_box: null, placements: [pl] };
+  const boxes = imagePdfBoxes({ id: 'r', panels: [panel, panel], measurements: ms }, [size, size]);
+  assert.deepEqual(boxes[0].points.map(p => p.map(v => Math.round(v * 10) / 10)), [[132.4, 14.8], [425.9, 14.8], [425.9, 239.8], [132.4, 239.8]]);
+  const b = boxes[1].points.map(p => p.map(v => Math.round(v)));
+  // A's box lands at (122, 59) (358, 232) (226, 413) (-11, 240); one corner is past B's left
+  // edge, so the rectangle is shrunk about its centre until that corner sits on x = 0.
+  assert.equal(b.length, 4);
+  assert.ok(b.every(([x, y]) => x >= 0 && x <= 450 && y >= 0 && y <= 420));
+  assert.deepEqual(b[3], [0, 240]);
+  const turn = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
+  assert.ok(Math.abs(turn(boxes[1].points[0], boxes[1].points[1]) - 36.2) < 0.1, 'B is turned 36.2°');
+  // Near a right angle, and with no affine, B keeps its measured rectangle.
+  assert.equal(rotatedMatchB({ ...ms, affine: [[1, 0.005, 0], [-0.005, 1, 0]] }, size), null);
+  assert.equal(rotatedMatchB({ ...ms, affine: [[0.01, -1, 400], [1, 0.01, 0]] }, size), null);
+  assert.equal(rotatedMatchB({ ...ms, affine: undefined }, size), null);
+  assert.deepEqual(fitInFrame([[-4, 0], [12, 0], [12, 4], [-4, 4]], [20, 10]), [[0, 1], [8, 1], [8, 3], [0, 3]]);
+  assert.equal(fitInFrame([[-10, -10], [-5, -10], [-5, -5], [-10, -5]], [20, 10]), null);
+});

@@ -9,6 +9,16 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-11-29 — rotated matches drawn rotated on the PDF
+
+- **Image item PDF pane and summary figure**: when the measured A -> B
+  transform is turned off the axes (more than 1° from a right angle), box B is
+  now A's box carried through that transform, a rectangle at the measured
+  angle, instead of the axis-aligned bounds of B's inliers. If it would run
+  off B's panel it is shrunk about its centre to fit. Box A, unrotated
+  matches, clones and whole-panel matches are drawn as before. Display only;
+  no finding or measurement changes. (ncomms13885 IMGDUP-53, rotation 36.2°.)
+
 ## [Unreleased] — 2026-11-29 — replace an image finding already on the website
 
 - **Image editor, "Add to website"**: a paper already on the website's

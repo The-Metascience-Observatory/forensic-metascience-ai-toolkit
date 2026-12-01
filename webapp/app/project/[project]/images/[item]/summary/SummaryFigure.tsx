@@ -6,6 +6,7 @@ import type { Item } from "@/app/images/lib";
 import { pubpeerLink } from "@/lib/citation";
 import { NEON, type CropEditor } from "./CropEditor";
 import { AddToWebsite } from "./AddToWebsiteForm";
+import { usePublisher } from "@/lib/usePublisher";
 import { AuthorEmails } from "../AuthorEmails";
 
 /** One PubPeer link per paper of the finding (its page when recorded, else
@@ -41,6 +42,7 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
     settle, usable, erase, crop, undo, onPointerDown, onPointerMove, onPointerUp, sel, edited, scaleTo, pct, hint } = editor;
   // The toolbar wraps on a narrow window; the image gets the height it leaves.
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const publisher = usePublisher();  // "add to website" needs the optional findings publisher
   const [toolbarH, setToolbarH] = useState(40);
 
   useEffect(() => {
@@ -112,8 +114,8 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
         {pubpeerLinks(item).map(l => (
           <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" title={l.title}>{l.label} ↗</a>
         ))}
-        <button type="button" onClick={() => setWebsite(w => !w)} aria-expanded={website}
-                title="Put this figure and its PubPeer comment on the Observatory website's image-findings page">add to website</button>
+        {publisher && <button type="button" onClick={() => setWebsite(w => !w)} aria-expanded={website}
+                title="Put this figure and its PubPeer comment on the Observatory website's image-findings page">add to website</button>}
         <button type="button" onClick={close}>close</button>
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -145,7 +147,7 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
           <button type="button" onClick={() => { setFloating(null); setResizing(false); }}>cancel</button>
         </div>
       )}
-      {website && <AddToWebsite project={project} item={item} exportBlob={exportBlob} onClose={() => setWebsite(false)} />}
+      {website && publisher && <AddToWebsite project={project} item={item} exportBlob={exportBlob} onClose={() => setWebsite(false)} />}
       </div>
       <div style={{ alignSelf: "center", minHeight: 0, lineHeight: 0, overflow: "hidden", touchAction: "none" }}>
         <canvas ref={canvasRef} role="img" aria-label="Summary figure: the source figure(s) with duplication boxes"

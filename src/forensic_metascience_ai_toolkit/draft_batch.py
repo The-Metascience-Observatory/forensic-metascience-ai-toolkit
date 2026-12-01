@@ -145,12 +145,13 @@ def repo_url(d: Path) -> str:
 
 def emailed(d: Path) -> str:
     """The date the journal was recorded as emailed ("Mark email sent" or a
-    draft marked sent, in the findings database), or "". A database that
-    cannot be reached skips nothing."""
+    draft marked sent), or "". Those marks are kept by an optional outreach
+    publisher (`findings_publisher`, installed separately); without it, or
+    when its database cannot be reached, nothing is skipped."""
     try:
-        from . import email_sent
-        out = email_sent.run(d, "list")
-    except Exception:  # noqa: BLE001 -- no DOI, no database: draft anyway
+        import importlib
+        out = importlib.import_module("findings_publisher.email_sent").run(d, "list")
+    except Exception:  # noqa: BLE001 -- no publisher, no DOI, no database: draft anyway
         return ""
     days = [e["on"] for e in out.get("events") or [] if e.get("kind") == "journal_emailed"]
     return max(days) if days else ""

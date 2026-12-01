@@ -13,7 +13,7 @@ vi.mock("@/lib/python", () => ({
   pyModuleJson: async () => ({ title: "T", authors: ["Yang, A"], year: 2017, journal: "J" }),
 }));
 
-import { POST } from "@/app/api/images/website/route";
+import { GET, POST } from "@/app/api/images/website/route";
 import { FINDINGS_JSON, IMAGE_DIR } from "@/lib/websiteFinding";
 
 let site: string;
@@ -30,6 +30,9 @@ beforeEach(() => {
   process.env.TEST_PAPER_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "paper-"));
   fs.mkdirSync(path.dirname(path.join(site, FINDINGS_JSON)), { recursive: true });
   fs.mkdirSync(path.join(site, IMAGE_DIR), { recursive: true });
+  // The website buttons work only beside a findings publisher (lib/publisher.ts).
+  fs.mkdirSync(path.join(site, "publisher", "findings_publisher"), { recursive: true });
+  fs.writeFileSync(path.join(site, "publisher", "findings_publisher", "__init__.py"), "");
   fs.writeFileSync(path.join(site, IMAGE_DIR, "yang-2017.png"), png(1));
   fs.writeFileSync(path.join(site, FINDINGS_JSON), JSON.stringify([
     { id: "other-2020", doi: "10.1/other" },
@@ -67,4 +70,12 @@ test("replacing overwrites the entry in place and its image", async () => {
   expect(after.map((f: { id: string }) => f.id)).toEqual(["other-2020", "yang-2017"]);
   expect(after[1]).toMatchObject({ summary: "new comment", pubpeerUrl: "https://pubpeer.com/publications/ABCDEF123456" });
   expect(fs.readFileSync(path.join(site, IMAGE_DIR, "yang-2017.png"))[32]).toBe(2);
+});
+
+test("without a findings publisher the website buttons' route is closed", async () => {
+  fs.rmSync(path.join(site, "publisher"), { recursive: true, force: true });
+  expect((await post()).status).toBe(404);
+  expect(findings()[1].summary).toBe("old");
+  const listed = await (await GET(new Request("http://localhost/api/images/website"))).json();
+  expect(listed).toEqual({ exported: [], enabled: false });
 });

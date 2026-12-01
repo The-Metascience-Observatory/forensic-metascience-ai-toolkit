@@ -82,6 +82,8 @@ export const REVIEWER_ROUTES: ReadonlySet<string> = new Set([
   "GET /api/drafts", "POST /api/drafts", "POST /api/drafts/save",
   // "Mark email sent": the paper's journal/author email events (2026-11-18).
   "GET /api/email-sent", "POST /api/email-sent",
+  // Whether the optional findings publisher is present (lib/publisher.ts).
+  "GET /api/publisher",
   // Each user's own preferences (the email footer); keyed by their sign-in.
   "GET /api/profile", "POST /api/profile",
 ]);

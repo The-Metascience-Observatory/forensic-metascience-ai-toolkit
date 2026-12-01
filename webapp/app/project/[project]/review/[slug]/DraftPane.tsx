@@ -11,6 +11,7 @@ import { errorMessage, postJson } from "@/lib/getJson";
 import { draftsKey, jobBusy, type Draft, type DraftJob, type DraftKind, type DraftsView } from "@/lib/useDrafts";
 import { CopyButton } from "./CopyButton";
 import type { SentRecord } from "@/lib/paperDrafts";
+import { usePublisher } from "@/lib/usePublisher";
 
 const TITLE: Record<DraftKind, string> = { email: "Email to the journal and authors", pubpeer: "PubPeer comment" };
 const STEP: Record<string, string> = {
@@ -136,6 +137,8 @@ function DraftEditor({ project, dir, draft, onSaved }: {
   project: string; dir: string; draft: Draft; onSaved: (d: Draft) => void;
 }) {
   const [to, setTo] = useState<Recipient[]>(() => rows(draft.to));
+  // With the optional findings publisher, a sent mark is also recorded there.
+  const publisher = usePublisher();
   const [cc, setCc] = useState<Recipient[]>(() => rows(draft.cc));
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
@@ -313,11 +316,13 @@ function DraftEditor({ project, dir, draft, onSaved }: {
               <>
                 <span>Sent <span className="muted">by {draft.sent.by} on {draft.sent.at.slice(0, 10)}</span></span>
                 <button disabled={busy} onClick={() => post({ sent: false })}
-                        title="Clear the sent mark and take this email's events off the findings database">Undo</button>
+                        title={publisher ? "Clear the sent mark and take this email's events off the findings database" : "Clear the sent mark"}>Undo</button>
               </>
             ) : (
               <button className="primary" disabled={busy} onClick={() => post({ sent: true })}
-                      title={"Saves the draft as it stands and records that you sent it: marks it sent, adds 'Journal emailed' / 'Authors emailed' to the findings database and refreshes the findings site's data (not pushed)"}>
+                      title={publisher
+                        ? "Saves the draft as it stands and records that you sent it: marks it sent, adds 'Journal emailed' / 'Authors emailed' to the findings database and refreshes the findings site's data (not pushed)"
+                        : "Saves the draft as it stands and marks it sent"}>
                 {busy ? "Recording…" : "Email sent"}
               </button>
             )}

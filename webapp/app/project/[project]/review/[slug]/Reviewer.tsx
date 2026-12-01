@@ -35,6 +35,7 @@ import type { Issue } from "@/lib/types/review";
 import { usePaperReview } from "./usePaperReview";
 import { useReviewKeys } from "./useReviewKeys";
 import { useRepo } from "@/lib/useRepo";
+import { usePublisher } from "@/lib/usePublisher";
 import { useDrafts, type DraftKind, type DraftsView } from "@/lib/useDrafts";
 
 // The findings/source split is a standing preference (localStorage), unlike
@@ -73,6 +74,8 @@ export function Reviewer({ project, slug, dir }: {
   const [draftOpen, setDraftOpen] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
   // "Mark email sent" / "Mark PubPeer done": one form open at a time, over one list of marks.
   const [markOpen, setMarkOpen] = useState<"email" | "pubpeer" | null>(null);
+  // "Mark email sent" / "Mark PubPeer done" record into the optional findings publisher.
+  const publisher = usePublisher();
   const toggleMark = (m: "email" | "pubpeer") => setMarkOpen((o) => (o === m ? null : m));
   const [draftMounted, setDraftMounted] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
   const paneRowRef = useRef<HTMLDivElement>(null);
@@ -372,13 +375,13 @@ export function Reviewer({ project, slug, dir }: {
                       title="Write a PubPeer comment yourself, without AI drafting: opens an empty comment that saves as you type. You paste and post it on PubPeer yourself.">
                 {writing ? "Opening…" : "Write PubPeer comment"}
               </button>
-              {repoDir && <span style={{ gridRow: 1, gridColumn: 2, display: "grid" }}>
+              {repoDir && publisher && <span style={{ gridRow: 1, gridColumn: 2, display: "grid" }}>
                 <MarkEmailSentButton open={markOpen === "email"} onToggle={() => toggleMark("email")} /></span>}
-              {repoDir && <span style={{ gridRow: 2, gridColumn: 2, display: "grid" }}>
+              {repoDir && publisher && <span style={{ gridRow: 2, gridColumn: 2, display: "grid" }}>
                 <MarkPubpeerDoneButton open={markOpen === "pubpeer"} onToggle={() => toggleMark("pubpeer")} /></span>}
              </div>
               {writeErr && <p role="alert" style={{ flexBasis: "100%", margin: 0, fontSize: 12, color: "var(--sev-impossible)" }}>{writeErr}</p>}
-              {repoDir && <EmailSentPanel project={project} dir={String(repoDir)} open={markOpen !== null}
+              {repoDir && publisher && <EmailSentPanel project={project} dir={String(repoDir)} open={markOpen !== null}
                                           mode={markOpen || "email"} onClose={() => setMarkOpen(null)} />}
             </div>
             {/* The verdict sits under the actions, above the repo card. */}

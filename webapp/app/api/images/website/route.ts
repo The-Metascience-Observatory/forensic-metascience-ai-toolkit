@@ -7,6 +7,7 @@ import { rejectCrossOrigin } from "@/lib/mutation";
 import { guard } from "@/lib/routeGuard";
 import { pyJson, pyModuleJson } from "@/lib/python";
 import { websiteDir } from "@/lib/websiteDir";
+import { NO_PUBLISHER, publisherDir } from "@/lib/publisher";
 import { workbench } from "@/lib/workbench";
 import { OVERRIDE_LOG, overrideConfirmed, overrideLine } from "@/lib/embargoOverride";
 import { FINDINGS_JSON, IMAGE_DIR, IMAGE_URL, PAGE_PATH, citationFrom, findingId, normalisePubpeerUrl, pngSize,
@@ -33,9 +34,12 @@ const fail = (error: string, status = 400) => NextResponse.json({ error }, { sta
 /** The DOIs already on the website's image-findings page, lowercased, with
  *  each entry's id and the PubPeer link entered with it: the image finding
  *  page badges a paper from this.
- *  A missing checkout is an empty list plus the reason, never an error page. */
+ *  A missing checkout is an empty list plus the reason, never an error page;
+ *  without a findings publisher (lib/publisher.ts) the list is empty and
+ *  `enabled` is false. */
 export async function GET(req: Request) {
   const refused = await guard(req); if (refused) return refused;
+  if (!publisherDir()) return NextResponse.json({ exported: [], enabled: false });
   const findingsPath = path.join(websiteDir(), FINDINGS_JSON);
   try {
     const findings = JSON.parse(fs.readFileSync(findingsPath, "utf8"));
@@ -69,6 +73,7 @@ export async function POST(req: Request) {
   const image = form.get("image");
   if (!project || !dir) return fail("project and dir required");
   const scoped = await guard(req, { project }); if (scoped) return scoped;
+  if (!publisherDir()) return fail(NO_PUBLISHER, 404);
   if (!pubpeerUrl) return fail("That is not a PubPeer publication link (https://pubpeer.com/publications/…).");
   if (!summary) return fail("The comment text is empty.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(submitted)) return fail("The submission date must be YYYY-MM-DD.");

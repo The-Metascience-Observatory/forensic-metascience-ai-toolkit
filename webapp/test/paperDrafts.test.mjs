@@ -151,7 +151,7 @@ test("the formatted email: citation, code block, links, and escaping", () => {
   assert.doesNotMatch(emailHtml(body.replace("13, 1", "13, 2"), citation), /<i>J<\/i>/);
 });
 
-test("recordSent passes the draft to draft_sent.py and keeps its outcome on the draft", async () => {
+test("recordSent passes the draft to the publisher's draft_sent and keeps its outcome on the draft", async () => {
   const d = { name: "email-1.json", kind: "email", sent: { at: "2026-11-17T12:00:00Z", by: "Dan" } };
   const seen = [];
   const out = await recordSent("/p/10.1--x", d, true, "Dan\nElton", async (args) => { seen.push(args); return { events: ["journal_emailed"] }; });

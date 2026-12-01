@@ -10,6 +10,7 @@ import { Fragment, useMemo, useRef, useState, type Dispatch, type SetStateAction
 import { pubpeerLink } from "@/lib/citation";
 import { FindingTag, ItemReference, paperDoi } from "./ItemReference";
 import { useSplitPane } from "@/app/useSplitPane";
+import { usePublisher } from "@/lib/usePublisher";
 const PdfPane=dynamic(()=>import("@/app/components/pdf/PdfPane").then(m=>m.PdfPane),{ssr:false,loading:()=> <p>Loading paper…</p>});
 import { PdfZoomControls } from "@/app/project/[project]/review/[slug]/PdfZoomControls";
 import { Comparator } from "./Comparator";
@@ -24,6 +25,7 @@ import type { ImageSize } from "@/lib/imageXmlBoxes";
 const SummaryFigureButton=dynamic(()=>import("./summary").then(m=>m.SummaryFigureButton),{loading:()=> <span>Loading the figure editor…</span>});
 function SummaryFigureLauncher({ project, item, boxes, sizes }: { project: string; item: Item; boxes: ImagePdfBox[]; sizes: (ImageSize | null)[] }) {
   const [start, setStart] = useState<"generate" | "website" | null>(null);
+  const publisher = usePublisher();  // "add to website" needs the optional findings publisher
   if (start) return <SummaryFigureButton project={project} item={item} boxes={boxes} sizes={sizes} autoStart={start} />;
   const pdf = summaryGroups(item, boxes);
   const none = !pdf.length && !nativeSides(item, pdf).length;
@@ -32,8 +34,8 @@ function SummaryFigureLauncher({ project, item, boxes, sizes }: { project: strin
             title={none ? "No PDF placement or figure image for this finding"
               : pdf.length ? "Render the whole figure(s) from the PDF with the duplication boxes drawn on"
               : "Render the whole figure image(s) with the duplication boxes drawn on"}>generate summary figure</button>
-    <button type="button" disabled={none} onClick={() => setStart("website")}
-            title="Generate the summary figure and put it, with its PubPeer comment, on the Observatory website's image-findings page">add to website</button>
+    {publisher && <button type="button" disabled={none} onClick={() => setStart("website")}
+            title="Generate the summary figure and put it, with its PubPeer comment, on the Observatory website's image-findings page">add to website</button>}
   </>);
 }
 import { AuthorEmails } from "./AuthorEmails";

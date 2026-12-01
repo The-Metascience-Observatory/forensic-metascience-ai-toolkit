@@ -311,6 +311,17 @@ summary exports, and run-scoped review writes (the writes are mocked). Set
 `METASCIENCE_TEST_URL` or `METASCIENCE_TEST_PROJECT` to use another instance or
 an imported project with two recoverable image runs.
 
+## Website publishing (optional)
+
+Some buttons feed the Metascience Observatory's findings website: "add to
+website" on an image finding, and "Mark email sent" / "Mark PubPeer done" on a
+paper (plus recording a draft marked sent). They appear only when that
+website's findings publisher is found beside this checkout
+(`lib/publisher.ts`: `METASCIENCE_WEBSITE_DIR`, else a
+`website/metascience-observatory-website` folder above it holding
+`publisher/findings_publisher`). Without it they are hidden, their routes
+answer 404, and marking a draft sent is saved on the draft only.
+
 ## Hosting
 
 One codebase, one build, two modes. With no hosted variables set the app is

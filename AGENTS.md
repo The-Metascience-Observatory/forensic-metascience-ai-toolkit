@@ -1009,6 +1009,21 @@ untested code:
 - Reports must have no leaked model preamble (structured `report_markdown`
   output enforces this; `evaluation/deterministic.py` checks it).
 
+## Website publishing is not part of the toolkit
+
+The toolkit is released for scientists reviewing papers. Publishing findings on
+the Metascience Observatory's website (which findings it shows, PubPeer and
+email status events, the site snapshot, its image bucket) lives in that
+website's repo, as the Python package `publisher/findings_publisher`; it moved
+out of here on 2026-12-01. Do not add it back.
+
+The webapp keeps an optional hook (`webapp/lib/publisher.ts`): where that
+package is found beside this checkout, the "add to website", "Mark email sent"
+and "Mark PubPeer done" buttons appear and a draft marked sent is recorded
+there; elsewhere they are hidden and their routes answer 404.
+`draft_batch.emailed` reads the same marks only when `findings_publisher` is
+importable.
+
 ## Publication embargo marker
 
 `history_publication.{sync,refresh}` refuse a corpus carrying `EMBARGO.json` at

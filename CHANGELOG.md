@@ -9,6 +9,16 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-11-30 — thinner outlines in the comparator GIF
+
+- **Image item, View GIF**: the GIF's frames were drawn at the panel's own
+  pixel size with 8-pixel outlines, then stretched to fill the pane, so on a
+  small panel the outline was magnified with the image (about 20 px on a
+  300 px panel; rheumatology keac324 IMGDUP-1). Frames are now drawn at the
+  size the GIF is shown (still at most 1024 px on the long side), with 3 px
+  outlines; the arrows and labels scale the same way. Small panels' GIFs are
+  sharper and larger files as a result.
+
 ## [Unreleased] — 2026-11-30 — paper reference line in the image item bar
 
 - **Image item page**: the bar now shows the paper's reference as the paper

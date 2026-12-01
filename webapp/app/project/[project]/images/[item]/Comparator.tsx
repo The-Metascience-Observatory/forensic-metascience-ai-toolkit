@@ -51,6 +51,18 @@ import {
 
 const ZOOM_STEPS = [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2, 2.8, 4];
 const TOOLBAR_PX = 34;
+/** Outline width in the GIF, in pixels as the GIF is shown. */
+export const GIF_LINE_PX = 3;
+/** Pixels per image pixel for the GIF's frames: the size the GIF is shown at
+ *  (the pane's box, as the <img> is fitted), never past 1024 px on the long
+ *  side. Frames used to be drawn at the panel's own size and then stretched to
+ *  the pane, which stretched the outlines with them: a 300 px panel's 8 px
+ *  line showed about 20 px thick (2026-11-30, rheumatology keac324 IMGDUP-1). */
+export function gifScale(frameW: number, frameH: number, box: { W: number; H: number }): number {
+  const longSide = Math.max(1, frameW, frameH);
+  const shown = Math.min(box.W / Math.max(1, frameW), box.H / Math.max(1, frameH));
+  return Math.min(1024 / longSide, Math.max(shown, 1e-3));
+}
 const RED = "#e11";
 const GREEN = "#1c1";
 
@@ -267,7 +279,7 @@ export function Comparator({
       if (!ctx) return;
       const frameW = imgA.width;
       const frameH = imgA.height;
-      const scale = exportFrame ? Math.min(1, 1024 / Math.max(frameW, frameH)) : fitScale() * zoom;
+      const scale = exportFrame ? gifScale(frameW, frameH, hostBox()) : fitScale() * zoom;
       if (!exportFrame) setScaleUsed((s) => (Math.abs(s - scale) < 1e-4 ? s : scale));
       cv.width = Math.max(1, Math.round(frameW * scale));
       cv.height = Math.max(1, Math.round(frameH * scale));
@@ -328,7 +340,7 @@ export function Comparator({
       ) => {
         if (!b) return;
         c.save();
-        c.lineWidth = (transformBoxes ? 2 : 8) / px;
+        c.lineWidth = (exportFrame ? GIF_LINE_PX : transformBoxes ? 2 : 8) / px;
         c.strokeStyle = color;
         c.setLineDash([]);
         c.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
@@ -346,7 +358,7 @@ export function Comparator({
         if (!b || !mm) return;
         const q = quadThrough(b, mm);
         c.save();
-        c.lineWidth = (transformBoxes ? 2 : 8) / px;
+        c.lineWidth = (exportFrame ? GIF_LINE_PX : transformBoxes ? 2 : 8) / px;
         c.strokeStyle = color;
         c.setLineDash(transformBoxes ? [7 / px, 5 / px] : []);
         c.beginPath();
@@ -437,6 +449,7 @@ export function Comparator({
       isClone,
       regions,
       fitScale,
+      hostBox,
       zoom,
       boxA,
       twoCols,

@@ -75,7 +75,7 @@ test("imagePdfBoxes", async () => {
 });
 
 test("a rotated match draws B as A's box turned through the measured transform", async () => {
-  const { fitInFrame, rotatedMatchB } = await import('../lib/imagePdfBoxes.ts');
+  const { largestBoxInside, rotatedMatchB } = await import('../lib/imagePdfBoxes.ts');
   // ncomms13885 IMGDUP-53: rotation 36.2°, B's inlier box only its axis-aligned bounds.
   const ms = { affine: [[0.804935, -0.59006, 24.205333], [0.59006, 0.804935, -30.81991]],
     inlier_box_a: [132.4, 14.8, 425.9, 239.8], inlier_box_b: [56.4, 68.3, 342.4, 315.6], flip: false };
@@ -87,16 +87,29 @@ test("a rotated match draws B as A's box turned through the measured transform",
   assert.deepEqual(boxes[0].points.map(p => p.map(v => Math.round(v * 10) / 10)), [[132.4, 14.8], [425.9, 14.8], [425.9, 239.8], [132.4, 239.8]]);
   const b = boxes[1].points.map(p => p.map(v => Math.round(v)));
   // A's box lands at (122, 59) (358, 232) (226, 413) (-11, 240); one corner is past B's left
-  // edge, so the rectangle is shrunk about its centre until that corner sits on x = 0.
+  // edge, so the box is trimmed on that side only: still a rectangle at the measured angle.
   assert.equal(b.length, 4);
-  assert.ok(b.every(([x, y]) => x >= 0 && x <= 450 && y >= 0 && y <= 420));
-  assert.deepEqual(b[3], [0, 240]);
+  assert.ok(b.every(([x, y]) => x >= -0.5 && x <= 450 && y >= 0 && y <= 420));
+  assert.deepEqual(b[0], [133, 67]);
   const turn = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
   assert.ok(Math.abs(turn(boxes[1].points[0], boxes[1].points[1]) - 36.2) < 0.1, 'B is turned 36.2°');
   // Near a right angle, and with no affine, B keeps its measured rectangle.
   assert.equal(rotatedMatchB({ ...ms, affine: [[1, 0.005, 0], [-0.005, 1, 0]] }, size), null);
   assert.equal(rotatedMatchB({ ...ms, affine: [[0.01, -1, 400], [1, 0.01, 0]] }, size), null);
   assert.equal(rotatedMatchB({ ...ms, affine: undefined }, size), null);
-  assert.deepEqual(fitInFrame([[-4, 0], [12, 0], [12, 4], [-4, 4]], [20, 10]), [[0, 1], [8, 1], [8, 3], [0, 3]]);
-  assert.equal(fitInFrame([[-10, -10], [-5, -10], [-5, -5], [-10, -5]], [20, 10]), null);
+  // A box that fits is kept whole; one entirely off B has no part to draw.
+  assert.deepEqual(largestBoxInside([2, 2, 8, 6], [1, 0, 0, 1, 0, 0], [20, 10]), [2, 2, 8, 6]);
+  assert.equal(largestBoxInside([30, 30, 40, 40], [1, 0, 0, 1, 0, 0], [20, 10]), null);
+});
+
+test("a tilted box that runs off B keeps its length, trimming only the overrun", async () => {
+  const { rotatedMatchB } = await import('../lib/imagePdfBoxes.ts');
+  // pnasnexus pgae457 IMGDUP-12: rotation -10.1°, scale 0.914; A's box reaches y = 235 on a
+  // 318x215 panel. Shrinking about the centre cut the length to 68% (2026-11-30).
+  const q = rotatedMatchB({ affine: [[0.899865, 0.160582, 40.227215], [-0.160582, 0.899865, 150.464399]],
+    inlier_box_a: [13.7, 6.4, 286.4, 96.2], flip: false }, [318, 215]);
+  const side = (p, r) => Math.hypot(r[0] - p[0], r[1] - p[1]);
+  assert.ok(Math.abs(side(q[0], q[1]) - 272.7 * 0.914) < 1, 'full length kept');
+  assert.ok(side(q[0], q[3]) < 89.8 * 0.914 && side(q[0], q[3]) > 55, 'height trimmed, not collapsed');
+  assert.ok(q.every(([x, y]) => x >= 0 && x <= 318 && y >= 0 && y <= 215.001));
 });

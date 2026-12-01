@@ -9,6 +9,16 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-11-30 — tilted B box keeps its length
+
+- **Image item PDF pane and summary figure**: a rotated match's B box that
+  would run off B's panel was shrunk about its centre, which also shortened
+  it (pnasnexus pgae457 IMGDUP-12: 68% of its length, because one corner ran
+  20 px past the bottom edge). It is now the largest part of A's box, at the
+  measured angle, that stays on B's panel: only the side that overruns is
+  trimmed (that case keeps its full 249 px length; its height goes 82 -> 62
+  px). A box that fits is drawn whole, as before.
+
 ## [Unreleased] — 2026-11-30 — paper folder and finding count in the image item bar
 
 - **Image item page**: the bar shows the finding's paper folder in bold, never

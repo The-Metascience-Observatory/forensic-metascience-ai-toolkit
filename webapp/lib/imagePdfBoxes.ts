@@ -1,4 +1,4 @@
-import { fromAffine, quadThrough, toOriginalB } from "./affine.ts";
+import { apply, fromAffine, invert, quadThrough, toOriginalB, type M } from "./affine.ts";
 import { matchDirection, type FlipDirection } from "./flipArrow.ts";
 import { cropToParent, finite, isRect, matchRegions, unmirror } from "./geometry/project.ts";
 import type { Box, Crop, Size } from "./geometry/types.ts";
@@ -83,28 +83,73 @@ export function projectImagePolygon(
 /** Rotations closer than this to a right angle keep B's measured rectangle. */
 const ROTATED_DEG = 1;
 
-/** `quad` shrunk about its centre just enough to lie inside [0, w] x [0, h],
- *  so it stays a rectangle with its corners in order (the flip arrow reads its
- *  first edge as the panel's x axis). Null when its centre is outside. */
-export function fitInFrame(quad: [number, number][], [w, h]: [number, number]): [number, number][] | null {
-  const cx = quad.reduce((s, p) => s + p[0], 0) / quad.length;
-  const cy = quad.reduce((s, p) => s + p[1], 0) / quad.length;
-  if (!(cx > 0 && cx < w && cy > 0 && cy < h)) return null;
-  let k = 1;
-  for (const [x, y] of quad) {
-    if (x < 0) k = Math.min(k, cx / (cx - x));
-    if (x > w) k = Math.min(k, (w - cx) / (x - cx));
-    if (y < 0) k = Math.min(k, cy / (cy - y));
-    if (y > h) k = Math.min(k, (h - cy) / (y - cy));
+type Pt = [number, number];
+
+/** Convex polygon clipped to the box [x0, y0, x1, y1] (Sutherland-Hodgman). */
+function clipToBox(poly: Pt[], [x0, y0, x1, y1]: Box): Pt[] {
+  let out = poly;
+  for (const [axis, value, keep] of [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]] as const) {
+    const next: Pt[] = [];
+    out.forEach((p, i) => {
+      const q = out[(i + 1) % out.length];
+      const pin = (p[axis] - value) * keep >= -1e-9, qin = (q[axis] - value) * keep >= -1e-9;
+      if (pin) next.push(p);
+      if (pin !== qin) {
+        const t = (value - p[axis]) / (q[axis] - p[axis]);
+        next.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
+      }
+    });
+    out = next;
+    if (!out.length) break;
   }
-  return k === 1 ? quad : quad.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
+  return out;
+}
+
+/** The vertical extent [lo, hi] of a convex polygon at x, or null outside it. */
+function extentAt(poly: Pt[], x: number): [number, number] | null {
+  let lo = Infinity, hi = -Infinity;
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length];
+    const [a, b] = p[0] <= q[0] ? [p, q] : [q, p];
+    if (x < a[0] - 1e-9 || x > b[0] + 1e-9) return;
+    const y = b[0] - a[0] < 1e-12 ? null : a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
+    for (const v of y === null ? [a[1], b[1]] : [y]) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  });
+  return lo <= hi ? [lo, hi] : null;
+}
+
+/** The largest part of box A, as an upright box in A's frame, whose image
+ *  through `toB` lies inside B's panel [0, w] x [0, h]: A's box itself when it
+ *  fits. Trimming only the side that runs off keeps the rectangle's length
+ *  where there is room; shrinking it about its centre cut pnasnexus pgae457
+ *  IMGDUP-12's to 68% (2026-11-30). A grid search over the left and right
+ *  edges; for a convex region the top and bottom then follow exactly. */
+export function largestBoxInside(a: Box, toB: M, [w, h]: [number, number], steps = 64): Box | null {
+  const inv = invert(toB);
+  if (!inv) return null;
+  const frame: Pt[] = [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => apply(inv, x, y));
+  const region = clipToBox(frame, a);
+  if (region.length < 3) return null;
+  const xs0 = Math.min(...region.map(p => p[0])), xs1 = Math.max(...region.map(p => p[0]));
+  const xs = Array.from({ length: steps + 1 }, (_, i) => xs0 + ((xs1 - xs0) * i) / steps);
+  const ext = xs.map(x => extentAt(region, x));
+  let best: Box | null = null, area = 0;
+  for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) {
+    const ei = ext[i], ej = ext[j];
+    if (!ei || !ej) continue;
+    const lo = Math.max(ei[0], ej[0]), hi = Math.min(ei[1], ej[1]);
+    const s = (xs[j] - xs[i]) * (hi - lo);
+    if (hi > lo && s > area) { area = s; best = [xs[i], lo, xs[j], hi]; }
+  }
+  return best;
 }
 
 /** B's region when the measured A -> B transform is rotated off the axes: A's
  *  box carried through that transform, in B's pixels as stored (un-mirrored),
- *  shrunk about its centre if it would run off B's panel. B's own `inlier_box_b` is only the axis-aligned bounds
- *  of its inliers, so it cannot show the turn (Dan, 2026-11-29, ncomms13885
- *  IMGDUP-53, rotation 36°). Null when the match is not rotated. */
+ *  trimmed to the largest part that stays on B's panel (`largestBoxInside`).
+ *  B's own `inlier_box_b` is only the axis-aligned bounds of its inliers, so it
+ *  cannot show the turn (Dan, 2026-11-29, ncomms13885 IMGDUP-53, rotation
+ *  36°). Null when the match is not rotated. */
 export function rotatedMatchB(ms: Record<string, unknown>, sizeB: [number, number]): [number, number][] | null {
   const m = fromAffine(ms.affine);
   const a = ms.inlier_box_a;
@@ -112,7 +157,8 @@ export function rotatedMatchB(ms: Record<string, unknown>, sizeB: [number, numbe
   const toB = toOriginalB(m, ms.flip === true, sizeB[0]);
   const deg = Math.abs((Math.atan2(m[1], m[0]) * 180) / Math.PI) % 90;
   if (Math.min(deg, 90 - deg) < ROTATED_DEG) return null;
-  return fitInFrame(quadThrough(a as Box, toB), sizeB);
+  const fit = largestBoxInside(a as Box, toB, sizeB);
+  return fit ? quadThrough(fit, toB) : null;
 }
 
 /** Detector kinds whose match IS the whole panel: the same image placed twice

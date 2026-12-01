@@ -291,11 +291,20 @@ def load(conn) -> tuple[list[dict], list[dict], list[dict]]:
     return projects, pubs, events
 
 
-def write_snapshot(out: Path, db_url: str | None = None) -> dict:
+def write_snapshot(out: Path, db_url: str | None = None, *, image_store=None,
+                   public_dir: Path | None = None) -> dict:
+    """Write the snapshot to `out` (the site's `data/forensic_findings`). Local finding
+    images are uploaded to the R2 bucket first (snapshot_images); if that fails, nothing
+    is written. `public_dir` defaults to the site's `public/` folder beside `data/`."""
+    from . import snapshot_images as SI
     with _connect(db_url) as conn:
         projects, pubs, events = load(conn)
     files = build_snapshot(projects, pubs, events)
+    images = {"uploaded": 0, "in_bucket": 0}
+    if SI.has_local_images(files):
+        site_public = public_dir or Path(out).resolve().parents[1] / "public"
+        images = SI.publish_images(files, site_public, image_store or SI.R2Store.from_env())
     counts = write_files(files, out)
-    return {"files": counts,
+    return {"files": counts, "images": images,
             "projects": {c["slug"]: c["papers_with_findings"] for c in files["projects.json"]["projects"]},
             "papers": sum(1 for f in files if f.startswith("papers/"))}

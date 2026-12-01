@@ -2,6 +2,9 @@
 
 See publication.py. Every command writes to the local findings database only; `publish
 snapshot` writes JSON files and never pushes or deploys anything.
+
+There is deliberately no command to publish or withdraw a paper (removed 2026-11-30):
+those decisions belong in the review webapp, through `publication.set_state`.
 """
 from __future__ import annotations
 
@@ -55,32 +58,6 @@ def import_cmd(
     """Load a tool's candidates (content and AI eligibility). Never changes a person's decision."""
     rows = json.loads(candidates.read_text())
     typer.echo(json.dumps(_run(lambda conn, P: P.import_candidates(conn, project, rows))))
-
-
-def _decide(doi: str, project: str, state: str, note: Optional[str]) -> None:
-    _run(lambda conn, P: P.set_state(conn, doi, project, state, by=getpass.getuser(), note=note))
-    typer.echo(f"{doi} in {project}: {state}")
-
-
-@publish_app.command("approve")
-def approve_cmd(doi: str, project: str = typer.Option(..., "--project"),
-                note: Optional[str] = typer.Option(None, "--note")):
-    """Show this paper on the site (a person's decision; recorded as reviewed by a human)."""
-    _decide(doi, project, "published", note)
-
-
-@publish_app.command("withdraw")
-def withdraw_cmd(doi: str, project: str = typer.Option(..., "--project"),
-                 note: Optional[str] = typer.Option(None, "--note")):
-    """Hide this paper from the site, whatever the AI triage says."""
-    _decide(doi, project, "withdrawn", note)
-
-
-@publish_app.command("reset")
-def reset_cmd(doi: str, project: str = typer.Option(..., "--project"),
-              note: Optional[str] = typer.Option(None, "--note")):
-    """Undo an approve or withdraw: the project's policy decides again."""
-    _decide(doi, project, "draft", note)
 
 
 @publish_app.command("snapshot")

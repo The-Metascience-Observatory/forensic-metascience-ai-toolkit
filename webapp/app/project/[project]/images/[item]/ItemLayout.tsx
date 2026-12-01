@@ -8,6 +8,7 @@ import type { useRouter } from "next/navigation";
 import { Fragment, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { pubpeerLink } from "@/lib/citation";
+import { ItemReference, paperDoi } from "./ItemReference";
 import { useSplitPane } from "@/app/useSplitPane";
 const PdfPane=dynamic(()=>import("@/app/components/pdf/PdfPane").then(m=>m.PdfPane),{ssr:false,loading:()=> <p>Loading paper…</p>});
 import { PdfZoomControls } from "@/app/project/[project]/review/[slug]/PdfZoomControls";
@@ -145,17 +146,7 @@ export function ItemLayout({
   const pane = paneDocument(shownPanel, shownPaper);
   const documentPath = pane.kind === "pdf" ? pane.path : undefined;
   const pdfUrl = pane.kind === "pdf" && shownPaper ? mediaUrl(project, shownPaper.dir, pane.path) : null;
-  // Follows the SHOWN side: on a cross-paper item A and B are different
-  // papers, so one link that tracks the visible panel is right where two
-  // fixed links would make the reader work out which is which. The paper
-  // directory is the DOI with the slash written `--`, and is the only DOI a
-  // paper with no metadata record has.
-  const pubpeer = pubpeerLink(
-    shownPaper?.doi
-    || (shownPaper?.dir?.includes("--") ? shownPaper.dir.replace("--", "/") : null),
-    shownPaper?.pubpeer_url,
-    shownPaper?.title,
-  );
+  const pubpeer = pubpeerLink(paperDoi(shownPaper), shownPaper?.pubpeer_url, shownPaper?.title);
   const paneTargets = item.targets.filter((t) => t.paper_dir === shownPanel?.paper_dir
     && (!t.document_path || t.document_path === documentPath
       || shownPanel?.placements.some(p => p.document_path === t.document_path)));
@@ -194,16 +185,13 @@ export function ItemLayout({
         {/* First in the bar, at the far left: back to the queue. */}
         <Link href={queueHref(project, selection)} style={{ fontSize: 12, flexShrink: 0, whiteSpace: "nowrap" }}>← queue</Link>
         <RunSelector project={project} component="image_forensics" value={selection} options={[]} onChange={s=>router.push(itemHref(project, itemId, s))} />
-        <div className="mono" style={{ fontSize: 12, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
+        {/* Follows the SHOWN side: on a cross-paper item A and B are different papers. */}
+        <ItemReference paper={shownPaper} decision={item.decision} />
+        <ExportedBadge item={item} />
+        <div className="mono muted" title="finding id" style={{ fontSize: 11, flexShrink: 1, minWidth: 0, maxWidth: 220,
+             overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {item.id}
         </div>
-        <ExportedBadge item={item} />
-        {pubpeer && (
-          <a href={pubpeer.href} target="_blank" rel="noreferrer"
-             title={pubpeer.label === "PubPeer page" ? "Open this paper's PubPeer discussion" : "Search PubPeer for this paper (by DOI, or by title when it has none)"}
-             style={{ fontSize: 12, flexShrink: 0 }}>PubPeer →</a>
-        )}
-        <div style={{ flex: 1 }} />
         <button type="button" disabled={!prev} onClick={() => go(prev)} title="previous (k)">‹ prev</button>
         <div style={{ fontSize: 12 }}>{nav?.position ? `${nav.position} of ${nav.total}` : nav ? "Outside current filters" : ""}</div>
         <button type="button" disabled={!next} onClick={() => go(next)} title="next (j)">next ›</button>

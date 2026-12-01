@@ -9,6 +9,15 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-11-30 — paper reference line in the image item bar
+
+- **Image item page**: the bar now shows the paper's reference as the paper
+  review page does: the title, then first author · journal volume (year) ·
+  doi.org link · PubPeer link (the recorded thread, else the DOI search) ·
+  the decision with reviewer and time, or "not yet reviewed". On a
+  cross-paper item it follows the side shown. The finding id stays in the bar,
+  smaller; the separate "PubPeer →" link is folded into the reference line.
+
 ## [Unreleased] — 2026-11-30 — "Local files" in the top bar, admins only
 
 - **Top bar**: admins get a **Local files** link (`/files`) beside Users and

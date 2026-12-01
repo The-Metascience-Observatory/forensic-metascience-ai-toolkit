@@ -1,0 +1,26 @@
+// @vitest-environment jsdom
+import { render, screen } from "@testing-library/react";
+import { expect, test } from "vitest";
+
+import { ItemReference } from "@/app/project/[project]/images/[item]/ItemReference";
+
+const paper = { dir: "10.1016--j.jhazmat.2018.01.008", title: "A hazardous paper", authors: "Wang, Li; Zhang, Wei",
+  journal: "Journal of Hazardous Materials", volume: "347", year: 2018 };
+
+test("the bar shows the reference line like the review page", () => {
+  render(<ItemReference paper={paper} decision={{ decision: "true_positive", reviewer: "Dan Elton", at: "2026-11-21T09:16:30" }} />);
+  expect(screen.getByText("A hazardous paper")).toBeTruthy();
+  const line = screen.getByText(/Wang, Li/).closest("div")!.textContent;
+  expect(line).toContain("Wang, Li · Journal of Hazardous Materials 347 (2018) · doi.org/10.1016/j.jhazmat.2018.01.008 · PubPeer search");
+  expect(line).toContain("reviewed by Dan Elton on 2026-11-21 09:16");
+  expect(screen.getByRole("link", { name: "doi.org/10.1016/j.jhazmat.2018.01.008" }).getAttribute("href"))
+    .toBe("https://doi.org/10.1016/j.jhazmat.2018.01.008");
+  expect(screen.getByRole("link", { name: "PubPeer search" }).getAttribute("href"))
+    .toBe("https://pubpeer.com/search?q=10.1016%2Fj.jhazmat.2018.01.008");
+});
+
+test("a recorded PubPeer thread and no decision", () => {
+  render(<ItemReference paper={{ ...paper, pubpeer_url: "https://pubpeer.com/publications/ABCDEF123456" }} decision={null} />);
+  expect(screen.getByRole("link", { name: "PubPeer page" })).toBeTruthy();
+  expect(screen.getByText(/not yet reviewed/)).toBeTruthy();
+});

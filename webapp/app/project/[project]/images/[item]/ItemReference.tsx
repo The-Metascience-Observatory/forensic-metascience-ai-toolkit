@@ -1,0 +1,60 @@
+import type { ReactNode } from "react";
+
+import { citationParts, displayFirstAuthor, doiLink, pubpeerLink } from "@/lib/citation";
+import { decisionLabel } from "@/lib/images/labels";
+import { whenLabel } from "@/lib/paperVerdict";
+import type { Decision, PaperHead } from "@/lib/types/images";
+
+/** The paper's DOI: its record's, else the folder name with the slash written
+ *  `--` (the only DOI a paper without metadata has). */
+export function paperDoi(paper: PaperHead | null | undefined): string | null {
+  return paper?.doi || (paper?.dir?.includes("--") ? paper.dir.replace("--", "/") : null);
+}
+
+/** The reference block of the image item bar, as on the paper review page:
+ *  the title, then first author · journal volume(issue) (year) · DOI ·
+ *  PubPeer · the decision. Follows the paper of the side shown, so on a
+ *  cross-paper item it names the paper whose panel is on screen. */
+export function ItemReference({ paper, decision }: { paper: PaperHead | null | undefined; decision: Decision | null | undefined }) {
+  if (!paper) return <div style={{ minWidth: 0, flex: 1 }} />;
+  const rawDoi = paperDoi(paper);
+  const bits: ReactNode[] = [];
+  const first = displayFirstAuthor(paper.authors);
+  if (first) bits.push(first);
+  const cite = citationParts(paper);
+  if (cite.journal || cite.loc || cite.year) {
+    bits.push(
+      <span key="cite">
+        {cite.journal ? <span className="journal-title">{cite.journal}</span> : null}
+        {cite.loc ? `${cite.journal ? " " : ""}${cite.loc}` : ""}
+        {cite.year ? `${cite.journal || cite.loc ? " " : ""}(${cite.year})` : ""}
+      </span>,
+    );
+  }
+  const doi = doiLink(rawDoi);
+  if (doi) bits.push(<a key="doi" href={doi.href} target="_blank" rel="noreferrer">{doi.label}</a>);
+  const pubpeer = pubpeerLink(rawDoi, paper.pubpeer_url, paper.title);
+  if (pubpeer) {
+    bits.push(
+      <a key="pubpeer" href={pubpeer.href} target="_blank" rel="noreferrer"
+         title={pubpeer.label === "PubPeer page" ? "Open this paper's PubPeer discussion"
+           : "Search PubPeer for this paper. An empty result is not evidence the paper is clean."}>
+        {pubpeer.label}
+      </a>,
+    );
+  }
+  bits.push(decision?.decision
+    ? `${decisionLabel(decision.decision)}${decision.reviewer ? ` · reviewed by ${decision.reviewer}` : ""}${decision.at ? ` on ${whenLabel(decision.at)}` : ""}`
+    : "not yet reviewed");
+  return (
+    <div style={{ minWidth: 0, flex: 1 }}>
+      <div style={{ fontWeight: 600, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+           title={paper.title || paper.dir}>
+        {paper.title || paper.dir}
+      </div>
+      <div className="muted" style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {bits.map((bit, i) => <span key={i}>{i > 0 ? " · " : ""}{bit}</span>)}
+      </div>
+    </div>
+  );
+}

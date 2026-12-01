@@ -15,7 +15,7 @@ that tree had uncommitted edits.
   pixel size with 8-pixel outlines, then stretched to fill the pane, so on a
   small panel the outline was magnified with the image (about 20 px on a
   300 px panel; rheumatology keac324 IMGDUP-1). Frames are now drawn at the
-  size the GIF is shown (still at most 1024 px on the long side), with 3 px
+  size the GIF is shown (still at most 1024 px on the long side), with 2 px
   outlines; the arrows and labels scale the same way. Small panels' GIFs are
   sharper and larger files as a result.
 

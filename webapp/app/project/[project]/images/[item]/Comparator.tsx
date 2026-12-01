@@ -52,7 +52,7 @@ import {
 const ZOOM_STEPS = [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2, 2.8, 4];
 const TOOLBAR_PX = 34;
 /** Outline width in the GIF, in pixels as the GIF is shown. */
-export const GIF_LINE_PX = 3;
+export const GIF_LINE_PX = 2;
 /** Pixels per image pixel for the GIF's frames: the size the GIF is shown at
  *  (the pane's box, as the <img> is fitted), never past 1024 px on the long
  *  side. Frames used to be drawn at the panel's own size and then stretched to

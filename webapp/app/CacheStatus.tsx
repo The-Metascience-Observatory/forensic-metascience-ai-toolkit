@@ -78,7 +78,7 @@ export function CacheStatus(){
  {state.synced_at && ` · synced ${new Date(state.synced_at).toLocaleTimeString()}`}
  {state.file_monitor_error && ' · local files checked periodically'}
  {state.warmup_error && ' · project summary computed on demand'}
- {!!state.pending_writes && ` · ${state.pending_writes} decision(s) pending sync`}{isAdmin && <>{' '}<a href="/files">Local files</a></>}</span>;
+ {!!state.pending_writes && ` · ${state.pending_writes} decision(s) pending sync`}</span>;
 }
 export function ReviewJudgments({reviews}:{reviews?: Judgments}){
  if(!reviews?.reviewers?.length)return null;

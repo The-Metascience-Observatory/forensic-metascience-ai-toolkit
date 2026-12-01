@@ -9,6 +9,13 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-11-30 — "Local files" in the top bar, admins only
+
+- **Top bar**: admins get a **Local files** link (`/files`) beside Users and
+  Projects. It moves there from the end of the sync-status text, where it was
+  easy to miss. Reviewers don't see it, and `/files` stays admin-only in the
+  proxy as before.
+
 ## [Unreleased] — 2026-11-30 — no "summary PNG" link in the image item header
 
 - **Image item page**: the header bar no longer has the "summary PNG" link.

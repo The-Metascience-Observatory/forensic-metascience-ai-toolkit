@@ -12,6 +12,7 @@ export function AdminLinks() {
     <span style={{ fontSize: 12, display: "flex", gap: 10 }}>
       {isAdmin && <Link href="/admin/users">Users</Link>}
       {isAdmin && <Link href="/admin/projects">Projects</Link>}
+      {isAdmin && <Link href="/files">Local files</Link>}
       <Link href="/settings">Settings</Link>
     </span>
   );

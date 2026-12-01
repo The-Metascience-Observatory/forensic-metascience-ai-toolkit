@@ -9,6 +9,10 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-12-01 — "(k/N)" links to that paper's findings
+
+- The image item bar's "(k/N)" count now links to the image queue filtered to that paper (`?paper=<dir>`). The link sets the queue's filter to that folder as the search, with text-context findings included, every AI judgment shown and every other filter set to all, so the queue lists all N findings. That filter is saved, so j/k on the item pages walk the same list. The parameter is then dropped from the URL.
+
 ## [Unreleased] — 2026-12-01 — "Add to website" goes through the findings publisher
 
 - **Webapp**: `POST /api/images/website` no longer writes the website's

@@ -31,7 +31,9 @@ export function ImageQueue({ project, projectName }: {
   project: string; projectName: string;
 }) {
   const router = useRouter();
-  const selection = useSearchParams().get("run") || "latest";
+  const params = useSearchParams();
+  const selection = params.get("run") || "latest";
+  const paperParam = params.get("paper");
   const [cursor, setCursor] = useState(0);
   const scrollHost = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -42,7 +44,8 @@ export function ImageQueue({ project, projectName }: {
     restored.current=false; arrowTarget.current=null; setCursor(0); setHover(null);
     if (scrollHost.current) scrollHost.current.scrollTop=0;
   }, []);
-  const { filter, filterKey, filterLoaded, updateFilter } = useQueueFilters(project, selection, resetNavigation);
+  const { filter, filterKey, filterLoaded, updateFilter } = useQueueFilters(project, selection, resetNavigation,
+    paperParam, useCallback(() => router.replace(queueHref(project, selection)), [router, project, selection]));
   const {feed,error:feedError,loading,facetsLoading,loadMore,refresh:load}=useInfiniteFeed(project,selection,filter,filterLoaded===filterKey);
   const rows = feed?.items || [];
   const { checked, setChecked, rowKey, selectedRows, allChecked, selectAll, toggleAll,

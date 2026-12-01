@@ -190,7 +190,7 @@ export function ItemLayout({
         {/* Follows the SHOWN side: on a cross-paper item A and B are different papers. */}
         <ItemReference paper={shownPaper} decision={item.decision} />
         <ExportedBadge item={item} />
-        <FindingTag item={item} />
+        <FindingTag item={item} project={project} selection={selection} />
         <button type="button" disabled={!prev} onClick={() => go(prev)} title="previous (k)">‹ prev</button>
         <div style={{ fontSize: 12 }}>{nav?.position ? `${nav.position} of ${nav.total}` : nav ? "Outside current filters" : ""}</div>
         <button type="button" disabled={!next} onClick={() => go(next)} title="next (j)">next ›</button>

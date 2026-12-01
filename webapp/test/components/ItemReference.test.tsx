@@ -28,14 +28,16 @@ test("a recorded PubPeer thread and no decision", () => {
 test("the bar names the paper folder in bold with this finding's place among its findings", async () => {
   const { FindingTag } = await import("@/app/project/[project]/images/[item]/ItemReference");
   const { container } = render(<FindingTag item={{ id: "within:10.3390--ma13020390:IMGDUP-8",
-    paper: { dir: "10.3390--ma13020390" }, paper_findings: { index: 8, total: 19 } }} />);
+    paper: { dir: "10.3390--ma13020390" }, paper_findings: { index: 8, total: 19 } }} project="P 1" selection="latest" />);
   expect(container.querySelector("b")?.textContent).toBe("10.3390--ma13020390");
   expect(container.textContent).toBe("10.3390--ma13020390 (8/19)");
   expect(container.firstElementChild?.getAttribute("title")).toBe("within:10.3390--ma13020390:IMGDUP-8");
+  expect(container.querySelector("a")?.getAttribute("href"))
+    .toBe("/project/P%201/images?run=latest&paper=10.3390--ma13020390");
 });
 
 test("no count when the service gives none", async () => {
   const { FindingTag } = await import("@/app/project/[project]/images/[item]/ItemReference");
-  const { container } = render(<FindingTag item={{ id: "x", paper: { dir: "d" } }} />);
+  const { container } = render(<FindingTag item={{ id: "x", paper: { dir: "d" } }} project="p" selection="latest" />);
   expect(container.textContent).toBe("d");
 });

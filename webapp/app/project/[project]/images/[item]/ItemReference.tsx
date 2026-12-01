@@ -1,7 +1,9 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { citationParts, displayFirstAuthor, doiLink, pubpeerLink } from "@/lib/citation";
 import { decisionLabel } from "@/lib/images/labels";
+import { queueHref } from "@/lib/images/urls";
 import { whenLabel } from "@/lib/paperVerdict";
 import type { Decision, Item, PaperHead } from "@/lib/types/images";
 
@@ -61,14 +63,17 @@ export function ItemReference({ paper, decision }: { paper: PaperHead | null | u
 
 /** The finding's paper folder in bold, never cut off, then "(k/N)": this
  *  finding's place among that paper's findings in the run. The full id is
- *  the tooltip. */
-export function FindingTag({ item }: { item: Pick<Item, "id" | "paper" | "paper_findings"> }) {
+ *  the tooltip. The count links to the queue filtered to that paper. */
+export function FindingTag({ item, project, selection }: {
+  item: Pick<Item, "id" | "paper" | "paper_findings">; project: string; selection: string;
+}) {
   const dir = item.paper?.dir || item.id;
   const n = item.paper_findings;
   return (
     <div title={item.id} style={{ fontSize: 12, flexShrink: 0, whiteSpace: "nowrap" }}>
       <b className="mono">{dir}</b>
-      {n && n.total > 0 ? <span> ({n.index}/{n.total})</span> : null}
+      {n && n.total > 0 ? <>{" "}<Link href={queueHref(project, selection, item.paper?.dir)}
+        title={`All ${n.total} findings from this paper in the queue`}>({n.index}/{n.total})</Link></> : null}
     </div>
   );
 }

@@ -2,6 +2,18 @@
 import { queueSortFirst, queueSortOf } from "@/lib/images/sort";
 import type { Item, FigureSpan, Filter, QueueSort } from "@/lib/types/images";
 
+/** Every finding of one paper folder: the folder as the search, and every
+ *  other control widened, so the queue lists all N that the item bar's
+ *  "(k/N)" counts (Dan, 2026-12-01). The sort is the default. */
+export function paperFilter(dir: string): Filter {
+  return {
+    ...DEFAULT_FILTER,
+    q: dir,
+    text_context: "include",
+    judgments: ["issue", "unresolved", "innocuous", "automatic_clearance", "missing", "legacy"],
+  };
+}
+
 /** Values and dropdown wording, in the order the control lists them. */
 export const FIGURE_SPANS: [FigureSpan, string][] = [
   ["different_figures", "different figures"],

@@ -9,6 +9,19 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-12-01 — "Add to website" goes through the findings publisher
+
+- **Webapp**: `POST /api/images/website` no longer writes the website's
+  `findings.json` and a PNG under its `public/assets/`. It hands the figure,
+  citation, PubPeer link and comment to the optional findings publisher
+  (`findings_publisher.image_finding add`), which stores the image, records the
+  paper and rewrites the site snapshot. `GET` reads the publisher's list
+  (`image_finding list`). A website entry's id is now its paper page id (the
+  DOI with `/` written `--`), and the "existing findings on website" badge
+  links to that paper's page. Removed `findingId`, `FINDINGS_JSON`, `IMAGE_DIR`,
+  `IMAGE_URL` and `PAGE_PATH` from `lib/websiteFinding.ts`; `websiteDir()`
+  finds the website checkout by its publisher only.
+
 ## [Unreleased] — 2026-12-01 — website publishing moved out of the toolkit
 
 - **Removed** `metascience publish` and `metascience outreach`, and the modules

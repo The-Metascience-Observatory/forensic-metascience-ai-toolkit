@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { NextResponse } from "next/server";
 
@@ -7,11 +8,11 @@ import { rejectCrossOrigin } from "@/lib/mutation";
 import { guard } from "@/lib/routeGuard";
 import { pyJson, pyModuleJson } from "@/lib/python";
 import { websiteDir } from "@/lib/websiteDir";
-import { NO_PUBLISHER, publisherDir } from "@/lib/publisher";
+import { NO_PUBLISHER, publisherDir, publisherJson } from "@/lib/publisher";
+import { identity } from "@/lib/auth";
 import { workbench } from "@/lib/workbench";
 import { OVERRIDE_LOG, overrideConfirmed, overrideLine } from "@/lib/embargoOverride";
-import { FINDINGS_JSON, IMAGE_DIR, IMAGE_URL, PAGE_PATH, citationFrom, findingId, normalisePubpeerUrl, pngSize,
-  type WebsiteFinding } from "@/lib/websiteFinding";
+import { citationFrom, normalisePubpeerUrl, pngSize, type WebsiteCitation } from "@/lib/websiteFinding";
 
 export const dynamic = "force-dynamic";
 
@@ -31,34 +32,35 @@ function embargoMarker(dir: string): string | null {
 
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
-/** The DOIs already on the website's image-findings page, lowercased, with
- *  each entry's id and the PubPeer link entered with it: the image finding
- *  page badges a paper from this.
- *  A missing checkout is an empty list plus the reason, never an error page;
+/** The papers already shown in the website's image scan project: DOI
+ *  (lowercased), the id of the paper's page and the PubPeer link entered with
+ *  it. The image finding page badges a paper from this. A publisher that
+ *  cannot answer is an empty list plus the reason, never an error page;
  *  without a findings publisher (lib/publisher.ts) the list is empty and
  *  `enabled` is false. */
 export async function GET(req: Request) {
   const refused = await guard(req); if (refused) return refused;
   if (!publisherDir()) return NextResponse.json({ exported: [], enabled: false });
-  const findingsPath = path.join(websiteDir(), FINDINGS_JSON);
   try {
-    const findings = JSON.parse(fs.readFileSync(findingsPath, "utf8"));
-    if (!Array.isArray(findings)) throw new Error("not a list");
-    const exported = findings.filter(f => f && f.doi).map(f => ({ doi: String(f.doi).toLowerCase(), id: String(f.id || ""),
+    const out = await publisherJson("image_finding", ["list"], { timeoutMs: 30_000 }) as { exported?: unknown; error?: string };
+    const rows = Array.isArray(out?.exported) ? out.exported as Record<string, unknown>[] : [];
+    const exported = rows.filter(f => f && f.doi).map(f => ({ doi: String(f.doi).toLowerCase(), id: String(f.id || ""),
       pubpeerUrl: normalisePubpeerUrl(String(f.pubpeerUrl || "")) }));
-    return NextResponse.json({ exported });
+    return NextResponse.json({ exported, ...(out?.error ? { error: out.error } : {}) });
   } catch (e) {
-    return NextResponse.json({ exported: [], error: `Could not read ${findingsPath}: ${errMsg(e)}` });
+    return NextResponse.json({ exported: [], error: `Could not read the website's findings: ${errMsg(e)}` });
   }
 }
 
-/** Add a PubPeer-reported image finding to the website's image-findings page:
- *  the summary figure PNG into public/assets, one entry appended to
- *  findings.json. Writes the local website checkout only -- committing and
- *  deploying stay with the person, so nothing here reaches the public site.
- *  A paper already on the page is refused (409, code "exists", its id) unless
- *  `replace` names that entry's id: the entry is then overwritten in place,
- *  keeping its id, position and image file name. */
+/** Add a PubPeer-reported image finding to the website's findings pages,
+ *  through the findings publisher (`findings_publisher.image_finding`): the
+ *  figure PNG goes to the publisher's image store, the paper is recorded as
+ *  shown with its PubPeer link, and the site snapshot in the local website
+ *  checkout is rewritten. Committing and deploying stay with the person, so
+ *  nothing here reaches the public site.
+ *  A paper already shown is refused (409, code "exists", its page id) unless
+ *  `replace` names that id: its link, comment, date, citation and image are
+ *  then overwritten. */
 export async function POST(req: Request) {
   const rejected = rejectCrossOrigin(req); if (rejected) return rejected;
   const refused = await guard(req); if (refused) return refused;
@@ -82,10 +84,6 @@ export async function POST(req: Request) {
   const size = pngSize(bytes);
   if (!size) return fail("The image is not a PNG.");
 
-  const site = websiteDir();
-  const findingsPath = path.join(site, FINDINGS_JSON);
-  if (!fs.existsSync(findingsPath)) return fail(`No website checkout at ${site} (set METASCIENCE_WEBSITE_DIR).`, 500);
-
   let paperDir: string;
   try {
     const target = await workbench("reveal_target", { project, dir, component: "image_forensics" });
@@ -98,7 +96,7 @@ export async function POST(req: Request) {
       code: "embargo", marker }, { status: 403 });
   }
 
-  let doi: string, citation: WebsiteFinding["citation"] | null;
+  let doi: string, citation: WebsiteCitation | null;
   try {
     const local = await pyJson(["fetch-metadata", "--offline", paperDir], { timeoutMs: 60_000 }) as Record<string, unknown>;
     doi = String(local?.doi || "").trim();
@@ -108,56 +106,37 @@ export async function POST(req: Request) {
   } catch (e) { return fail(`Citation lookup failed: ${errMsg(e)}`, 502); }
   if (!citation) return fail(`The DOI APIs returned no title or authors for ${doi}.`, 502);
 
-  // Read-modify-write with synchronous calls only, so two requests cannot interleave.
-  let findings: WebsiteFinding[];
-  try { findings = JSON.parse(fs.readFileSync(findingsPath, "utf8")); }
-  catch (e) { return fail(`Could not read ${findingsPath}: ${errMsg(e)}`, 500); }
-  if (!Array.isArray(findings)) return fail(`${findingsPath} is not a list.`, 500);
-  const existing = findings.find(f => String(f.doi).toLowerCase() === doi.toLowerCase());
-  // The confirmation names the entry it replaces, so a stale one cannot overwrite another.
-  if (existing && field("replace") !== String(existing.id)) {
-    return NextResponse.json({ error: `This paper is already on the website as "${existing.id}".`,
-      code: "exists", id: String(existing.id) }, { status: 409 });
-  }
-  const imageDir = path.join(site, IMAGE_DIR);
-  let id: string;
-  if (existing) id = String(existing.id);
-  else {
-    const taken = new Set(findings.map(f => f.id));
-    id = findingId(citation, taken);
-    while (fs.existsSync(path.join(imageDir, `${id}.png`))) { taken.add(id); id = findingId(citation, taken); }
-  }
-
-  // The override is recorded before anything is written to the website: if the
-  // record cannot be kept, nothing is published.
+  // The override is recorded before anything is published: if the record
+  // cannot be kept, nothing is published.
   if (marker) {
     try {
       fs.appendFileSync(path.join(path.dirname(marker), OVERRIDE_LOG),
-        overrideLine({ project, dir, doi, website_id: id, marker }));
+        overrideLine({ project, dir, doi, website_id: doi, marker }));
     } catch (e) { return fail(`Could not record the embargo override, so nothing was published: ${errMsg(e)}`, 500); }
   }
-  const entry: WebsiteFinding = {
-    id, doi, citation, pubpeerUrl, submitted, summary,
-    image: { src: `${IMAGE_URL}/${id}.png`, width: size.width, height: size.height, alt },
-  };
-  const pngPath = path.join(imageDir, `${id}.png`);
-  // On a replace the old PNG is kept in memory, to be put back if findings.json cannot be written.
-  const oldPng = existing && fs.existsSync(pngPath) ? fs.readFileSync(pngPath) : null;
-  const next = existing ? findings.map(f => (f === existing ? entry : f)) : [...findings, entry];
+  const who = (identity(req)?.name || field("reviewer")).replace(/[\r\n]+/g, " ").slice(0, 80);
+  const replace = field("replace");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "add-to-website-"));
+  let out: { id?: string; doi?: string; page?: string; image?: string; replaced?: boolean; exists?: string;
+    refused?: string; error?: string; snapshot_error?: string };
   try {
-    fs.mkdirSync(imageDir, { recursive: true });
-    fs.writeFileSync(pngPath, bytes, { flag: existing ? "w" : "wx" });
-    const tmp = `${findingsPath}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + "\n");
-    fs.renameSync(tmp, findingsPath);
-  } catch (e) {
-    try { if (oldPng) fs.writeFileSync(pngPath, oldPng); else fs.rmSync(pngPath, { force: true }); } catch { /* best effort */ }
-    return fail(`Writing the website files failed: ${errMsg(e)}`, 500);
+    const entryPath = path.join(tmp, "entry.json"), pngPath = path.join(tmp, "summary.png");
+    fs.writeFileSync(pngPath, bytes);
+    fs.writeFileSync(entryPath, JSON.stringify({ doi, citation, pubpeerUrl, submitted, summary,
+      image: { width: size.width, height: size.height, alt } }));
+    out = await publisherJson("image_finding", ["add", entryPath, pngPath, "--who", who,
+      ...(replace ? ["--replace", replace] : [])], { timeoutMs: 180_000 }) as typeof out;
+  } catch (e) { return fail(`Adding to the website failed: ${errMsg(e)}`, 500); }
+  finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  if (out?.exists) {
+    return NextResponse.json({ error: `This paper is already on the website as "${out.exists}".`,
+      code: "exists", id: String(out.exists) }, { status: 409 });
   }
+  if (out?.refused) return fail(out.refused);
+  if (!out?.id) return fail(out?.error || "The findings publisher gave no answer.", 500);
   return NextResponse.json({
-    id, doi, website: site, ...(existing ? { replaced: true } : {}), ...(marker ? { embargoOverridden: marker } : {}),
-    files: [path.relative(site, findingsPath), path.relative(site, pngPath)],
-    page: `${PAGE_PATH}#${id}`,
-    entry,
+    id: out.id, doi, website: websiteDir(), page: out.page, image: out.image,
+    ...(out.replaced ? { replaced: true } : {}), ...(marker ? { embargoOverridden: marker } : {}),
+    ...(out.snapshot_error ? { snapshotError: out.snapshot_error } : {}),
   });
 }

@@ -322,6 +322,12 @@ website's findings publisher is found beside this checkout
 `publisher/findings_publisher`). Without it they are hidden, their routes
 answer 404, and marking a draft sent is saved on the draft only.
 
+"Add to website" hands the figure, the PubPeer link and the comment to the
+publisher (`findings_publisher.image_finding`), which stores the image, records
+the paper and rewrites the website's snapshot; the webapp writes no website
+file itself. The "existing findings on website" badge reads the publisher's
+list the same way.
+
 ## Hosting
 
 One codebase, one build, two modes. With no hosted variables set the app is

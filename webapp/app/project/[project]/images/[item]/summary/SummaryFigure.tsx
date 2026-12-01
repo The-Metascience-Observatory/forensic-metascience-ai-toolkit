@@ -115,7 +115,7 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
           <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" title={l.title}>{l.label} ↗</a>
         ))}
         {publisher && <button type="button" onClick={() => setWebsite(w => !w)} aria-expanded={website}
-                title="Put this figure and its PubPeer comment on the Observatory website's image-findings page">add to website</button>}
+                title="Put this figure and its PubPeer comment on the Observatory website's findings pages">add to website</button>}
         <button type="button" onClick={close}>close</button>
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

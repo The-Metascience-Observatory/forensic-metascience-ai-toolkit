@@ -35,7 +35,7 @@ function SummaryFigureLauncher({ project, item, boxes, sizes }: { project: strin
               : pdf.length ? "Render the whole figure(s) from the PDF with the duplication boxes drawn on"
               : "Render the whole figure image(s) with the duplication boxes drawn on"}>generate summary figure</button>
     {publisher && <button type="button" disabled={none} onClick={() => setStart("website")}
-            title="Generate the summary figure and put it, with its PubPeer comment, on the Observatory website's image-findings page">add to website</button>}
+            title="Generate the summary figure and put it, with its PubPeer comment, on the Observatory website's findings pages">add to website</button>}
   </>);
 }
 import { AuthorEmails } from "./AuthorEmails";

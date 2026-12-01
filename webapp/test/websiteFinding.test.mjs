@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from 'node:assert/strict';
-import { normalisePubpeerUrl, findingId, pngSize, citationFrom, isoDate } from '../lib/websiteFinding.ts';
+import { normalisePubpeerUrl, pngSize, citationFrom, isoDate } from '../lib/websiteFinding.ts';
 
 test("websiteFinding", async () => {
   // PubPeer links: publication pages only, comment anchors kept, #null dropped.
@@ -14,11 +14,6 @@ test("websiteFinding", async () => {
   assert.equal(normalisePubpeerUrl('https://pubpeer.com/search?q=x'), null);
   assert.equal(normalisePubpeerUrl('not a url'), null);
 
-  // Ids: first author's family name and year; suffixed when taken.
-  assert.equal(findingId({authors:'Manoj K. Pandey; Bokyung Sung', year:2010}, []), 'pandey-2010');
-  assert.equal(findingId({authors:'Manoj K. Pandey', year:2010}, ['pandey-2010']), 'pandey-2010-b');
-  assert.equal(findingId({authors:'Paloma Ordóñez-Morán', year:2012}, []), 'ordonez-moran-2012');
-  assert.equal(findingId({authors:'', year:null}, []), 'finding');
 
   // PNG size from IHDR.
   const png = new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a, 0,0,0,13, 73,72,68,82, 0,0,6,0x36, 0,0,5,0xd4]);

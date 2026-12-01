@@ -175,7 +175,7 @@ export function SummaryFigureButton({ project, item, boxes, sizes, autoStart }: 
         {busy ? "generating…" : content ? `open summary figure${history.length > 1 ? " (edited)" : ""}` : "generate summary figure"}
       </button>
       <button type="button" onClick={async () => { if (await generate()) setWebsite(true); }} disabled={busy || !available}
-              title="Generate the summary figure and put it, with its PubPeer comment, on the Observatory website's image-findings page">
+              title="Generate the summary figure and put it, with its PubPeer comment, on the Observatory website's findings pages">
         add to website
       </button>
       {error && !open && <span role="alert" style={{ color: "var(--sev-impossible)" }}>{error}</span>}

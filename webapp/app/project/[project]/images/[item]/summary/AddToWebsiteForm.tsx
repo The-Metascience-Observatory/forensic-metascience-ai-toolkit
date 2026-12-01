@@ -20,10 +20,10 @@ export async function imageFileToPng(file: Blob): Promise<Blob> {
   } finally { bitmap.close(); }
 }
 
-type WebsiteResult = { id: string; website: string; files: string[]; page: string; replaced?: boolean; embargoOverridden?: string };
+type WebsiteResult = { id: string; website: string; page: string; replaced?: boolean; embargoOverridden?: string; snapshotError?: string };
 
 /** "Add to website": the PubPeer link and comment for this finding, sent
- *  with the current summary figure to the Observatory website checkout. */
+ *  with the current summary figure to the Observatory website's findings publisher. */
 export function AddToWebsite({ project, item, exportBlob, onClose }: {
   project: string; item: Item; exportBlob: () => Promise<Blob>; onClose: () => void;
 }) {
@@ -77,8 +77,10 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
   const box = { border: "1px solid var(--line)", borderRadius: 6, padding: 10, display: "flex", flexDirection: "column" as const, gap: 6 };
   if (done) return (
     <div style={box}>
-      <span>{done.replaced ? "Replaced the website entry" : "Added to the website as"} <b>{done.id}</b>: wrote {done.files.map(f => <code key={f} style={{ marginRight: 6 }}>{f}</code>)}
-        in <code>{done.website}</code>. Nothing is public until the website is committed and deployed.</span>
+      <span>{done.replaced ? "Replaced the website entry" : "Added to the website as"} <b>{done.id}</b>. The figure is in the
+        website's image store and the site snapshot in <code>{done.website}</code> is rewritten. Nothing is public until the
+        website is committed and deployed.</span>
+      {done.snapshotError && <span role="alert" style={{ color: "var(--sev-impossible)" }}>{done.snapshotError}</span>}
       {done.embargoOverridden && <span role="status">The selection embargo was overridden for this finding; recorded in <code>EMBARGO_OVERRIDES.jsonl</code> beside <code>{done.embargoOverridden}</code>.</span>}
       <span className="muted">It will appear at <code>{done.page}</code>.</span>
       <div><button type="button" onClick={onClose}>ok</button></div>
@@ -142,7 +144,7 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
       {existing !== null && (
         <div role="alert" style={{ border: "1px solid var(--line)", borderRadius: 6, padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
           <span>This paper is already on the website as <b>{existing}</b>. Replacing it overwrites that entry&apos;s
-            PubPeer link, comment, date, citation and image with what is entered here; it keeps the id <code>{existing}</code>.</span>
+            PubPeer link, comment, date, citation and image with what is entered here; it keeps the page <code>{existing}</code>.</span>
           <div style={{ display: "flex", gap: 8 }}>
             <button type="button" onClick={() => submit(embargoOverride, existing)}
                     disabled={busy || !urlOk || !summary.trim() || !dir || !date || !imageOk}>

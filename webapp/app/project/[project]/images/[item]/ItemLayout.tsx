@@ -204,9 +204,6 @@ export function ItemLayout({
              style={{ fontSize: 12, flexShrink: 0 }}>PubPeer →</a>
         )}
         <div style={{ flex: 1 }} />
-        <a href={`/api/images/summary?project=${encodeURIComponent(project)}&run=${encodeURIComponent(item.run_id)}&item=${encodeURIComponent(item.id)}`}
-           title="one PNG: both panels, boxes and labels baked in — ready for a PubPeer comment"
-           style={{ fontSize: 12 }}>summary PNG</a>
         <button type="button" disabled={!prev} onClick={() => go(prev)} title="previous (k)">‹ prev</button>
         <div style={{ fontSize: 12 }}>{nav?.position ? `${nav.position} of ${nav.total}` : nav ? "Outside current filters" : ""}</div>
         <button type="button" disabled={!next} onClick={() => go(next)} title="next (j)">next ›</button>

@@ -9,6 +9,15 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-11-30 — paper folder and finding count in the image item bar
+
+- **Image item page**: the bar shows the finding's paper folder in bold, never
+  cut off, then "(k/N)": this finding's place among that paper's findings in
+  the run, by the number in the id (`10.3390--ma13020390 (8/19)` for
+  IMGDUP-8). The full finding id moves to the tooltip. The count comes from
+  the image package's new `paper_findings` on each item (retired items not
+  counted); a service without it shows the folder alone.
+
 ## [Unreleased] — 2026-11-30 — thinner outlines in the comparator GIF
 
 - **Image item, View GIF**: the GIF's frames were drawn at the panel's own

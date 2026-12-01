@@ -115,6 +115,8 @@ export type Item = {
   kind: "within" | "cross";
   source_id: string;
   paper: PaperHead;
+  /** This finding's place among its paper's findings in the same run (by id number); absent on older services. */
+  paper_findings?: { index: number; total: number } | null;
   papers: PaperHead[];
   group_index: number | null;
   detector_kind: string;

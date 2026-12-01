@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { citationParts, displayFirstAuthor, doiLink, pubpeerLink } from "@/lib/citation";
 import { decisionLabel } from "@/lib/images/labels";
 import { whenLabel } from "@/lib/paperVerdict";
-import type { Decision, PaperHead } from "@/lib/types/images";
+import type { Decision, Item, PaperHead } from "@/lib/types/images";
 
 /** The paper's DOI: its record's, else the folder name with the slash written
  *  `--` (the only DOI a paper without metadata has). */
@@ -55,6 +55,20 @@ export function ItemReference({ paper, decision }: { paper: PaperHead | null | u
       <div className="muted" style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         {bits.map((bit, i) => <span key={i}>{i > 0 ? " · " : ""}{bit}</span>)}
       </div>
+    </div>
+  );
+}
+
+/** The finding's paper folder in bold, never cut off, then "(k/N)": this
+ *  finding's place among that paper's findings in the run. The full id is
+ *  the tooltip. */
+export function FindingTag({ item }: { item: Pick<Item, "id" | "paper" | "paper_findings"> }) {
+  const dir = item.paper?.dir || item.id;
+  const n = item.paper_findings;
+  return (
+    <div title={item.id} style={{ fontSize: 12, flexShrink: 0, whiteSpace: "nowrap" }}>
+      <b className="mono">{dir}</b>
+      {n && n.total > 0 ? <span> ({n.index}/{n.total})</span> : null}
     </div>
   );
 }

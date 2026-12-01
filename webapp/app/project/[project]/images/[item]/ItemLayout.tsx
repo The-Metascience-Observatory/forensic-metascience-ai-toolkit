@@ -8,7 +8,7 @@ import type { useRouter } from "next/navigation";
 import { Fragment, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { pubpeerLink } from "@/lib/citation";
-import { ItemReference, paperDoi } from "./ItemReference";
+import { FindingTag, ItemReference, paperDoi } from "./ItemReference";
 import { useSplitPane } from "@/app/useSplitPane";
 const PdfPane=dynamic(()=>import("@/app/components/pdf/PdfPane").then(m=>m.PdfPane),{ssr:false,loading:()=> <p>Loading paper…</p>});
 import { PdfZoomControls } from "@/app/project/[project]/review/[slug]/PdfZoomControls";
@@ -188,10 +188,7 @@ export function ItemLayout({
         {/* Follows the SHOWN side: on a cross-paper item A and B are different papers. */}
         <ItemReference paper={shownPaper} decision={item.decision} />
         <ExportedBadge item={item} />
-        <div className="mono muted" title="finding id" style={{ fontSize: 11, flexShrink: 1, minWidth: 0, maxWidth: 220,
-             overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {item.id}
-        </div>
+        <FindingTag item={item} />
         <button type="button" disabled={!prev} onClick={() => go(prev)} title="previous (k)">‹ prev</button>
         <div style={{ fontSize: 12 }}>{nav?.position ? `${nav.position} of ${nav.total}` : nav ? "Outside current filters" : ""}</div>
         <button type="button" disabled={!next} onClick={() => go(next)} title="next (j)">next ›</button>

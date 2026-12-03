@@ -35,3 +35,18 @@ test("a click on the finding brings its sheet back after the reviewer browsed an
   expect(document.querySelectorAll("td.hit")).toHaveLength(1);
   expect(asked).toEqual(["Fig. 1b", "Fig. 1d", "Fig. 1b"]);
 });
+
+test("a copy/paste preview marks skipped rows and colours each copy by its role", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    sheets: ["S"], sheet: "S", column_labels: ["A", "B"], row_numbers: [1, 17, 18, 24],
+    rows: [["h", "h"], ["1", "2"], ["3", "4"], ["1", "9"]],
+    highlights: [{ r: 1, c: 0, k: "a" }, { r: 3, c: 0, k: "b" }, { r: 3, c: 1, k: "edit" }],
+  })));
+  render(<SpreadsheetPane project="p" slug="s" dir="d" label="F1" artefact={art as never} />);
+  await waitFor(() => expect(document.querySelectorAll("tr.gap")).toHaveLength(2));
+  const gaps = [...document.querySelectorAll("tr.gap")].map((tr) => tr.textContent);
+  expect(gaps).toEqual(["⋯rows 2–16 not shown", "⋯rows 19–23 not shown"]);
+  expect(document.querySelectorAll("td.hit.hit-a")).toHaveLength(1);
+  expect(document.querySelectorAll("td.hit.hit-b")).toHaveLength(1);
+  expect(document.querySelectorAll("td.hit.hit-edit")).toHaveLength(1);
+});

@@ -11,6 +11,45 @@ from collections import Counter
 import uuid
 from pathlib import Path
 from .catalog import grouped_paper_folders, now  # noqa: F401 -- now is re-exported
+from .copy_issues import load_review
+
+#: Filter values of the papers list's model-review selector, in display order.
+#: `lead_high` is the short list: worth investigating, at high confidence.
+MODEL_REVIEW_FILTERS = (
+    ('lead_high', 'High-confidence leads'),
+    ('worth_investigating', 'Worth investigating (any confidence)'),
+    ('unclear', 'Unclear'),
+    ('false_positive', 'False positive'),
+    ('not_reviewed', 'Not reviewed'),
+)
+
+
+def model_review_summary(folder):
+    """Verdict and confidence of the paper folder's `copy_review.json`, or None."""
+    doc = load_review(folder) if folder else None
+    if not doc:
+        return None
+    r = doc['review']
+    return {'verdict': str(r.get('paper_verdict') or ''), 'confidence': str(r.get('confidence') or ''),
+            'label': doc.get('reviewer_label')}
+
+
+def model_review_matches(review, wanted):
+    if wanted == 'not_reviewed':
+        return review is None
+    if review is None:
+        return False
+    if wanted == 'lead_high':
+        return review['verdict'] == 'worth_investigating' and review['confidence'] == 'high'
+    return review['verdict'] == wanted
+
+
+def model_review_options(rows):
+    """[{value, label, n}] for the selector; [] when no row has a model review."""
+    if not any(r.get('model_review') for r in rows):
+        return []
+    return [{'value': v, 'label': label, 'n': sum(model_review_matches(r.get('model_review'), v) for r in rows)}
+            for v, label in MODEL_REVIEW_FILTERS]
 from forensic_metascience_ai_toolkit.workbench.common import (  # noqa: F401 -- re-exported
     component, db_primary_key, page)
 from forensic_metascience_ai_toolkit.workbench.queue_fields import (  # noqa: F401 -- re-exported
@@ -657,6 +696,7 @@ class Repository(SharedImageQueueMixin):
                 stored=self.local.get((project,r['dir']),({},None))[1]
                 r['folder_group']=self.folder_group(project,r['dir'],stored)
                 r['list_group']=self.list_group(project,r['dir'],stored)
+                r['model_review']=model_review_summary(self.paper_folder(project,r['dir'],stored))
                 if r['dir'] in self._local_only.get(project,()) and not self.paper_folder(project,r['dir'],stored):
                     gone.add(r['dir'])
             self._gone[project]=gone
@@ -673,6 +713,11 @@ class Repository(SharedImageQueueMixin):
             groups=[{'name':None,'n':counts.pop(None,0)}]+[{'name':g,'n':n} for g,n in sorted(counts.items())]
         group=str(args.get('group') or '')
         if group: rows=[r for r in rows if (r.get('list_group') is None if group=='top' else r.get('list_group')==group)]
+        # Model (copy_review.json) verdicts: counted over the searched, grouped
+        # rows, offered only when some paper has one; `review` narrows to one.
+        reviews=model_review_options(rows)
+        wanted=str(args.get('review') or '')
+        if wanted: rows=[r for r in rows if model_review_matches(r.get('model_review'),wanted)]
         key=args.get('sort') or 'findings'; field={'author':'first_author','folder':'dir','run':'analysed_at','version':'pipeline_version','findings':'n_non_image_findings','image':'n_image_findings','rng':'n_rng_findings','sev9':'worst_severity_9'}.get(key,key)
         reverse=args.get('direction','desc')=='desc'
         derived=PAPER_SORT_VALUES.get(key)
@@ -683,7 +728,7 @@ class Repository(SharedImageQueueMixin):
         rows.sort(key=lambda r:((float(value(r) or 0) if str(value(r) or '').replace('.','',1).isdigit() else 0) if numeric else str(value(r) or '').lower(),r['dir']),reverse=reverse)
         rows.extend(sorted(missing,key=lambda r:r['dir']))
         result,pagination=page(rows,args)
-        return dict(papers=result,pagination=pagination,groups=groups,sync=self.catalog.status())
+        return dict(papers=result,pagination=pagination,groups=groups,reviews=reviews,sync=self.catalog.status())
 
     def rng_paper_counts(self):
         """Per project, papers whose newest eligible seeded-RNG run kept a

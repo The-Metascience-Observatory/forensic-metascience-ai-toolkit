@@ -9,6 +9,14 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-12-02 — copy/paste groups on the paper review page
+
+- **Every copy/paste group is an issue on its paper's review page** (`workbench/copy_issues.py`), all on one page, with no image publication filter. Each opens the run's preserved spreadsheet beside it with the matched cells coloured: yellow the first copy, orange the second, blue a second-copy cell that differs by an edited digit. Runs and blocks are expanded from their recorded extents, so a 184-row run is shown whole although result.json lists 100 cells.
+- **The sheet grid for copy/paste evidence is a window**: matched rows, one neighbour either side and the header row, with the sheet's own row numbers and a "rows 2–1113 not shown" line where it skips (`SpreadsheetPane.tsx`). Highlights travel as rectangles; single cells overflowed the request header limit (431).
+- **A model review in the paper folder (`copy_review.json`, Sonnet via the claude CLI) is shown as the page headline and per-issue text**, labelled as that model's reading; its call is the issue's pill. It never changes detector evidence. The detector's severity moves into the issue text: the client read `highly_suspicious` as a legacy 1–7 grade ("S3 · Notable error").
+- **The papers list filters by that model verdict** (`?review=lead_high|worth_investigating|unclear|false_positive|not_reviewed`), offered only when a paper in the project has one.
+- **Faster paper pages with many findings**: `group_issues` built the tool-family table once per finding (~25 ms each); a 300-group paper took 19.5 s and now takes 0.24 s.
+
 ## [Unreleased] — 2026-12-01 — "(k/N)" links to that paper's findings
 
 - The image item bar's "(k/N)" count now links to the image queue filtered to that paper (`?paper=<dir>`). The link sets the queue's filter to that folder as the search, with text-context findings included, every AI judgment shown and every other filter set to all, so the queue lists all N findings. That filter is saved, so j/k on the item pages walk the same list. The parameter is then dropped from the URL.

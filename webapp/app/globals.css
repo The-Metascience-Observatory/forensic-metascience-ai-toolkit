@@ -217,6 +217,11 @@ table.sheet { border-collapse: collapse; font-size: 11px; font-family: ui-monosp
 table.sheet td { border: 1px solid var(--line); padding: 2px 6px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 table.sheet td.rowhead { color: var(--muted); background: var(--hover); text-align: right; }
 table.sheet td.hit { background: rgba(224, 176, 74, 0.35); outline: 1px solid var(--sev-suspicious); }
+/* Copy/paste roles: first copy, second copy, second copy with an edited digit. */
+table.sheet td.hit-a, table.sheet td.hit-v { background: rgba(240, 205, 60, 0.38); }
+table.sheet td.hit-b { background: rgba(240, 140, 50, 0.40); }
+table.sheet td.hit-edit { background: rgba(80, 150, 240, 0.40); outline: 1px solid rgb(60, 120, 220); }
+table.sheet tr.gap td { background: var(--hover); font-style: italic; text-align: left; padding: 1px 6px; }
 .theme-toggle {
   display: inline-flex;
   align-items: center;

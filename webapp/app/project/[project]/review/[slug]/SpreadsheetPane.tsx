@@ -2,13 +2,13 @@
 
 import type { Artefact } from "@/lib/types/review";
 import { mediaUrl } from "@/lib/mediaUrl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 /** `/api/sheet`: one worksheet as a grid, with the finding's cells marked. */
 type SheetGrid = {
   sheets?: string[]; sheet?: string; error?: string; preview_note?: string; truncated?: boolean;
   n_rows?: number; column_labels?: string[]; rows?: string[][]; row_numbers?: number[];
-  highlights?: { r: number; c: number }[];
+  highlights?: { r: number; c: number; k?: string }[];
 };
 
 /** The spreadsheet a finding names: `Artefact` with the fields this pane reads. */
@@ -64,9 +64,12 @@ export function SpreadsheetPane({ project, slug, dir, artefact, label, jumpNonce
     return () => { cancel = true; controller.abort(); };
   }, [project, slug, dir, artefact.relpath, artefact.basename, sheet, highlights]);
 
+  // Cell -> highlight role. A copy/paste grid names each cell's role (`k`:
+  // `a` first copy, `b` second, `edit` second with an edited digit, `v` a
+  // recurring value); every other grid has none and keeps the plain mark.
   const mark = useMemo(() => {
-    const s = new Set<string>();
-    for (const h of grid?.highlights || []) s.add(`${h.r}:${h.c}`);
+    const s = new Map<string, string>();
+    for (const h of grid?.highlights || []) s.set(`${h.r}:${h.c}`, h.k ? `hit hit-${h.k}` : "hit");
     return s;
   }, [grid]);
 
@@ -140,16 +143,34 @@ export function SpreadsheetPane({ project, slug, dir, artefact, label, jumpNonce
           <table className="sheet">
             {grid.column_labels && <thead><tr><th>Row</th>{grid.column_labels.map((c: string) => <th key={c}>{c}</th>)}</tr></thead>}
             <tbody>
-              {grid.rows.map((row: string[], r: number) => (
-                <tr key={r}>
-                  <td className="rowhead">{grid.row_numbers?.[r] ?? r + 1}</td>
-                  {row.map((cell: string, c: number) => (
-                    <td key={c} className={mark.has(`${r}:${c}`) ? "hit" : undefined}>
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {grid.rows.map((row: string[], r: number) => {
+                // A preview grid lists only some rows; say where it skips.
+                const here = grid.row_numbers?.[r], before = grid.row_numbers?.[r - 1];
+                const skipped = r > 0 && typeof here === "number" && typeof before === "number"
+                  && here - before > 1;
+                return (
+                  <Fragment key={r}>
+                    {skipped && (
+                      <tr className="gap">
+                        <td className="rowhead">⋯</td>
+                        <td colSpan={row.length} className="muted">
+                          {here - before - 1 === 1
+                            ? `row ${before + 1} not shown`
+                            : `rows ${before + 1}–${here - 1} not shown`}
+                        </td>
+                      </tr>
+                    )}
+                    <tr>
+                      <td className="rowhead">{here ?? r + 1}</td>
+                      {row.map((cell: string, c: number) => (
+                        <td key={c} className={mark.get(`${r}:${c}`)}>
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

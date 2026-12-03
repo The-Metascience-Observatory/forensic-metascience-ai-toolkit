@@ -284,10 +284,15 @@ class Service(ImageServiceMixin):
             issues.extend(converted)
         # Component/report duplicates require an explicit parent and original finding ID.
         # Every other component keeps its own owning run identity.
+        copy_runs={}
         for raw in repo.items.values():
             if raw['run_id'] not in ids or raw['owner_paper_id']!=p['id']: continue
             r=repo.runs[raw['run_id']]
             if repo.represented(raw,selected): continue
+            if component(r)=='copy_paste':
+                # Every copy/paste group is listed (they carry no image
+                # publication status); see workbench/copy_issues.py.
+                copy_runs.setdefault(r['run_uid'],[]).append(raw); continue
             candidate_view=repo.item_view(raw,selection)
             if candidate_view['publication_status']!='published': continue
             issues.append(dict(id=candidate_view['id'],kind='numeric',source_id=candidate_view['id'],run=r['run_uid'],
@@ -295,7 +300,24 @@ class Service(ImageServiceMixin):
                 producer=component(r),tool=component(r),tool_source='component',
                 severity=None,severity_9=None,passages=[],artefacts=[],
                 extras={},component_item=raw['id'],reviews=candidate_view['reviews'],detail_loaded=True))
-        issues.sort(key=lambda i:(-(i.get('severity_9') or 0),i['id']))
+        copy_headline={}
+        if copy_runs:
+            from .copy_issues import issues_for, load_review, headline
+            try: copy_review=load_review(self.catalog.paper_path(args['project'],p.get('dir') or f"@{p['id']}"))
+            except (FileNotFoundError,OSError,ValueError): copy_review=None
+            copy_headline=headline(copy_review)
+            for run_uid,raws in copy_runs.items():
+                # The cached summary row omits the group and its source files;
+                # the full record is fetched once and then cached locally.
+                full=[]
+                for raw in raws:
+                    try: record=self.detail('component_items',json.dumps([int(raw['id'])]))['record']
+                    except Exception: record=raw.get('record') or {}
+                    full.append({**raw,'record':record})
+                issues.extend(issues_for(full,run_uid,repo.judgments,copy_review))
+        issues.sort(key=lambda i:(-(i.get('severity_9') or 0),i.get('sort_rank') or (9,0),i['id']))
+        for n,i in enumerate(issues,start=1):
+            if i.pop('sort_rank',None) is not None: i['list_rank']=n
         # GROUP FINDINGS (default on): one tool family in one table or page
         # range is one ENTRY, and pagination counts entries, so a group is
         # never split across pages. Off: today's flat list.
@@ -371,7 +393,7 @@ class Service(ImageServiceMixin):
         nav={'prev':ref(papers[at-1]) if at>0 else None,'next':ref(papers[at+1]) if 0<=at<len(papers)-1 else None}
         return dict(paper=repo.paper_row(p),project=args['project'],nav=nav,locators={},
             article={'mode':'none','warning':'Loading local source…'},sync=self.catalog.status(),
-            issues=dict(issues=visible,focus_index=focus_index,pagination=pagination,review=review,headline={},
+            issues=dict(issues=visible,focus_index=focus_index,pagination=pagination,review=review,headline=copy_headline,
                 latest_run=latest['run_uid'] if latest else (selected[-1]['run_uid'] if selected else None),
                 available_runs=[o['id'] for o in options],run_options=options[:100],n_runs=len(options),
                 source={'kind':'database','status':latest.get('execution_status') or latest.get('status') if latest else 'not_requested',
@@ -675,7 +697,14 @@ class Service(ImageServiceMixin):
                     shutil.copyfile(p,temp)
                     temp.replace(dest)
                 finally: temp.unlink(missing_ok=True)
-            return read_sheet(dest,args.get('sheet') or None,args.get('highlights') or [])
+            highlights=args.get('highlights') or []
+            if highlights and any(isinstance(h,dict) and h.get('role') for h in highlights):
+                # Copy/paste evidence: matched rows (plus neighbours) wherever
+                # they sit in the sheet, with original row numbers and roles.
+                from .copy_issues import role_grid
+                grid=role_grid(dest,args.get('sheet') or None,highlights)
+                if grid is not None: return grid
+            return read_sheet(dest,args.get('sheet') or None,highlights)
         if method=='projects': return self.projects()
         if method in ('project_done','project_archive','project_delete_plan','project_delete','project_delete_jobs'):
             from . import project_admin

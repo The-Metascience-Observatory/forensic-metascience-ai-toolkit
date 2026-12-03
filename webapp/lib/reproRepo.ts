@@ -7,6 +7,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { contained } from "./paths.ts";
+import { REVIEW_NOTE_NAME, orderReviewNotes, type ReviewNote } from "./reviewNotes.ts";
 
 /** A paper's reproduction repository: the git repo an agent built inside the
  *  paper folder and pushed, privately, to the reproductions organisation.
@@ -126,6 +127,36 @@ export async function readReadme(repoAbs: string): Promise<{ text: string; sha25
   if (!stat.isFile()) throw new Error("README.md is not a regular file");
   const text = await fsp.readFile(file, "utf8");
   return { text, sha256: sha256(text) };
+}
+
+const MAX_REVIEW_NOTE_BYTES = 200_000;
+const MAX_REVIEW_NOTES = 10;
+
+/** The paper folder's review notes (`REVIEW_NOTE*.md`, `lib/reviewNotes.ts`),
+ *  plain `REVIEW_NOTE.md` first; `[]` when it has none. Only regular files
+ *  directly in the folder are read (a symlink is skipped, so a note cannot
+ *  point outside it); a note over 200 kB is cut, and at most ten are sent. */
+export async function listReviewNotes(paperAbs: string): Promise<ReviewNote[]> {
+  const entries = await fsp.readdir(paperAbs, { withFileTypes: true }).catch(() => []);
+  const names = orderReviewNotes(entries.filter((e) => e.isFile() && REVIEW_NOTE_NAME.test(e.name))
+    .map((e) => ({ name: e.name }))).slice(0, MAX_REVIEW_NOTES);
+  const notes: ReviewNote[] = [];
+  for (const { name } of names) {
+    const file = path.join(paperAbs, name);
+    const stat = await fsp.lstat(file).catch(() => null);
+    if (!stat || !stat.isFile()) continue;
+    const fh = await fsp.open(file, "r").catch(() => null);
+    if (!fh) continue;
+    try {
+      const n = Math.min(stat.size, MAX_REVIEW_NOTE_BYTES);
+      const buf = Buffer.alloc(n);
+      await fh.read(buf, 0, n, 0);
+      let text = buf.toString("utf8");
+      if (stat.size > MAX_REVIEW_NOTE_BYTES) text += "\n\n*(The note is longer; the rest is in the file.)*";
+      notes.push({ name, text, mtime: stat.mtime.toISOString() });
+    } finally { await fh.close(); }
+  }
+  return notes;
 }
 
 /** The folder of a repository that holds its overlay figures: each published

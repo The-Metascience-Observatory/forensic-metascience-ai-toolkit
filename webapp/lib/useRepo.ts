@@ -3,6 +3,7 @@
 import useSWR from "swr";
 
 import { getJson } from "./getJson.ts";
+import type { ReviewNote } from "./reviewNotes.ts";
 
 /** `/api/repo` as the review page reads it (`lib/repoInfo.ts` on the server). */
 export type RepoView = {
@@ -20,6 +21,8 @@ export type RepoView = {
   figures?: string[];
   triage_md: string;
   embargoed: boolean;
+  /** The paper folder's review notes (`REVIEW_NOTE*.md`); absent from an older server. */
+  review_notes?: ReviewNote[];
   /** The paper folder on the server; sent to admins only. */
   paper_path?: string;
 };

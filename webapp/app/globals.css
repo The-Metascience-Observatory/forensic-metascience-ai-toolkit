@@ -674,6 +674,11 @@ button.danger { color: var(--sev-impossible); border-color: var(--sev-impossible
 .md blockquote { margin: 0.6em 0; padding: 0 0 0 12px; border-left: 3px solid var(--line); color: var(--muted); }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
 .repo-summary .md ul { padding-left: 1.2em; }
+/* Review notes (REVIEW_NOTE*.md) above the findings: one fold per note, each
+   scrolling on its own so a long note never pushes the findings off screen. */
+.review-notes details + details { margin-top: 6px; }
+.review-notes .md { max-height: 60vh; overflow: auto; overflow-wrap: anywhere; }
+.review-notes .md h1 { font-size: 15px; } .review-notes .md h2 { font-size: 14px; } .review-notes .md h3 { font-size: 13px; }
 
 /* The "Copy path" button above the summary on the paper review page. */
 .paper-path button { margin-top: 0 !important; font-size: 13px !important; }

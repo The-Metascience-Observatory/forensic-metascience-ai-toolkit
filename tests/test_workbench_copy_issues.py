@@ -101,3 +101,40 @@ def test_role_grid_windows_rows_and_names_roles(tmp_path):
     assert len(grid["row_numbers"]) < 20  # a window, not the first rows of the sheet
     kinds = sorted(m["k"] for m in grid["highlights"])
     assert kinds == ["a"] * 3 + ["b"] * 3
+
+def test_headline_shows_the_innocent_explanation_when_given():
+    doc = {"review": {"paper_verdict": "false_positive", "confidence": "high", "summary": "Two exports.",
+                      "benign_explanation": "Table S2 is a subset of Table S1.",
+                      "what_to_check_next": "Nothing.", "groups": []}}
+    text = ci.headline(doc)["statement"]
+    assert "Innocent explanation: Table S2 is a subset of Table S1." in text
+    assert text.index("Innocent explanation") < text.index("Check next")
+    doc["review"]["benign_explanation"] = "  "
+    assert "Innocent explanation" not in ci.headline(doc)["statement"]
+
+
+def _raws(groups):
+    return [{"item_uid": f"copy:p:{g['id']}", "record": {"group": g, "input_files": [
+        {"name": "f.xlsx", "path": "__runs/cp_x/source-0"}]}} for g in groups]
+
+
+def test_findings_inside_a_block_are_folded_into_it():
+    # PMC9744163.1: a 4-row block with its own row pairs listed again below it.
+    block = {"id": "CP-B", "kind": "aligned_block", "range_a": "B17:J20", "range_b": "B24:J27",
+             "severity": "highly_suspicious", "adjusted_score": 34.1,
+             "cells_a": [_ref(17, 1)], "cells_b": [_ref(24, 1)]}
+    pair = {"id": "CP-P", "kind": "row_pair", "severity": "highly_suspicious", "adjusted_score": 7.0,
+            "cells": [_ref(r, c) for r in (17, 24) for c in range(1, 9)]}
+    other = {"id": "CP-O", "kind": "row_pair", "severity": "suspicious", "adjusted_score": 4.7,
+             "cells": [_ref(r, c) for r in (3, 40) for c in range(1, 4)]}
+    review = {"review": {"paper_verdict": "worth_investigating", "confidence": "high", "summary": "",
+                         "groups": [{"id": "CP-P", "verdict": "concerning", "reason": "same rows"}]}}
+    none = lambda run, item: {"decision": None, "history": []}  # noqa: E731
+    issues = ci.issues_for(_raws([pair, block, other]), "cp_x", none, review)
+    assert [i["source_id"] for i in issues] == ["CP-B", "CP-O"]
+    assert "Covers 1 smaller finding" in issues[0]["plain"] and "concerning 1" in issues[0]["plain"]
+    assert issues[0]["extras"]["contains"] == ["CP-P"]
+    reviewed = lambda run, item: {"decision": "retain" if item.endswith("CP-P") else None, "history": []}  # noqa: E731
+    assert "CP-P" in [i["source_id"] for i in ci.issues_for(_raws([pair, block]), "cp_x", reviewed, review)]
+    block["severity"] = "suspicious"  # never fold a more severe finding into a milder one
+    assert len(ci.issues_for(_raws([pair, block]), "cp_x", none, review)) == 2

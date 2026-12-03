@@ -257,6 +257,8 @@ def headline(doc: dict | None) -> dict:
     who = doc.get("reviewer_label") or "Sonnet review (claude CLI)"
     verdict = str(r.get("paper_verdict", "")).replace("_", " ")
     text = f"{who}: {verdict}, {r.get('confidence', '?')} confidence. {r.get('summary', '')}"
+    if str(r.get("benign_explanation") or "").strip():
+        text += f" Innocent explanation: {r['benign_explanation'].strip()}"
     if r.get("what_to_check_next"):
         text += f" Check next: {r['what_to_check_next']}"
     return {"statement": text.strip(), "source": "copy_review"}
@@ -268,7 +270,7 @@ def issues_for(raw_items, run_uid: str, judgments, review: dict | None) -> list[
     if review:
         for g in review["review"].get("groups") or []:
             per_group[str(g.get("id"))] = g
-    out = []
+    out, keys, groups = [], [], []
     for raw in raw_items:
         record = raw.get("record") or {}
         g = record.get("group") or {}
@@ -313,4 +315,60 @@ def issues_for(raw_items, run_uid: str, judgments, review: dict | None) -> list[
             reviews=judgments(run_uid, raw["item_uid"]), detail_loaded=True,
             sort_rank=(rank, -(g.get("adjusted_score") or 0)),
         ))
-    return out
+        keys.append(frozenset((c.get("file"), c.get("sheet"), c.get("row"), c.get("col")) for c in cells))
+        groups.append(g)
+    return fold_contained(out, keys, groups)
+
+
+_TIER = {"highly_suspicious": 0, "suspicious": 1, "indeterminate": 2, "consistent": 3}
+_KIND_WORDS = {"row_pair": "row pair", "column_sequence": "column run", "aligned_block": "block",
+               "repeated_value": "repeated value"}
+
+
+def _plural(n, word):
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _kinds_text(counts):
+    return ", ".join(_plural(n, _KIND_WORDS.get(k, k)) for k, n in sorted(counts.items(), key=lambda kv: -kv[1]))
+
+
+def fold_contained(issues, keys, groups):
+    """Hide findings whose cells all lie inside another shown finding that the
+    detector rates at least as severe; the container says what it covers.
+
+    Runs from detector 0.4.0 on are already folded (their containers carry
+    `contains_by_kind`); older imported runs are folded here for display only.
+    A finding someone has already reviewed is never hidden.
+    """
+    order = sorted(range(len(issues)), key=lambda i: (-len(keys[i]), _TIER.get(groups[i].get("severity"), 9),
+                                                      -(groups[i].get("adjusted_score") or 0)))
+    kept, folded = [], {}
+    for i in order:
+        reviewed = issues[i].get("reviews") or {}
+        if keys[i] and not (reviewed.get("decision") or reviewed.get("history")):
+            tier = _TIER.get(groups[i].get("severity"), 9)
+            host = next((j for j in kept if _TIER.get(groups[j].get("severity"), 9) <= tier
+                         and keys[i] <= keys[j]), None)
+            if host is not None:
+                folded.setdefault(host, []).append(i)
+                continue
+        kept.append(i)
+    for j in kept:
+        g, issue = groups[j], issues[j]
+        counts = dict(g.get("contains_by_kind") or {})
+        verdicts = {}
+        for i in folded.get(j, []):
+            counts[groups[i].get("kind")] = counts.get(groups[i].get("kind"), 0) + 1
+            v = (issues[i].get("extras") or {}).get("model_verdict")
+            if v:
+                verdicts[v] = verdicts.get(v, 0) + 1
+        if counts:
+            n = sum(counts.values())
+            text = f" Covers {_plural(n, 'smaller finding')} lying wholly inside it ({_kinds_text(counts)}), not listed separately"
+            if verdicts:
+                text += "; Sonnet on those: " + ", ".join(f"{k} {v}" for k, v in sorted(verdicts.items()))
+            issue["plain"] = (issue["plain"] + text + ".").strip()
+            issue["extras"] = {**issue["extras"], "contains": [issues[i]["source_id"] for i in folded.get(j, [])],
+                               "contains_by_kind": counts}
+    return [issues[j] for j in sorted(kept)]

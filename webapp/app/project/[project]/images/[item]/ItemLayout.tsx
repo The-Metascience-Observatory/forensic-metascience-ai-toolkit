@@ -56,6 +56,7 @@ import {
   itemHref, mediaUrl, paneDocument, queueHref,
 } from "@/app/images/lib";
 import type { ItemData } from "./useItemData";
+import { usePaperPdfBoxes } from "./usePaperPdfBoxes";
 
 const LEFT_KEY = "metascience.images.split.left.v2";
 const TOP_KEY = "metascience.images.split.top";
@@ -111,6 +112,7 @@ export function ItemLayout({
 }: ItemLayoutProps) {
   // PDF text highlighter: the toggle, a clear request, and the current count.
   const [highlighting, setHighlighting] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [clearHighlights, setClearHighlights] = useState(0);
   const [highlightCount, setHighlightCount] = useState(0);
   // Two dividers, both session-sticky, so a posture chosen on one finding
@@ -152,8 +154,12 @@ export function ItemLayout({
   const paneTargets = item.targets.filter((t) => t.paper_dir === shownPanel?.paper_dir
     && (!t.document_path || t.document_path === documentPath
       || shownPanel?.placements.some(p => p.document_path === t.document_path)));
-  const matchBoxes = pdfMatches.filter(b =>
-    b.paperDir === shownPanel?.paper_dir && b.documentPath === documentPath);
+  const onShownPdf = (b: ImagePdfBox) => b.paperDir === shownPanel?.paper_dir && b.documentPath === documentPath;
+  // "show all on this PDF": every finding of this paper, one colour per pair.
+  const manyFindings = (item.paper_findings?.total ?? 0) > 1;
+  const paperAll = usePaperPdfBoxes(project, selection, item, pdfMatches, showAll && manyFindings && !!pdfUrl);
+  const matchBoxes = showAll && manyFindings && !paperAll.loading && !paperAll.error
+    ? paperAll.boxes.filter(onShownPdf) : pdfMatches.filter(onShownPdf);
   // Carries `method`, so a page-only image placement reads "Figure on
   // p. N" in the pane rather than the numeric-token sentence.
   const locator = buildPaneLocator(paneTargets);
@@ -344,6 +350,15 @@ export function ItemLayout({
               </button>
             ))}
             <SummaryFigureLauncher project={project} item={item} boxes={pdfMatches} sizes={panelSizes} />
+            {manyFindings && pdfUrl && (
+              <button type="button" aria-pressed={showAll} onClick={() => setShowAll(v => !v)}
+                      style={showAll ? { fontWeight: 700 } : undefined}
+                      title={showAll ? "Back to this finding's boxes only"
+                        : `Draw the boxes of all ${item.paper_findings?.total} findings from this paper on the PDF, one colour per pair, labelled with the finding number (2A, 2B)`}>
+                {showAll && paperAll.loading ? "loading all…" : "show all on this PDF"}
+              </button>
+            )}
+            {showAll && paperAll.error && <span role="alert" style={{ color: "var(--sev-impossible)" }}>{paperAll.error}</span>}
             {shownPaper?.dir && (
               <span style={{ marginLeft: "auto", display: "inline-flex", gap: 10 }}>
                 {pdfUrl && (

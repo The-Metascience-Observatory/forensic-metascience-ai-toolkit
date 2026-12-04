@@ -9,7 +9,10 @@ export type EmailEvent = {
   uid: string; kind: "journal_emailed" | "authors_emailed" | "pubpeer_submitted"; on: string; by: string;
   source: "manual" | "draft" | "other";
 };
-type View = { doi?: string; events?: EmailEvent[]; error?: string; snapshot_error?: string };
+/** A project page of the website that shows the paper: added on `on` by
+ *  `by`, shown from `display_from` (the findings database's publication row). */
+export type WebsiteRow = { project: string; project_title?: string; by: string; on: string | null; display_from: string | null };
+type View = { doi?: string; events?: EmailEvent[]; website?: WebsiteRow[]; error?: string; snapshot_error?: string };
 
 const LABEL = {
   journal_emailed: "Journal emailed", authors_emailed: "Authors emailed", pubpeer_submitted: "PubPeer posted",
@@ -81,6 +84,7 @@ export function EmailSentPanel({ project, dir, open, onClose, mode = "email" }: 
   }
 
   const events = data?.events || [];
+  const website = data?.website || [];
   const pubpeer = mode === "pubpeer";
   const picked: string[] = pubpeer ? ["pubpeer"] : (Object.keys(who) as (keyof typeof who)[]).filter((k) => who[k]);
   return (
@@ -108,8 +112,19 @@ export function EmailSentPanel({ project, dir, open, onClose, mode = "email" }: 
           <button type="button" onClick={onClose} disabled={busy}>Cancel</button>
         </form>
       )}
-      {events.length > 0 && (
+      {(events.length > 0 || website.length > 0) && (
         <p className="muted" data-email-sent-list style={{ margin: "2px 0 0" }}>
+          {website.map((w, i) => (
+            <span key={`website:${w.project}`}>
+              {i > 0 ? " · " : ""}
+              <span data-website-added style={{ color: "var(--sev-consistent)" }}
+                    title={w.project_title ? `On the website's "${w.project_title}" page` : undefined}>
+                Added to website{w.on ? ` ${w.on}` : ""}{w.by ? ` by ${w.by}` : ""}
+                {w.display_from && (!w.on || w.display_from > w.on) ? ` (shown from ${w.display_from})` : ""}
+              </span>
+            </span>
+          ))}
+          {website.length > 0 && events.length > 0 ? " · " : ""}
           {events.map((ev, i) => (
             <span key={ev.uid || i}>
               {i > 0 ? " · " : ""}

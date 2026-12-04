@@ -127,7 +127,8 @@ export function ItemLayout({
   // pane does (measured on the first corpus item: 46% left the articles a
   // 130 px slit at 1050 px), so that posture has its own default and memory.
   const rows = useSplitPane({ storageKey: twoArticles ? `${TOP_KEY}.cross` : TOP_KEY, axis: "y",
-                              def: twoArticles ? 30 : 46, min: 12, max: 85,
+                              // min 3: the PDF pane can take nearly the whole column (Dan, 2026-12-04).
+                              def: twoArticles ? 30 : 46, min: 3, max: 85,
                               label: "Resize the panel comparison and PDF panes" });
   const articles = useSplitPane({ storageKey: CROSS_KEY, axis: "x", def: 50, min: 15, max: 85,
                                   label: "Resize the two article panes" });

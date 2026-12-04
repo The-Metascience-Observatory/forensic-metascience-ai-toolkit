@@ -930,7 +930,7 @@ def build_invocation(
             effort=effort,
             json_schema=json_schema,
             budget_usd=budget_usd,
-            mcp_config_json=mcp_config_json or "{}",
+            mcp_config_json=_claude_mcp_config(mcp_config_json),
             denied_tools=denied,
             builtin_tools=builtin,
             max_turns=max_turns,
@@ -1000,7 +1000,7 @@ def build_invocation(
             model=model,
             effort=effort,
             json_schema=json_schema,
-            mcp_config_json=mcp_config_json or "{}",
+            mcp_config_json=_claude_mcp_config(mcp_config_json),
             paper_dir=paper_dir,
             max_turns=max_turns,
             python_executable=python_executable,
@@ -1069,6 +1069,21 @@ def _build_openrouter_invocation(
         forensic_mcp=forensic_mcp and _claude_declares_forensic(mcp_config_json),
         allowed_tools=tuple(allowed_tools),
     )
+
+
+#: The Claude CLI's "no MCP servers" config. Claude Code 2.1.334 refuses a
+#: bare `{}` at startup ("Invalid MCP configuration: mcpServers: expected
+#: record, received undefined", 2026-12-02), so every Claude-backend image
+#: screen failed before reaching the API. The key must be present.
+EMPTY_CLAUDE_MCP_CONFIG = '{"mcpServers": {}}'
+
+
+def _claude_mcp_config(mcp_config_json: str | None) -> str:
+    """The `--mcp-config` value for a Claude launch: the caller's, or the
+    explicit empty config when it gave none (or a bare `{}`)."""
+    if not mcp_config_json or mcp_config_json.strip() == "{}":
+        return EMPTY_CLAUDE_MCP_CONFIG
+    return mcp_config_json
 
 
 def _claude_declares_forensic(mcp_config_json: str | None) -> bool:

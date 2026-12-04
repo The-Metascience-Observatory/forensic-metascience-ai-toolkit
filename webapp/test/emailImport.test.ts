@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { dataUri, emlToSegments, htmlToSegments, parseEml } from "../lib/emailImport";
+import { dataUri, emlToSegments, htmlToSegments, imageName, isGifBytes, parseEml } from "../lib/emailImport";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
@@ -69,4 +69,13 @@ test("pasted HTML: lists, line breaks and data: images", () => {
 test("a plain-text email is one text block", () => {
   const segs = emlToSegments(parseEml("Subject: x\r\nContent-Type: text/plain\r\n\r\nLine 1\r\n\r\n\r\n\r\nLine 2\r\n"), new DOMParser());
   assert.deepEqual(segs, [{ kind: "text", markdown: "Line 1\n\nLine 2" }]);
+});
+
+test("a Gmail image keeps its file name (alt text), so a GIF pasted as a still picture can be named", () => {
+  const html = `<p>close-up:</p><img src="https://mail.google.com/mail/u/0?ui=2&attid=0.1&disp=emb" alt="d9cab376.gif" width="300"><img src="data:image/png;base64,${PNG}" alt="still.png">`;
+  const segs = htmlToSegments(html, new DOMParser(), dataUri);
+  assert.deepEqual(segs.map((s) => s.kind === "text" ? "text" : `${s.kind}:${s.name}`), ["text", "missing:d9cab376.gif", "image:still.png"]);
+  assert.equal(imageName("", "https://x.org/a/fig%201.gif?x=1"), "fig 1.gif");
+  assert.equal(imageName("Figure 2", "cid:abc"), "");
+  assert.ok(isGifBytes(new TextEncoder().encode("GIF89a...")) && !isGifBytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0])));
 });

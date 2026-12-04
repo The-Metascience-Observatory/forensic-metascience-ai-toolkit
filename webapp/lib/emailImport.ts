@@ -13,9 +13,22 @@ export type ParsedEmail = { subject: string; html: string; text: string; parts: 
 
 export type Segment =
   | { kind: "text"; markdown: string }
-  | { kind: "image"; bytes: Uint8Array; contentType: string }
-  /** An image the email showed that could not be read (an outside link). */
-  | { kind: "missing"; src: string };
+  | { kind: "image"; bytes: Uint8Array; contentType: string; name?: string }
+  /** An image the email showed that could not be read (an outside link).
+   *  `name` is its file name as the email gave it (Gmail's alt text), if any:
+   *  a `.gif` there that arrives as a still picture is reported. */
+  | { kind: "missing"; src: string; name?: string };
+
+/** The file name an `<img>` names: its alt text when that looks like a file
+ *  name (Gmail writes the attachment's), else the last part of its src. */
+export function imageName(alt: string, src: string): string {
+  if (/\.[a-z0-9]{2,5}$/i.test(alt.trim())) return alt.trim();
+  const tail = src.split(/[?#]/)[0].split("/").pop() || "";
+  return /\.[a-z0-9]{2,5}$/i.test(tail) ? decodeURIComponent(tail) : "";
+}
+
+/** True when the bytes start like a GIF. */
+export const isGifBytes = (b: Uint8Array) => b.length >= 6 && String.fromCharCode(...b.subarray(0, 6)).startsWith("GIF8");
 
 // ------------------------------------------------------------------ MIME
 
@@ -153,7 +166,8 @@ export function htmlToSegments(html: string, parser: DOMParser,
       if ((w && w <= 2) || (h && h <= 2)) return; // tracking pixels
       flush();
       const got = src ? image(src) : null;
-      segs.push(got ? { kind: "image", ...got } : { kind: "missing", src });
+      const name = imageName(el.getAttribute("alt") || "", src);
+      segs.push(got ? { kind: "image", ...got, ...(name ? { name } : {}) } : { kind: "missing", src, ...(name ? { name } : {}) });
       return;
     }
     if (tag === "BR") { buf += "\n"; return; }

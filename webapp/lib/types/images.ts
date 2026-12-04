@@ -52,6 +52,8 @@ export type Panel = {
   /** The parent figure's PNG (relative to the paper), for a crop or a native
    *  publisher/SI figure with no PDF placement. Set by `evidence.enrich_panel`. */
   parent_image?: string | null;
+  /** Set for a loose supplementary file (`supplement:media:` uid). */
+  source_file?: SourceFile | null;
   panel_readings?: { page: number | null; subfigure_raw: string | null; status: string; context_text: string }[];
 };
 
@@ -153,7 +155,30 @@ export type Item = {
   /** Cross-paper re-use scan only; both absent on older cross items. */
   cross_context?: CrossContext | null;
   model_triage?: ModelTriage[] | null;
+  /** A figure panel paired with the authors' raw supplement image: what the
+   *  figure's printed labels say about that file (image package
+   *  `raw_deposit`, read from `panels/raw_deposit/labels.json`). Annotation
+   *  only; `agree` never clears the pair. */
+  raw_label_check?: RawLabelCheck | null;
 };
+
+export type RawLabelCheck = {
+  status: "agree" | "labels_differ" | "labels_incomplete" | "labels_unread" | "too_few_tokens"
+    | "ocr_unavailable" | "figure_pixels_unavailable" | string;
+  sentence?: string | null;
+  raw_name?: string | null;
+  printed_tokens?: string[] | null;
+  panel_tokens?: string[] | null;
+  n_same_label_files?: number | null;
+  same_label_files?: string[] | null;
+  ocr_engine?: string | null;
+  extracted_from?: string | null;
+};
+
+/** A loose supplementary file behind a panel (the fetcher's manifest): it has
+ *  no PDF page, so this is the only place its origin is named. */
+export type SourceFile = { file: string; original_name: string; extracted_from?: string | null;
+  provider?: string | null };
 
 /** What two papers sharing an image have in common, computed by the corpus
  *  re-use scan (`selection_family: cross:reuse_scan`). Read-only context for

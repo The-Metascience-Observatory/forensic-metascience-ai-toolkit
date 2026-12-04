@@ -101,6 +101,21 @@ test("a PDF on one side keeps the single pane that follows the selected side", (
   expect(screen.getByRole("region", { name: "Cross-paper context" })).toBeTruthy();
 });
 
+test("a raw supplement file names its origin and shows the figure-label reading", () => {
+  const raw = { uid: "supplement:media:P_supplementary_info_107_Sham_Veh_interstitial.jpg", paper_dir: "P",
+    image: "x.png", figure_label: null, placements: [],
+    source_file: { file: "P_supplementary_info_107_Sham_Veh_interstitial.jpg", original_name: "Sham+Veh interstitial.jpg",
+      extracted_from: "DataSheet1.zip", provider: "europepmc_supplements" } };
+  const item = { ...crossItem(), kind: "within", papers: [{ dir: "P" }], panels: [panel("P"), raw],
+    raw_label_check: { status: "labels_differ", extracted_from: "DataSheet1.zip",
+      sentence: "The figure labels this panel ab, veh, but the raw file 'Sham+Veh interstitial.jpg' is named sham, veh." } };
+  const { container } = show(item);
+  expect(screen.getByRole("button", { name: /supplement file "Sham\+Veh interstitial\.jpg" from DataSheet1\.zip \(no PDF page\)/ })).toBeTruthy();
+  const line = container.querySelector<HTMLElement>('[data-testid="raw-label-check"]')!;
+  expect(line.textContent).toMatch(/^Authors' raw file \(DataSheet1\.zip\): The figure labels this panel ab, veh.*Not a clearance\.$/);
+  expect(line.style.color).toBe("var(--sev-impossible)");
+});
+
 test("a within-paper item gets neither the strip nor the cross-paper reasons", () => {
   const item = { ...crossItem(), kind: "within", papers: [{ dir: "PMC1" }], panels: [panel("PMC1"), panel("PMC1")] };
   const { container } = show(item);

@@ -157,7 +157,7 @@ export function ItemLayout({
   const onShownPdf = (b: ImagePdfBox) => b.paperDir === shownPanel?.paper_dir && b.documentPath === documentPath;
   // "show all on this PDF": every finding of this paper, one colour per pair.
   const manyFindings = (item.paper_findings?.total ?? 0) > 1;
-  const paperAll = usePaperPdfBoxes(project, selection, item, pdfMatches, showAll && manyFindings && !!pdfUrl);
+  const paperAll = usePaperPdfBoxes(project, selection, item, pdfMatches, panelSizes, showAll && manyFindings && !!pdfUrl);
   const matchBoxes = showAll && manyFindings && !paperAll.loading && !paperAll.error
     ? paperAll.boxes.filter(onShownPdf) : pdfMatches.filter(onShownPdf);
   // Carries `method`, so a page-only image placement reads "Figure on

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { getJson } from "@/lib/getJson";
 import { filterQuery, paperFilter } from "@/lib/images/filters";
 import { imagePdfBoxes, type ImagePdfBox } from "@/lib/imagePdfBoxes";
-import { paperPdfBoxes } from "@/lib/paperPdfBoxes";
+import { paperPdfBoxes, withRotationArrows } from "@/lib/paperPdfBoxes";
 import { mediaUrl, type Feed, type Item } from "@/app/images/lib";
 import { prefetchItem } from "@/app/images/useFeed";
 
@@ -25,7 +25,8 @@ function decodedSize(src: string): Promise<[number, number] | null> {
  *  decoded for the pixel frame the measurements are in, as on its own page.
  *  The open item uses the boxes already computed for it (its decoded sizes and
  *  printed orientation). Off: nothing. */
-export function usePaperPdfBoxes(project: string, run: string, item: Item, own: ImagePdfBox[], enabled: boolean) {
+export function usePaperPdfBoxes(project: string, run: string, item: Item, own: ImagePdfBox[],
+                                 ownSizes: ([number, number] | null)[], enabled: boolean) {
   const dir = item.paper?.dir || "";
   const key = enabled && dir ? JSON.stringify([project, run, dir]) : "";
   const [state, setState] = useState<State | null>(null);
@@ -49,7 +50,7 @@ export function usePaperPdfBoxes(project: string, run: string, item: Item, own: 
         const sib = await prefetchItem(project, run, id);
         if (!sib) return;
         const sizes = await Promise.all(sib.panels.map(p => p.image ? decodedSize(mediaUrl(project, p.paper_dir, p.image)) : null));
-        byFinding.set(id, imagePdfBoxes(sib, sizes));
+        byFinding.set(id, withRotationArrows(sib, imagePdfBoxes(sib, sizes), sizes));
       }));
       if (!live) return;
       setOthers({ key, byFinding });
@@ -62,6 +63,6 @@ export function usePaperPdfBoxes(project: string, run: string, item: Item, own: 
 
   if (!key || state?.key !== key) return { boxes: [] as ImagePdfBox[], findings: 0, loading: !!key, error: null };
   const all = new Map(others?.key === key ? others.byFinding : []);
-  all.set(item.id, own); // the open finding, from its own page's computation
+  all.set(item.id, withRotationArrows(item, own, ownSizes)); // the open finding, from its own page's computation
   return { boxes: state.loading ? [] : paperPdfBoxes(all), findings: Math.max(state.findings, all.size), loading: state.loading, error: state.error };
 }

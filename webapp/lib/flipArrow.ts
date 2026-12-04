@@ -80,7 +80,7 @@ export function flipArrow(points: Point[], direction?: FlipDirection): Point[] {
   ];
 }
 export const FLIP_LABEL =
-  "Arrows mark a reflected (mirrored) match and show its orientation, not copying direction";
+  "Arrows show the match's orientation (reflected, or rotated under \"show all on this PDF\"), not copying direction";
 export function appendFlipArrow(
   svg: SVGElement,
   points: Point[],

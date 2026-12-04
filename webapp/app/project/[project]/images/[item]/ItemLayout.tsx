@@ -57,6 +57,7 @@ import {
 } from "@/app/images/lib";
 import type { ItemData } from "./useItemData";
 import { usePaperPdfBoxes } from "./usePaperPdfBoxes";
+import { withOrientationMarkers } from "@/lib/paperPdfBoxes";
 
 const LEFT_KEY = "metascience.images.split.left.v2";
 const TOP_KEY = "metascience.images.split.top";
@@ -158,8 +159,11 @@ export function ItemLayout({
   // "show all on this PDF": every finding of this paper, one colour per pair.
   const manyFindings = (item.paper_findings?.total ?? 0) > 1;
   const paperAll = usePaperPdfBoxes(project, selection, item, pdfMatches, panelSizes, showAll && manyFindings && !!pdfUrl);
+  // One finding's overlay takes the same orientation arrows as "show all"
+  // (drawn only near a half-turn), in place of the flip arrow.
+  const ownMarked = useMemo(() => withOrientationMarkers(item, pdfMatches, panelSizes), [item, pdfMatches, panelSizes]);
   const matchBoxes = showAll && manyFindings && !paperAll.loading && !paperAll.error
-    ? paperAll.boxes.filter(onShownPdf) : pdfMatches.filter(onShownPdf);
+    ? paperAll.boxes.filter(onShownPdf) : ownMarked.filter(onShownPdf);
   // Carries `method`, so a page-only image placement reads "Figure on
   // p. N" in the pane rather than the numeric-token sentence.
   const locator = buildPaneLocator(paneTargets);

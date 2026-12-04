@@ -30,8 +30,16 @@ export function paperPdfBoxes(byFinding: Map<string, ImagePdfBox[]>): ImagePdfBo
   });
 }
 
-/** Turns smaller than this get no arrow: the boxes already read as upright. */
-export const MIN_ROTATION_DEG = 5;
+/** Only a match turned close to a half-turn gets arrows (Dan, 2026-12-03,
+ *  ijms20081951 IMGDUP-17): the detector's angle, read in [0, 360), must lie
+ *  in [170, 210] degrees. Upright, quarter-turned, slightly tilted and
+ *  plain left-right mirrored matches get none. */
+export const ARROW_ROTATION_RANGE_DEG: readonly [number, number] = [170, 210];
+
+export function nearHalfTurn(deg: number): boolean {
+  const d = ((deg % 360) + 360) % 360;
+  return d >= ARROW_ROTATION_RANGE_DEG[0] && d <= ARROW_ROTATION_RANGE_DEG[1];
+}
 
 /** A's markers: one arrow near the left of the top edge, pointing right, for
  *  a rotation; for a reflection a second one near the right of the bottom
@@ -51,8 +59,8 @@ const snap = ([x, y]: Axis): Axis => (Math.abs(x) >= Math.abs(y) ? [x < 0 ? -1 :
  *  nearest right-angle turn or mirror of it; B drawn as A's box carried
  *  through an off-axis turn (`rotatedMatchB`, decided by `sizeB` as in
  *  `imagePdfBoxes`) already follows A's axes and takes A's markers as they
- *  are. Clones, whose region corners have no fixed order, and upright,
- *  unreflected pairs get none. */
+ *  are. Clones, whose region corners have no fixed order, and pairs not
+ *  turned near 180 degrees (`nearHalfTurn`) get none. */
 export function orientationMarkers(item: Item, side: number, sizeB: [number, number] | null): Marker[] {
   if (item.detector_kind === "intra_panel_clone" || (side !== 0 && side !== 1)) return [];
   const ms = (item.measurements ?? {}) as Record<string, unknown>;
@@ -63,7 +71,7 @@ export function orientationMarkers(item: Item, side: number, sizeB: [number, num
   // Images of A's x and y axes, in B's coordinates as the detector stored them.
   let [xa, ya] = m ? [[m[0], m[1]], [m[2], m[3]]] as Axis[] : [[Math.cos(r), Math.sin(r)], [-Math.sin(r), Math.cos(r)]] as Axis[];
   if (!m && deg === null && !flip) return [];
-  if (!flip && Math.abs((Math.atan2(xa[1], xa[0]) * 180) / Math.PI) < MIN_ROTATION_DEG) return [];
+  if (!nearHalfTurn((Math.atan2(xa[1], xa[0]) * 180) / Math.PI)) return [];
   const base = flip ? REFLECTION_MARKERS : ROTATION_MARKERS;
   if (side === 0 || (sizeB && rotatedMatchB(ms, sizeB))) return base;
   // A pair's affine is in MIRRORED-B coordinates when flip is set.
@@ -78,7 +86,8 @@ export function orientationMarkers(item: Item, side: number, sizeB: [number, num
 }
 
 /** `boxes` (one finding's, from `imagePdfBoxes`) with its orientation markers
- *  in place of the flip arrow. The side is read from the tid (`:a:` / `:b:`);
+ *  in place of the flip arrow, on the PDF overlay of one finding and under
+ *  "show all on this PDF" alike. The side is read from the tid (`:a:` / `:b:`);
  *  a clone keeps its flip arrows. */
 export function withOrientationMarkers(item: Item, boxes: ImagePdfBox[], sizes: ([number, number] | null)[]): ImagePdfBox[] {
   if (item.detector_kind === "intra_panel_clone") return boxes;

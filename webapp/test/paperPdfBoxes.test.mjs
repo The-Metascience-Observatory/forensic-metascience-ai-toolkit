@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { naturalSort, PAIR_COLORS, paperPdfBoxes, orientationMarkers, withOrientationMarkers } from "../lib/paperPdfBoxes.ts";
+import { naturalSort, PAIR_COLORS, paperPdfBoxes, orientationMarkers, withOrientationMarkers, nearHalfTurn } from "../lib/paperPdfBoxes.ts";
 
 const box = (id, side, extra = {}) => ({
   page: 3, tid: `${id}:${side}:0`, paperDir: "d", documentPath: "p.pdf",
@@ -37,18 +37,22 @@ describe("orientation markers under show all", () => {
     expect(round(orientationMarkers(it, 1, [100, 100]))).toEqual([{ at: [0.75, 1], dir: [-1, 0] }]);
   });
 
-  it("a quarter-turn puts B's arrow on a side edge, pointing down", () => {
-    expect(round(orientationMarkers(pair({ affine: turn(90) }), 1, [100, 100]))).toEqual([{ at: [1, 0.25], dir: [0, 1] }]);
+  it("draws arrows only for a turn in [170, 210] degrees", () => {
+    expect([169, 170, 180, 210, 211, -170, -150, 0, 90, 30].map(nearHalfTurn))
+      .toEqual([false, true, true, true, false, true, true, false, false, false]);
+    expect(orientationMarkers(pair({ affine: turn(90) }), 1, [100, 100])).toEqual([]);
+    expect(orientationMarkers(pair({ affine: turn(150) }), 0, [100, 100])).toEqual([]);
+    expect(orientationMarkers(pair({ affine: turn(195) }), 0, [100, 100])).toEqual(A1);
   });
 
-  it("a left-right mirror shows arrows on top and bottom, turned round", () => {
-    const it = pair({ affine: turn(0), flip: true }); // affine in mirrored-B coordinates
+  it("a plain left-right mirror gets no arrows", () => {
+    expect(orientationMarkers(pair({ affine: turn(0), flip: true }), 0, [100, 100])).toEqual([]);
+    expect(orientationMarkers(pair({ affine: turn(0), flip: true }), 1, [100, 100])).toEqual([]);
+  });
+
+  it("an up-down mirror (mirror plus half-turn) shows arrows on top and bottom, swapped", () => {
+    const it = pair({ affine: turn(180), flip: true }); // affine in mirrored-B coordinates
     expect(orientationMarkers(it, 0, [100, 100])).toEqual(A2);
-    expect(round(orientationMarkers(it, 1, [100, 100]))).toEqual([{ at: [0.75, 0], dir: [-1, 0] }, { at: [0.25, 1], dir: [-1, 0] }]);
-  });
-
-  it("an up-down mirror swaps the arrows' edges", () => {
-    const it = pair({ affine: turn(180), flip: true });
     expect(round(orientationMarkers(it, 1, [100, 100]))).toEqual([{ at: [0.25, 1], dir: [1, 0] }, { at: [0.75, 0], dir: [1, 0] }]);
   });
 
@@ -63,7 +67,7 @@ describe("orientation markers under show all", () => {
   });
 
   it("B drawn as A's box carried through an off-axis turn takes A's markers", () => {
-    const it = pair({ affine: turn(36, 50, 10), inlier_box_a: [10, 10, 40, 40] });
+    const it = pair({ affine: turn(176, 50, 10), inlier_box_a: [10, 10, 40, 40] });
     expect(orientationMarkers(it, 1, [100, 100])).toEqual(A1);
   });
 

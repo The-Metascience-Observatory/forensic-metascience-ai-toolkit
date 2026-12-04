@@ -10,6 +10,13 @@ export const EXTRA_ALT = "Image added by the reviewer.";
 /** Where the publisher stores finding images; only these are fetched back. */
 export const IMAGE_URL = /^https:\/\/img\.metascienceobservatory\.org\/img\/[0-9a-f]{16,64}\.(png|gif)$/;
 
+/** The website's page id for a DOI, as the publisher names it
+ *  (`publication.paper_id`): lowercased, `/` as `--`, anything else odd as `_`. */
+export function pageIdForDoi(doi: string): string {
+  const d = doi.trim().toLowerCase().replace(/^(https?:\/\/)?(dx\.)?doi\.org\//, "").replace(/^doi:\s*/, "");
+  return d.replace(/\//g, "--").replace(/[^a-z0-9._()-]/g, "_");
+}
+
 /** A paper page id (`10.1186--s13014-020-01662-9`). */
 export const PAGE_ID = /^[\w.()-]{3,200}$/;
 
@@ -17,6 +24,8 @@ export type PublishedImage = { src: string; width: number; height: number; alt: 
 export type PublishedBlock = { kind: "text"; text: string } | { kind: "image"; index: number };
 export type PublishedEntry = {
   id: string; project: string; pubpeerUrl: string; submitted: string; displayFrom: string;
+  /** The day a person reviewed it (the copy-paste form's "reviewed on"). */
+  reviewed: string;
   /** The PubPeer comment (the page's one line). */
   comment: string;
   /** The write-up in order, images by index into `images`. */
@@ -59,9 +68,11 @@ export function entryForEdit(page: Json, projects: string[] = []): PublishedEntr
   const timeline = Array.isArray(page.timeline) ? page.timeline as Json[] : [];
   const posts = timeline.filter((t) => t.kind === "pubpeer_submitted");
   const post = posts.find((t) => str(t.url)) ?? posts[0];
+  const reviews = timeline.filter((t) => t.kind === "human_reviewed");
+  const review = reviews.find((t) => str(t.project) === str(entry.project)) ?? reviews[0];
   return {
     id: str(page.id), project: str(entry.project),
-    pubpeerUrl: str(post?.url), submitted: str(post?.date), displayFrom: str(entry.display_from),
+    pubpeerUrl: str(post?.url), submitted: str(post?.date), displayFrom: str(entry.display_from), reviewed: str(review?.date),
     comment: str(entry.one_line), blocks, images, figure,
   };
 }

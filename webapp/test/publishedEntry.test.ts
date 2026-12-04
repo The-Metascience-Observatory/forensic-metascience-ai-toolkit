@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { EXTRA_ALT, entryForEdit } from "../lib/publishedEntry";
+import { EXTRA_ALT, entryForEdit, pageIdForDoi } from "../lib/publishedEntry";
 
 const img = (h: string, ext = "png", alt = EXTRA_ALT) => ({ src: `https://img.metascienceobservatory.org/img/${h}.${ext}`, width: 10, height: 5, alt });
 const page = {
@@ -37,4 +37,11 @@ test("no PubPeer link yet: empty, so the editor can add one; unplaced images go 
 test("an image not in the website's own store is refused", () => {
   const bad = { ...page, entries: [{ ...page.entries[0], findings: [{ images: [{ ...img("x"), src: "https://evil.example/a.png" }] }] }] };
   assert.equal(entryForEdit(bad), null);
+});
+
+test("page ids follow the publisher's rule, and the reviewed day is read for the copy-paste form", () => {
+  assert.equal(pageIdForDoi("10.3389/FPHAR.2022.870699"), "10.3389--fphar.2022.870699");
+  assert.equal(pageIdForDoi("https://doi.org/10.1002/(SICI)1097:x<1>"), "10.1002--(sici)1097_x_1_");
+  const e = entryForEdit({ ...page, timeline: [{ kind: "human_reviewed", date: "2026-12-03", project: "authors-with-retractions-scan" }] })!;
+  assert.equal(e.reviewed, "2026-12-03");
 });

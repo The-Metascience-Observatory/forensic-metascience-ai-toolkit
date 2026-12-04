@@ -85,6 +85,7 @@ export async function compose(project: string, item: Item, groups: SummaryGroup[
     const sx = w / crop.width, sy = h / crop.height;
     boxes.push(...rendered[i].boxes.map(box => ({ ...box,
       points: box.points.map(([bx, by]) => [x + bx * sx, imageTop + by * sy] as [number, number]),
+      markerFrame: box.markerFrame?.map(([bx, by]) => [x + bx * sx, imageTop + by * sy] as [number, number]),
       limit: [x + box.limit[0] * sx, imageTop + box.limit[1] * sy,
         x + box.limit[2] * sx, imageTop + box.limit[3] * sy] as [number, number, number, number] })));
 

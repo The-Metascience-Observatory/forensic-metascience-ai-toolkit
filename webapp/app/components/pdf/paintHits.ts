@@ -140,8 +140,8 @@ export function paintFindings(slots: PageSlot[], { locator, label, severity, foc
     polygon.setAttribute("stroke-width", "2.8");
     polygon.setAttribute("vector-effect", "non-scaling-stroke");
     svg.appendChild(polygon);
-    appendFlipArrow(svg, box.points, box.color, box.flipDirection);
-    appendMarkerArrows(svg, box.points, box.color, box.markers);
+    appendFlipArrow(svg, box.markerFrame ?? box.points, box.color, box.flipDirection);
+    appendMarkerArrows(svg, box.markerFrame ?? box.points, box.color, box.markers);
     if (box.regionLabel && box.points.length) {
       const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
       const anchor = box.points.reduce((best, point) => point[1] < best[1] ? point : best);

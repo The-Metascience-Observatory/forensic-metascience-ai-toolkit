@@ -8,6 +8,6 @@ import type { ImagePdfBox } from "@/lib/imagePdfBoxes";
 export const TARGET_PX = 1600;
 export const MAX_CANVAS_PX = 12000;
 
-export type DrawnBox = Pick<ImagePdfBox, "points" | "color" | "flipDirection" | "regionLabel">;
+export type DrawnBox = Pick<ImagePdfBox, "points" | "color" | "flipDirection" | "regionLabel" | "markerFrame">;
 export type FigureBox = DrawnBox & { dashed?: boolean; limit: [number, number, number, number] };
 export type RenderedFigure = { canvas: HTMLCanvasElement; boxes: FigureBox[] };

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { boxCorners, drawFlipArrow, matchDirection } from "@/lib/flipArrow";
-import { DUPLICATION_COLORS } from "@/lib/imagePdfBoxes";
+import { DUPLICATION_COLORS, rotatedMatchRegions, type RotatedRegions } from "@/lib/imagePdfBoxes";
 
 import {
   type Box,
@@ -190,6 +190,15 @@ export function Comparator({
     return { m: null, guessed: true, boxBShown };
   }, [affine, boxA, boxB, isClone, regions, flip, imgB]);
 
+  /** A rotated match's overlap, the same pixels on both panels
+   *  (`rotatedMatchRegions`): the axis-aligned inlier boxes span both whole
+   *  panels at 27.8° on s13014-020-01662-9 IMGDUP-10 while the match covers
+   *  72% of A, and B's box carried into A ran off it. */
+  const turned = useMemo<RotatedRegions | null>(() => {
+    if (isClone || !imgB || !boxA) return null;
+    return rotatedMatchRegions({ affine, inlier_box_a: boxA, flip }, [imgB.width, imgB.height]);
+  }, [affine, boxA, flip, imgB, isClone]);
+
   useEffect(() => {
     if (mode !== "blink" || hold) return;
     const t = setInterval(() => setShowB((v) => !v), 1000 / Math.max(0.5, hz));
@@ -371,7 +380,31 @@ export function Comparator({
         c.restore();
         drawFlipArrow(c, q, color, direction, px);
       };
-      if (isClone && regions) {
+      const outline = (
+        c: CanvasRenderingContext2D,
+        px: number,
+        points: [number, number][],
+        frame: [number, number][] | null,
+        color: string,
+        direction: ReturnType<typeof matchDirection>,
+      ) => {
+        c.save();
+        c.lineWidth = (exportFrame ? GIF_LINE_PX : transformBoxes ? 2 : 8) / px;
+        c.strokeStyle = color;
+        c.setLineDash([]);
+        c.beginPath();
+        points.forEach(([X, Y], i) => (i ? c.lineTo(X, Y) : c.moveTo(X, Y)));
+        c.closePath();
+        c.stroke();
+        c.restore();
+        if (frame) drawFlipArrow(c, frame, color, direction, px);
+      };
+      if (turned && !isClone) {
+        // B's region carried into A's frame IS A's region: one outline.
+        const shownB = drawingMode === "blink" && drawingB;
+        outline(ctx, scale, turned.a, turned.frameA, shownB ? colorB : colorA,
+          matchDirection(orientation, shownB ? 1 : 0, isClone));
+      } else if (isClone && regions) {
         for (const [index, region] of regions.entries()) {
           const color = index === 0 ? RED : GREEN;
           const polygon = region.polygon;
@@ -433,9 +466,13 @@ export function Comparator({
           cb.clearRect(0, 0, cvB.width, cvB.height);
           cb.scale(sB, sB);
           cb.drawImage(imgB, 0, 0);
-          solid(cb, sB, boxBShown, colorB, matchDirection(orientation, 1, isClone));
-          if (transformBoxes)
-            mapped(cb, sB, boxA || null, m, RED, matchDirection(orientation, 0, isClone));
+          if (turned)
+            outline(cb, sB, turned.b, turned.frameB, colorB, matchDirection(orientation, 1, isClone));
+          else {
+            solid(cb, sB, boxBShown, colorB, matchDirection(orientation, 1, isClone));
+            if (transformBoxes)
+              mapped(cb, sB, boxA || null, m, RED, matchDirection(orientation, 0, isClone));
+          }
         }
       }
     },
@@ -446,6 +483,7 @@ export function Comparator({
       showB,
       alpha,
       transform,
+      turned,
       isClone,
       regions,
       fitScale,

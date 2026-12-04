@@ -3,7 +3,7 @@
  *  can be told apart (Dan, 2026-12-03, s12931-019-1071-5 IMGDUP-1..4). Pure. */
 import { fromAffine } from "./affine.ts";
 import type { Marker } from "./flipArrow.ts";
-import { rotatedMatchB, type ImagePdfBox } from "./imagePdfBoxes.ts";
+import { rotatedMatchRegions, type ImagePdfBox } from "./imagePdfBoxes.ts";
 import type { Item } from "./types/images.ts";
 
 /** Bright, mutually distinct on photographs and on white page. */
@@ -57,7 +57,7 @@ const snap = ([x, y]: Axis): Axis => (Math.abs(x) >= Math.abs(y) ? [x < 0 ? -1 :
  *  to the bottom right, pointing left (Dan, 2026-12-03, s12931-019-1071-5).
  *  B's box is axis-aligned in B's own frame, so the match is snapped to the
  *  nearest right-angle turn or mirror of it; B drawn as A's box carried
- *  through an off-axis turn (`rotatedMatchB`, decided by `sizeB` as in
+ *  through an off-axis turn (`rotatedMatchRegions`, decided by `sizeB` as in
  *  `imagePdfBoxes`) already follows A's axes and takes A's markers as they
  *  are. Clones, whose region corners have no fixed order, and pairs not
  *  turned near 180 degrees (`nearHalfTurn`) get none. */
@@ -73,7 +73,7 @@ export function orientationMarkers(item: Item, side: number, sizeB: [number, num
   if (!m && deg === null && !flip) return [];
   if (!nearHalfTurn((Math.atan2(xa[1], xa[0]) * 180) / Math.PI)) return [];
   const base = flip ? REFLECTION_MARKERS : ROTATION_MARKERS;
-  if (side === 0 || (sizeB && rotatedMatchB(ms, sizeB))) return base;
+  if (side === 0 || (sizeB && rotatedMatchRegions(ms, sizeB))) return base;
   // A pair's affine is in MIRRORED-B coordinates when flip is set.
   if (flip) { xa = [-xa[0], xa[1]]; ya = [-ya[0], ya[1]]; }
   const X = snap(xa), Y = snap(ya);

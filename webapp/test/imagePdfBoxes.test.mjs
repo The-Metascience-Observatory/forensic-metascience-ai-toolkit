@@ -74,8 +74,8 @@ test("imagePdfBoxes", async () => {
   console.log('Whole-image duplication: whole-panel box on both sides, no invented box for localized kinds');
 });
 
-test("a rotated match draws B as A's box turned through the measured transform", async () => {
-  const { largestBoxInside, rotatedMatchB } = await import('../lib/imagePdfBoxes.ts');
+test("a rotated match draws the same overlap on A and B", async () => {
+  const { largestBoxInside, rotatedMatchB, rotatedMatchRegions } = await import('../lib/imagePdfBoxes.ts');
   // ncomms13885 IMGDUP-53: rotation 36.2°, B's inlier box only its axis-aligned bounds.
   const ms = { affine: [[0.804935, -0.59006, 24.205333], [0.59006, 0.804935, -30.81991]],
     inlier_box_a: [132.4, 14.8, 425.9, 239.8], inlier_box_b: [56.4, 68.3, 342.4, 315.6], flip: false };
@@ -84,32 +84,46 @@ test("a rotated match draws B as A's box turned through the measured transform",
     transform: [450, 0, 0, 420, 0, 0], page_size: [600, 800], page_rotation: 0 };
   const panel = { paper_dir: 'paper', crop_box: null, placements: [pl] };
   const boxes = imagePdfBoxes({ id: 'r', panels: [panel, panel], measurements: ms }, [size, size]);
-  assert.deepEqual(boxes[0].points.map(p => p.map(v => Math.round(v * 10) / 10)), [[132.4, 14.8], [425.9, 14.8], [425.9, 239.8], [132.4, 239.8]]);
-  const b = boxes[1].points.map(p => p.map(v => Math.round(v)));
-  // A's box lands at (122, 59) (358, 232) (226, 413) (-11, 240); one corner is past B's left
-  // edge, so the box is trimmed on that side only: still a rectangle at the measured angle.
-  assert.equal(b.length, 4);
-  assert.ok(b.every(([x, y]) => x >= -0.5 && x <= 450 && y >= 0 && y <= 420));
-  assert.deepEqual(b[0], [133, 67]);
+  const toB = ([x, y]) => [0.804935 * x - 0.59006 * y + 24.205333, 0.59006 * x + 0.804935 * y - 30.81991];
+  // A's box lands at (122, 59) (358, 232) (226, 413) (-11, 240): one corner is past B's left
+  // edge, so A's box loses that corner on A and B's outline is A's carried through the match.
+  const a = boxes[0].points, b = boxes[1].points;
+  assert.equal(a.length, 5);
+  assert.equal(b.length, a.length);
+  a.forEach((p, i) => toB(p).forEach((v, k) => assert.ok(Math.abs(v - b[i][k]) < 1e-6, 'B is A carried')));
+  assert.ok(a.every(([x, y]) => x >= 132.4 - 1e-6 && x <= 425.9 + 1e-6 && y >= 14.8 - 1e-6 && y <= 239.8 + 1e-6));
+  assert.ok(b.every(([x, y]) => x >= -1e-6 && x <= 450 && y >= 0 && y <= 420));
   const turn = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
-  assert.ok(Math.abs(turn(boxes[1].points[0], boxes[1].points[1]) - 36.2) < 0.1, 'B is turned 36.2°');
-  // Near a right angle, and with no affine, B keeps its measured rectangle.
+  assert.ok(Math.abs(turn(b[0], b[1]) - turn(a[0], a[1]) - 36.2) < 0.1, 'B is turned 36.2°');
+  // The arrows' frame is the largest upright box inside A's outline, on both sides.
+  assert.equal(boxes[0].markerFrame.length, 4);
+  boxes[0].markerFrame.forEach((p, i) => toB(p).forEach((v, k) => assert.ok(Math.abs(v - boxes[1].markerFrame[i][k]) < 1e-6)));
+  // Near a right angle, and with no affine, both sides keep their measured rectangles.
   assert.equal(rotatedMatchB({ ...ms, affine: [[1, 0.005, 0], [-0.005, 1, 0]] }, size), null);
   assert.equal(rotatedMatchB({ ...ms, affine: [[0.01, -1, 400], [1, 0.01, 0]] }, size), null);
   assert.equal(rotatedMatchB({ ...ms, affine: undefined }, size), null);
-  // A box that fits is kept whole; one entirely off B has no part to draw.
+  // A box entirely off B has no overlap to draw.
+  assert.equal(rotatedMatchRegions({ ...ms, inlier_box_a: [1000, 1000, 1100, 1100] }, size), null);
   assert.deepEqual(largestBoxInside([2, 2, 8, 6], [1, 0, 0, 1, 0, 0], [20, 10]), [2, 2, 8, 6]);
   assert.equal(largestBoxInside([30, 30, 40, 40], [1, 0, 0, 1, 0, 0], [20, 10]), null);
 });
 
-test("a tilted box that runs off B keeps its length, trimming only the overrun", async () => {
-  const { rotatedMatchB } = await import('../lib/imagePdfBoxes.ts');
-  // pnasnexus pgae457 IMGDUP-12: rotation -10.1°, scale 0.914; A's box reaches y = 235 on a
-  // 318x215 panel. Shrinking about the centre cut the length to 68% (2026-11-30).
-  const q = rotatedMatchB({ affine: [[0.899865, 0.160582, 40.227215], [-0.160582, 0.899865, 150.464399]],
+test("a rotated match whose boxes span both panels outlines the overlap, not the panels", async () => {
+  const { rotatedMatchRegions } = await import('../lib/imagePdfBoxes.ts');
+  // s13014-020-01662-9 IMGDUP-10 (2026-12-04): rotation 27.8°, both inlier boxes span their
+  // whole panels (454x236, 455x233). A's whole box beside a trimmed B rectangle marked two
+  // different regions, and the rectangle covered 31% of A; the panels share 72% of A.
+  const r = rotatedMatchRegions({ affine: [[0.884357, -0.466509, 87.077465], [0.466509, 0.884357, -56.851436]],
+    inlier_box_a: [6.8, 3.6, 431.9, 233.1], inlier_box_b: [5.6, 5, 448.4, 226.6], flip: false }, [455, 233]);
+  const area = (q) => Math.abs(q.reduce((s, p, i) => { const n = q[(i + 1) % q.length]; return s + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2;
+  assert.ok(Math.abs(area(r.a) / (454 * 236) - 0.72) < 0.01, 'the overlap, 72% of A');
+  assert.ok(Math.abs(area(r.b) / area(r.a) - 1) < 0.001, 'B outlines the same area (scale 1.000)');
+  assert.ok(r.b.every(([x, y]) => x >= -1e-6 && x <= 455 + 1e-6 && y >= -1e-6 && y <= 233 + 1e-6), 'B stays on its panel');
+  // pnasnexus pgae457 IMGDUP-12 (2026-11-30): A's box runs off B's 318x215 panel; the outline
+  // keeps the box's full length and loses only the overrun.
+  const q = rotatedMatchRegions({ affine: [[0.899865, 0.160582, 40.227215], [-0.160582, 0.899865, 150.464399]],
     inlier_box_a: [13.7, 6.4, 286.4, 96.2], flip: false }, [318, 215]);
-  const side = (p, r) => Math.hypot(r[0] - p[0], r[1] - p[1]);
-  assert.ok(Math.abs(side(q[0], q[1]) - 272.7 * 0.914) < 1, 'full length kept');
-  assert.ok(side(q[0], q[3]) < 89.8 * 0.914 && side(q[0], q[3]) > 55, 'height trimmed, not collapsed');
-  assert.ok(q.every(([x, y]) => x >= 0 && x <= 318 && y >= 0 && y <= 215.001));
+  const xs = q.a.map(p => p[0]);
+  assert.ok(Math.min(...xs) <= 13.7 + 1e-6 && Math.max(...xs) >= 286.4 - 1e-6, 'full length kept');
+  assert.ok(q.b.every(([x, y]) => x >= -1e-6 && x <= 318 && y >= -1e-6 && y <= 215.001));
 });

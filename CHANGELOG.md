@@ -9,6 +9,19 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-12-04 — a rotated match outlines the same overlap on A and B
+
+- **Image item comparator, PDF pane and summary figure** (`imagePdfBoxes.rotatedMatchRegions`):
+  for a match rotated off the axes, both sides now outline the overlap itself: the part of
+  A's inlier box that lands on B's panel through the measured transform, and that same
+  polygon carried to B. Before, A drew its whole inlier box while B drew the largest upright
+  rectangle of it that fit on B, turned, so the two outlines marked different regions; the
+  comparator drew both axis-aligned inlier boxes. On s13014-020-01662-9 IMGDUP-10 (rotation
+  27.8°) both inlier boxes spanned their whole panels, the panels share 72% of A, and the
+  B rectangle covered 31% of A. The flip and orientation arrows still sit on that upright
+  rectangle (`markerFrame`), since a clipped polygon's corners have no fixed order. Matches
+  within 1° of a right angle keep their rectangles, as before.
+
 ## [Unreleased] — 2026-12-02 — copy/paste groups on the paper review page
 
 - **Every copy/paste group is an issue on its paper's review page** (`workbench/copy_issues.py`), all on one page, with no image publication filter. Each opens the run's preserved spreadsheet beside it with the matched cells coloured: yellow the first copy, orange the second, blue a second-copy cell that differs by an edited digit. Runs and blocks are expanded from their recorded extents, so a 184-row run is shown whole although result.json lists 100 cells.

@@ -17,6 +17,9 @@ export type ImagePdfBox = {
   flipDirection?: FlipDirection;
   /** Orientation markers carried from A (show all on this PDF; `paperPdfBoxes`). */
   markers?: Marker[];
+  /** Ordered corners the flip and orientation arrows are placed along, when
+   *  `points` is a clipped polygon (a rotated match, `rotatedMatchRegions`). */
+  markerFrame?: [number, number][];
 };
 
 /** Detector pixels -> parent stream pixels -> unrotated PDF -> displayed PDF.
@@ -146,21 +149,51 @@ export function largestBoxInside(a: Box, toB: M, [w, h]: [number, number], steps
   return best;
 }
 
-/** B's region when the measured A -> B transform is rotated off the axes: A's
- *  box carried through that transform, in B's pixels as stored (un-mirrored),
- *  trimmed to the largest part that stays on B's panel (`largestBoxInside`).
- *  B's own `inlier_box_b` is only the axis-aligned bounds of its inliers, so it
- *  cannot show the turn (Dan, 2026-11-29, ncomms13885 IMGDUP-53, rotation
- *  36°). Null when the match is not rotated. */
-export function rotatedMatchB(ms: Record<string, unknown>, sizeB: [number, number]): [number, number][] | null {
+/** One rotated match's region on each side, in pixels as stored (B
+ *  un-mirrored). `a` is the part of A's inlier box that lands on B's panel
+ *  through the measured A -> B transform, and `b` is that same polygon carried
+ *  to B, so the two outlines mark the same pixels. `frameA` / `frameB` are the
+ *  largest upright box inside `a` (`largestBoxInside`) and its image on B: the
+ *  ordered corners the flip and orientation arrows are placed along, since a
+ *  clipped polygon's corners have no fixed order. */
+export type RotatedRegions = { a: Pt[]; b: Pt[]; frameA: Pt[] | null; frameB: Pt[] | null };
+
+/** The regions when the measured A -> B transform is rotated off the axes;
+ *  null otherwise. B's own `inlier_box_b` is only the axis-aligned bounds of
+ *  its inliers, so it cannot show the turn (Dan, 2026-11-29, ncomms13885
+ *  IMGDUP-53, rotation 36°), and A's is the same kind of bounds: on
+ *  s13014-020-01662-9 IMGDUP-10 (rotation 27.8°) both spanned their whole
+ *  panels while the panels share 72% of A. Drawing A's whole box beside B's
+ *  trimmed rectangle marked two different regions, and the rectangle covered
+ *  31% of A (2026-12-04), so both sides now draw the overlap itself. */
+export function rotatedMatchRegions(ms: Record<string, unknown>, sizeB: [number, number]): RotatedRegions | null {
   const m = fromAffine(ms.affine);
   const a = ms.inlier_box_a;
-  if (!m || !finite(a, 4)) return null;
+  if (!m || !finite(a, 4) || !finite(sizeB, 2) || sizeB.some((v) => v <= 0)) return null;
   const toB = toOriginalB(m, ms.flip === true, sizeB[0]);
   const deg = Math.abs((Math.atan2(m[1], m[0]) * 180) / Math.PI) % 90;
   if (Math.min(deg, 90 - deg) < ROTATED_DEG) return null;
+  const inv = invert(toB);
+  if (!inv) return null;
+  const [w, h] = sizeB;
+  const frame: Pt[] = [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => apply(inv, x, y));
+  const polygon = clipToBox(frame, a as Box).filter((p, i, all) => {
+    const q = all[(i + 1) % all.length];
+    return all.length < 2 || Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6;
+  });
+  if (polygon.length < 3) return null;
   const fit = largestBoxInside(a as Box, toB, sizeB);
-  return fit ? quadThrough(fit, toB) : null;
+  return {
+    a: polygon,
+    b: polygon.map(([x, y]) => apply(toB, x, y)),
+    frameA: fit ? quadThrough(fit, [1, 0, 0, 1, 0, 0]) : null,
+    frameB: fit ? quadThrough(fit, toB) : null,
+  };
+}
+
+/** B's outline of a rotated match (`rotatedMatchRegions`), or null. */
+export function rotatedMatchB(ms: Record<string, unknown>, sizeB: [number, number]): [number, number][] | null {
+  return rotatedMatchRegions(ms, sizeB)?.b ?? null;
 }
 
 /** Detector kinds whose match IS the whole panel: the same image placed twice
@@ -212,13 +245,19 @@ export function imagePdfBoxes(
             ? document.path
             : pl.document_path || panel.document?.path;
         if (!isPdfReference(documentPath) || !Number.isInteger(pl.page) || pl.page < 1) return;
-        const turned = !clone && !wholePanel && side === 1 ? rotatedMatchB(ms, size) : null;
+        // A rotated match draws the overlap on BOTH sides, so A and B mark
+        // the same pixels (`rotatedMatchRegions`).
+        const sizeB = sizes[1];
+        const turned = !clone && !wholePanel && sizeB ? rotatedMatchRegions(ms, sizeB) : null;
+        const turnedSide = turned ? (side === 0 ? turned.a : turned.b) : null;
+        const turnedFrame = turned ? (side === 0 ? turned.frameA : turned.frameB) : null;
         const points =
           clone && Array.isArray(record.polygon)
             ? projectImagePolygon(panel, pl, size, record.polygon)
-            : turned
-              ? projectImagePolygon(panel, pl, size, turned)
+            : turnedSide
+              ? projectImagePolygon(panel, pl, size, turnedSide)
               : projectImageBox(panel, pl, size, box);
+        const markerFrame = turnedFrame ? projectImagePolygon(panel, pl, size, turnedFrame) : null;
         if (points)
           result.push({
             page: pl.page,
@@ -226,6 +265,7 @@ export function imagePdfBoxes(
             paperDir: panel.paper_dir,
             documentPath,
             points,
+            ...(markerFrame ? { markerFrame } : {}),
             flipDirection: reflected
               ? matchDirection(ms, clone ? regionIndex : side, clone)
               : undefined,

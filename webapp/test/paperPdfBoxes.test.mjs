@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { naturalSort, PAIR_COLORS, paperPdfBoxes, rotationDirection, withRotationArrows } from "../lib/paperPdfBoxes.ts";
+import { naturalSort, PAIR_COLORS, paperPdfBoxes, orientationMarkers, withOrientationMarkers } from "../lib/paperPdfBoxes.ts";
 
 const box = (id, side, extra = {}) => ({
   page: 3, tid: `${id}:${side}:0`, paperDir: "d", documentPath: "p.pdf",
@@ -21,42 +21,55 @@ describe("show all on this PDF", () => {
   });
 });
 
-describe("rotation arrows under show all", () => {
+describe("orientation markers under show all", () => {
   const pair = (measurements, kind = "orb_ransac") => ({ id: "within:d:IMGDUP-1", detector_kind: kind, measurements });
-  const turn = deg => {
+  const turn = (deg, e = 0, f = 0) => {
     const r = (deg * Math.PI) / 180;
-    return [[Math.cos(r), -Math.sin(r), 0], [Math.sin(r), Math.cos(r), 0]];
+    return [[Math.cos(r), -Math.sin(r), e], [Math.sin(r), Math.cos(r), f]];
   };
+  const round = ms => ms.map(({ at, dir }) => ({ at: at.map(v => Math.round(v * 100) / 100), dir: dir.map(v => v + 0) }));
+  const A1 = [{ at: [0.25, 0], dir: [1, 0] }];
+  const A2 = [{ at: [0.25, 0], dir: [1, 0] }, { at: [0.75, 1], dir: [1, 0] }];
 
-  it("a half-turn gives A and B opposite arrows", () => {
+  it("a half-turn carries A's top-left arrow to B's bottom right, pointing left", () => {
     const it = pair({ affine: turn(180) });
-    expect(rotationDirection(it, 0, [100, 100])).toBe(1);
-    expect(rotationDirection(it, 1, [100, 100])).toBe(-1);
+    expect(orientationMarkers(it, 0, [100, 100])).toEqual(A1);
+    expect(round(orientationMarkers(it, 1, [100, 100]))).toEqual([{ at: [0.75, 1], dir: [-1, 0] }]);
   });
 
-  it("a quarter-turn points B along its y axis", () => {
-    expect(rotationDirection(pair({ affine: turn(90) }), 1, [100, 100])).toBe(2);
-    expect(rotationDirection(pair({ affine: turn(-90) }), 1, [100, 100])).toBe(-2);
+  it("a quarter-turn puts B's arrow on a side edge, pointing down", () => {
+    expect(round(orientationMarkers(pair({ affine: turn(90) }), 1, [100, 100]))).toEqual([{ at: [1, 0.25], dir: [0, 1] }]);
+  });
+
+  it("a left-right mirror shows arrows on top and bottom, turned round", () => {
+    const it = pair({ affine: turn(0), flip: true }); // affine in mirrored-B coordinates
+    expect(orientationMarkers(it, 0, [100, 100])).toEqual(A2);
+    expect(round(orientationMarkers(it, 1, [100, 100]))).toEqual([{ at: [0.75, 0], dir: [-1, 0] }, { at: [0.25, 1], dir: [-1, 0] }]);
+  });
+
+  it("an up-down mirror swaps the arrows' edges", () => {
+    const it = pair({ affine: turn(180), flip: true });
+    expect(round(orientationMarkers(it, 1, [100, 100]))).toEqual([{ at: [0.25, 1], dir: [1, 0] }, { at: [0.75, 0], dir: [1, 0] }]);
   });
 
   it("falls back to rotation_deg when there is no affine", () => {
-    expect(rotationDirection(pair({ rotation_deg: 180 }), 1, null)).toBe(-1);
+    expect(round(orientationMarkers(pair({ rotation_deg: 180 }), 1, null))).toEqual([{ at: [0.75, 1], dir: [-1, 0] }]);
   });
 
-  it("draws nothing for an upright, reflected or clone match", () => {
-    expect(rotationDirection(pair({ affine: turn(2) }), 0, [100, 100])).toBeUndefined();
-    expect(rotationDirection(pair({ affine: turn(180), flip: true }), 1, [100, 100])).toBeUndefined();
-    expect(rotationDirection(pair({ affine: turn(180) }, "intra_panel_clone"), 0, [100, 100])).toBeUndefined();
+  it("draws nothing for an upright match or a clone", () => {
+    expect(orientationMarkers(pair({ affine: turn(2) }), 1, [100, 100])).toEqual([]);
+    expect(orientationMarkers(pair({}), 1, [100, 100])).toEqual([]);
+    expect(orientationMarkers(pair({ affine: turn(180) }, "intra_panel_clone"), 0, [100, 100])).toEqual([]);
   });
 
-  it("an off-axis turn drawn as A's carried box points B along x", () => {
-    const it = pair({ affine: [[...turn(36)[0].slice(0, 2), 50], [...turn(36)[1].slice(0, 2), 10]], inlier_box_a: [10, 10, 40, 40] });
-    expect(rotationDirection(it, 1, [100, 100])).toBe(1);
+  it("B drawn as A's box carried through an off-axis turn takes A's markers", () => {
+    const it = pair({ affine: turn(36, 50, 10), inlier_box_a: [10, 10, 40, 40] });
+    expect(orientationMarkers(it, 1, [100, 100])).toEqual(A1);
   });
 
-  it("keeps an existing flip arrow and reads the side from the tid", () => {
+  it("replaces the flip arrow with markers, reading the side from the tid", () => {
     const id = "within:d:IMGDUP-1", it = pair({ affine: turn(180) });
-    const out = withRotationArrows(it, [box(id, "a"), box(id, "b"), box(id, "b", { flipDirection: 2 })], [[100, 100], [100, 100]]);
-    expect(out.map(b => b.flipDirection)).toEqual([1, -1, 2]);
+    const out = withOrientationMarkers(it, [box(id, "a"), box(id, "b", { flipDirection: 1 })], [[100, 100], [100, 100]]);
+    expect(out.map(b => [b.flipDirection, round(b.markers)])).toEqual([[undefined, A1], [undefined, [{ at: [0.75, 1], dir: [-1, 0] }]]]);
   });
 });

@@ -1,5 +1,5 @@
 import { apply, fromAffine, invert, quadThrough, toOriginalB, type M } from "./affine.ts";
-import { matchDirection, type FlipDirection } from "./flipArrow.ts";
+import { matchDirection, type FlipDirection, type Marker } from "./flipArrow.ts";
 import { cropToParent, finite, isRect, matchRegions, unmirror } from "./geometry/project.ts";
 import type { Box, Crop, Size } from "./geometry/types.ts";
 import { isPdfReference, paneDocument } from "./paneDocument.ts";
@@ -15,6 +15,8 @@ export type ImagePdfBox = {
   color: string;
   regionLabel?: string;
   flipDirection?: FlipDirection;
+  /** Orientation markers carried from A (show all on this PDF; `paperPdfBoxes`). */
+  markers?: Marker[];
 };
 
 /** Detector pixels -> parent stream pixels -> unrotated PDF -> displayed PDF.

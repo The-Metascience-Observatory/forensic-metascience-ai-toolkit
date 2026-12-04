@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { getJson } from "@/lib/getJson";
 import { filterQuery, paperFilter } from "@/lib/images/filters";
 import { imagePdfBoxes, type ImagePdfBox } from "@/lib/imagePdfBoxes";
-import { paperPdfBoxes, withRotationArrows } from "@/lib/paperPdfBoxes";
+import { paperPdfBoxes, withOrientationMarkers } from "@/lib/paperPdfBoxes";
 import { mediaUrl, type Feed, type Item } from "@/app/images/lib";
 import { prefetchItem } from "@/app/images/useFeed";
 
@@ -50,7 +50,7 @@ export function usePaperPdfBoxes(project: string, run: string, item: Item, own: 
         const sib = await prefetchItem(project, run, id);
         if (!sib) return;
         const sizes = await Promise.all(sib.panels.map(p => p.image ? decodedSize(mediaUrl(project, p.paper_dir, p.image)) : null));
-        byFinding.set(id, withRotationArrows(sib, imagePdfBoxes(sib, sizes), sizes));
+        byFinding.set(id, withOrientationMarkers(sib, imagePdfBoxes(sib, sizes), sizes));
       }));
       if (!live) return;
       setOthers({ key, byFinding });
@@ -63,6 +63,6 @@ export function usePaperPdfBoxes(project: string, run: string, item: Item, own: 
 
   if (!key || state?.key !== key) return { boxes: [] as ImagePdfBox[], findings: 0, loading: !!key, error: null };
   const all = new Map(others?.key === key ? others.byFinding : []);
-  all.set(item.id, withRotationArrows(item, own, ownSizes)); // the open finding, from its own page's computation
+  all.set(item.id, withOrientationMarkers(item, own, ownSizes)); // the open finding, from its own page's computation
   return { boxes: state.loading ? [] : paperPdfBoxes(all), findings: Math.max(state.findings, all.size), loading: state.loading, error: state.error };
 }

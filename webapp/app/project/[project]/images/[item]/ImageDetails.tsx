@@ -6,6 +6,7 @@ import { useItem } from "@/app/images/useFeed";
 import { ReviewJudgments } from "@/app/CacheStatus";
 import { ContentSupport } from "./ContentSupport";
 import { evidenceLabel, fmt, renditionLines, verdictLabel, type Item } from "@/app/images/lib";
+import { SignalChip } from "@/app/images/SignalChip";
 const MEASURE_LABELS: Record<string, string> = {
   matched_frac: "Match bounding-box area / candidate B area",
   matched_frac_a: "Match bounding-box area / candidate A area",
@@ -108,6 +109,27 @@ export function ImageDetails({
             <li key={i}>{error}</li>
           ))}
         </ul>
+      )}
+      {item.signal && (
+        <div data-signal-details>
+          <h3 style={h3}>Priority <SignalChip signal={item.signal} /></h3>
+          <div className="muted" style={{ fontSize: 11 }}>
+            {item.signal.band === "unscored"
+              ? "The priority model cannot score this item; it is read between P2 and P3, never last."
+              : <>Signal {item.signal.signal ?? "?"} (P(true issue) {item.signal.p?.toFixed(2)}, calibrated on the
+                 labelled training mix) · concern {item.signal.concern ?? "?"}. A reading order, not a judgment.</>}
+          </div>
+          {!!item.signal.reasons?.length && (
+            <ul style={ul}>{item.signal.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+          )}
+          {item.signal.model_sha256 && (
+            <div className="muted mono" style={{ fontSize: 10 }}
+                 title={item.signal.missing?.length ? `Not measured for this item: ${item.signal.missing.join(", ")}` : undefined}>
+              model {item.signal.model_sha256.slice(0, 12)} · features v{item.signal.feature_version ?? "?"}
+              {item.signal.missing?.length ? ` · ${item.signal.missing.length} features unmeasured` : ""}
+            </div>
+          )}
+        </div>
       )}
       <h3 style={h3}>Rank {item.rank.score}</h3>
       <ul style={ul}>

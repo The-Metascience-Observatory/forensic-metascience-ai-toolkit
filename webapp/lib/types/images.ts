@@ -152,6 +152,11 @@ export type Item = {
   decision: Decision | null;
   /** Queue rows only: the distinct categories of the item's model opinions. */
   model_opinions?: string[];
+  /** The review signal (image package `review_signal`): a priority band and
+   *  the model's calibrated P(true issue). It orders the queue and hides
+   *  nothing. Null on a store nobody has scored; `unscored` for an item the
+   *  model cannot score. The item page adds the reasons and model sha. */
+  signal?: ReviewSignal | null;
   /** Cross-paper re-use scan only; both absent on older cross items. */
   cross_context?: CrossContext | null;
   model_triage?: ModelTriage[] | null;
@@ -227,6 +232,9 @@ export type Feed = {
   /** Items per model-opinion category GIVEN the other filters; an item with
    *  two categories counts under both. Empty on a store without the column. */
   model_opinion_counts?: Record<string, number>;
+  /** Items per priority band GIVEN the other filters; absent on a store
+   *  nobody has scored (unknown, not zero). */
+  signal_band_counts?: Partial<Record<SignalBand, number>>;
   selection?: string; runs?: RunOption[]; coverage?: {runs:number;states:Record<string,number>};
   latest_info?: LatestInfo;
   refresh_needed?: boolean; refresh_error?: string;
@@ -274,9 +282,25 @@ export type Filter = { text_context?: "exclude" | "include" | "only"; verdict: "
                        /** Model-opinion categories (`model_triage`): an item passes when ANY
                         *  of its categories is listed; `not_screened` is one of the choices.
                         *  Empty = no restriction (unlike `judgments`, where empty is none). */
-                       model_opinions?: string[] };
+                       model_opinions?: string[];
+                       /** Priority band (`signal`); "all" disables the filter. */
+                       band?: "all" | SignalBand };
 
-export type QueueSort = "triage" | "score" | "paper" | "decision" | "year";
+export type QueueSort = "triage" | "signal" | "score" | "paper" | "decision" | "year";
+
+export type SignalBand = "P1" | "P2" | "unscored" | "P3" | "P4";
+
+export type ReviewSignal = {
+  band: SignalBand;
+  /** Calibrated P(true issue) on the training mix; null when unscored. */
+  p: number | null;
+  signal?: "strong" | "moderate" | "weak" | null;
+  concern?: "high" | "moderate" | "low";
+  reasons?: string[];
+  model_sha256?: string;
+  feature_version?: number;
+  missing?: string[];
+};
 
 export type VideoJob = {
   status: "idle" | "queued" | "running" | "ready" | "failed";

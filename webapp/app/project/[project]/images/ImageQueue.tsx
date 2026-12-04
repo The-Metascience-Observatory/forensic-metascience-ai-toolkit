@@ -12,7 +12,8 @@ import { BULK_REASONS, useBulkReview } from "./useBulkReview";
 import { useQueueKeyboard } from "./QueueKeyboard";
 import { QueueThumbnailCell, type HoverTarget } from "./QueueThumbnail";
 import { modelOpinionOptions, modelOpinionSummary, triageCategoryLabel } from "@/lib/images/crossContext";
-import { toggleModelOpinion } from "@/lib/images/filters";
+import { SIGNAL_BANDS, toggleModelOpinion } from "@/lib/images/filters";
+import { SignalChip } from "@/app/images/SignalChip";
 
 import {
   DEFAULT_FILTER, FIGURE_SPANS, type Filter, itemHref, decisionLabel,
@@ -198,11 +199,23 @@ export function ImageQueue({ project, projectName }: {
           {filter.spot_check && <> · seed <input aria-label="Spot-check seed" value={filter.spot_check} size={4}
             onChange={(e) => setF({ spot_check: e.target.value.trim() || "1" })} /></>}
         </label>
-        <label title="Queue order. Triage is the shared ranking rule: groups an adjudicator cleared, then groups whose unaligned control was measured and failed (lookalikes), sort after every other group; within that, the verdict tier, the rank score and the inlier count. Rank score is the bare score.">
+        <label title="Queue order. Priority (the default) reads P1 first: bands from a model trained on your decisions (signal) and rules for how serious reuse would be if real (concern); unscored items sit between P2 and P3; ties fall back to triage. On a project nobody has scored it is the triage order. Triage is the shared ranking rule: groups an adjudicator cleared, then groups whose unaligned control was measured and failed (lookalikes), sort after every other group; within that, the verdict tier, the rank score and the inlier count. Rank score is the bare score.">
           order{" "}
           <select aria-label="Queue order" value={queueSortOf(filter)}
                   onChange={(e) => { const sort = e.target.value as Filter["sort"] & string; setF({ sort, direction: queueSortFirst(queueSortOf({ sort })) }); }}>
             {QUEUE_SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label title="Priority band from the review signal: P1 = strong signal and serious if real ... P4 = weakest. Unscored = the model cannot score the item (an unfamiliar kind, or a project not scored yet); it is never treated as low. A band only orders reading: nothing is hidden or cleared by it. Counts show how many items each choice would leave GIVEN the other filters.">
+          Priority{" "}
+          <select aria-label="Priority band" value={filter.band || "all"}
+                  onChange={(e) => setF({ band: e.target.value as Filter["band"] })}>
+            <option value="all">all</option>
+            {SIGNAL_BANDS.map(([value, label]) => {
+              // No counts at all = a store nobody has scored: unknown, not zero.
+              const count = feed?.signal_band_counts ? feed.signal_band_counts[value] ?? 0 : undefined;
+              return <option key={value} value={value}>{label}{count === undefined ? "" : ` (${count.toLocaleString()})`}</option>;
+            })}
           </select>
         </label>
         <label title="A LOOKALIKE is a group whose unaligned control was MEASURED and failed: the same two panels agree about as well unaligned as aligned, so the agreement is not specific to the recovered transform -- generic resemblance rather than shared pixels. Also set for a single channel matched to a merge containing it across two figures. It never changes the score, only the sort order. A group whose control was never measured is NOT a lookalike: absence of a measurement is not a failed measurement, and the control is only measured when exhibits are rendered. Counts show how many items each choice would leave GIVEN the other filters.">
@@ -323,6 +336,12 @@ export function ImageQueue({ project, projectName }: {
                 <input ref={selectAll} type="checkbox" aria-label="Select all loaded rows" checked={allChecked}
                   disabled={saving || !rows.length} onChange={toggleAll} /> #
               </label></th><th style={th}></th>
+              <th style={th} aria-sort={queueAriaSort(filter, "signal")}>
+                <button type="button" className="sort-th" onClick={() => setF(cycleQueueSort(filter, "signal"))}
+                        title="Sort by priority: P1 first, unscored between P2 and P3, then P(true issue) within a band. Second click reverses.">
+                  priority{queueSortMark(filter, "signal")}
+                </button>
+              </th>
               <th style={th} aria-sort={queueAriaSort(filter, "score")}>
                 <button type="button" className="sort-th" onClick={() => setF(cycleQueueSort(filter, "score"))}
                         title="Sort by rank score">score{queueSortMark(filter, "score")}</button>
@@ -368,6 +387,7 @@ export function ImageQueue({ project, projectName }: {
                   </label></td>
                   <QueueThumbnailCell project={project} selection={selection} it={it} root={scrollHost}
                                       style={{ ...td, width: 140 }} onHover={setHover} />
+                  <td style={td}><SignalChip signal={it.signal} /></td>
                   <td style={td} title={it.rank.reasons.join("\n")}>
                     <b>{it.rank.score}</b>
                     {it.rank.lookalike && (

@@ -1,6 +1,15 @@
 /** The queue filter: its defaults, the figure-span and match-region vocabularies, and restoring a saved filter. Pure; split out of `app/images/lib.ts`, which re-exports it. */
-import { queueSortFirst, queueSortOf } from "@/lib/images/sort";
-import type { Item, FigureSpan, Filter, QueueSort } from "@/lib/types/images";
+import { DEFAULT_SORT, queueSortFirst, queueSortOf } from "@/lib/images/sort";
+import type { Item, FigureSpan, Filter, QueueSort, SignalBand } from "@/lib/types/images";
+
+/** Priority bands in reading order, with the wording the filter shows. */
+export const SIGNAL_BANDS: [SignalBand, string][] = [
+  ["P1", "P1 · strong signal, serious if real"],
+  ["P2", "P2"],
+  ["unscored", "Unscored"],
+  ["P3", "P3"],
+  ["P4", "P4 · weakest"],
+];
 
 /** Every finding of one paper folder: the folder as the search, and every
  *  other control widened, so the queue lists all N that the item bar's
@@ -39,13 +48,14 @@ export const DEFAULT_FILTER: Filter = {
   match_region: "all",
   region_max_percent: 80,
   q: "",
-  sort: "triage",
+  sort: DEFAULT_SORT,
   direction: "asc",
   undecided: false,
   judgments: ["issue", "unresolved", "missing"],
   model_opinions: [],
   spot_check: "",
   evidence: "all",
+  band: "all",
 };
 
 /** Restore only filters the queue can display and edit; retired controls must
@@ -114,6 +124,7 @@ export function restoreFilter(value: unknown): Filter {
         ? saved.evidence
         : "all",
     undecided: saved.undecided === true,
+    band: SIGNAL_BANDS.some(([value]) => value === saved.band) ? (saved.band as SignalBand) : "all",
     judgments,
     // Category names as the service stores them; anything else is dropped,
     // so a malformed saved value cannot become an invisible restriction.

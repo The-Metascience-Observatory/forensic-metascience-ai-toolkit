@@ -2,6 +2,7 @@
 import type { Decision, Item, Filter, QueueSort } from "@/lib/types/images";
 
 export const QUEUE_SORTS: [QueueSort, string][] = [
+  ["signal", "Priority (P1 first)"],
   ["triage", "Triage (cleared and lookalikes last)"],
   ["score", "Rank score"],
   ["paper", "Paper"],
@@ -9,8 +10,14 @@ export const QUEUE_SORTS: [QueueSort, string][] = [
   ["decision", "Decision"],
 ];
 
+/** The default order: the review signal's priority bands (P1 first, unscored
+ *  between P2 and P3), then the triage rule. On a project nobody has scored
+ *  every row is `unscored`, so this IS the triage order; a store without the
+ *  columns falls back to triage in the service. */
+export const DEFAULT_SORT: QueueSort = "signal";
+
 export function queueSortOf(f: Pick<Filter, "sort" | "direction">): QueueSort {
-  return QUEUE_SORTS.some(([key]) => key === f.sort) ? (f.sort as QueueSort) : "triage";
+  return QUEUE_SORTS.some(([key]) => key === f.sort) ? (f.sort as QueueSort) : DEFAULT_SORT;
 }
 
 export function queueDirectionOf(f: Pick<Filter, "sort" | "direction">): "asc" | "desc" {
@@ -19,10 +26,10 @@ export function queueDirectionOf(f: Pick<Filter, "sort" | "direction">): "asc" |
 }
 
 /** First click A→Z (paper), true issue first (decision) or high→low (score);
- *  second reverses; third restores the base order (triage, unless a queue
- *  without triage ranks passes its own).
- *  Score and year start high to low (newest paper first); triage starts at
- *  the most promising; paper and decision A to Z. */
+ *  second reverses; third restores the base order (priority, unless a queue
+ *  passes its own).
+ *  Score and year start high to low (newest paper first); priority and
+ *  triage start at the most promising; paper and decision A to Z. */
 export function queueSortFirst(key: QueueSort): "asc" | "desc" {
   return key === "score" || key === "year" ? "desc" : "asc";
 }
@@ -30,7 +37,7 @@ export function queueSortFirst(key: QueueSort): "asc" | "desc" {
 export function cycleQueueSort(
   filter: Pick<Filter, "sort" | "direction">,
   key: QueueSort,
-  base: QueueSort = "triage",
+  base: QueueSort = DEFAULT_SORT,
 ): Pick<Filter, "sort" | "direction"> {
   const first: "asc" | "desc" = queueSortFirst(key);
   if (queueSortOf(filter) !== key) return { sort: key, direction: first };

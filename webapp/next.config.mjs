@@ -30,6 +30,14 @@ const SECURITY_HEADERS = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    // The proxy (proxy.ts) reads every request first and, by default, keeps
+    // only 10 MB of a body: "add to website" with a few blink GIFs was cut
+    // off and the form could not be read ("expected multipart form data",
+    // Dan, 2026-12-04). The website routes take up to 12 images of 25 MB.
+    proxyClientMaxBodySize: "320mb",
+    cpus: 2,
+  },
   async headers() {
     const rules = [{ source: "/:path*", headers: SECURITY_HEADERS }];
     if (process.env.NODE_ENV === "production") {
@@ -63,7 +71,6 @@ const nextConfig = {
   // distDir or tsconfig outside the project folder.
   distDir: process.env.METASCIENCE_NEXT_DIST || ".next-review",
   typescript: { tsconfigPath: process.env.METASCIENCE_NEXT_TSCONFIG || "tsconfig.json" },
-  experimental: { cpus: 2 },
   // Next 16.4 `next dev` writes an AGENTS.md into the project; this repository
   // keeps its agent guidance in its own CLAUDE.md/AGENTS.md.
   agentRules: false,

@@ -116,8 +116,6 @@ export function ImageQueue({ project, projectName }: {
           ) : loading ? "loading the feed…" : "loading…"}
         </div>
         <div style={{ flex: 1 }} />
-        <Link prefetch={false} href={`/api/images?project=${encodeURIComponent(project)}&run=${encodeURIComponent(selection)}&format=csv`} style={{ fontSize: 12 }}
-           title="Every item with its rank, verdict and decision, one row each">export CSV</Link>
         <button type="button" onClick={() => load(true)} disabled={loading} style={{ fontSize: 12 }}
                 title="Synchronize shared records. No analysis or screening is run.">
           {loading ? "…" : "sync"}

@@ -9,6 +9,9 @@ test("the paper filter searches the folder and hides nothing else, and survives 
   assert.equal(f.verdict, "all");
   assert.equal(f.text_context, "include");
   assert.equal(f.undecided, false);
+  // Automatically cleared findings are not listed, as "(k/N)" does not count them.
+  assert.ok(!f.judgments?.includes("automatic_clearance"));
+  assert.ok(f.judgments?.includes("innocuous") && f.judgments.includes("missing"));
   assert.deepEqual(restoreFilter(JSON.parse(JSON.stringify(f))), f);
 });
 

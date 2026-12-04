@@ -13,13 +13,15 @@ export const SIGNAL_BANDS: [SignalBand, string][] = [
 
 /** Every finding of one paper folder: the folder as the search, and every
  *  other control widened, so the queue lists all N that the item bar's
- *  "(k/N)" counts (Dan, 2026-12-01). The sort is the default. */
+ *  "(k/N)" counts (Dan, 2026-12-01). The sort is the default. Automatically
+ *  cleared findings are left out, as the count leaves them out (Dan,
+ *  2026-12-04). */
 export function paperFilter(dir: string): Filter {
   return {
     ...DEFAULT_FILTER,
     q: dir,
     text_context: "include",
-    judgments: ["issue", "unresolved", "innocuous", "automatic_clearance", "missing", "legacy"],
+    judgments: ["issue", "unresolved", "innocuous", "missing", "legacy"],
   };
 }
 

@@ -322,6 +322,15 @@ export function ItemLayout({
                 Panel images could not be served: {panelErrors.join("; ")}
               </p>
             )}
+            {item.raw_label_check?.sentence && (
+              <p className="muted" data-testid="raw-label-check"
+                 style={{ margin: "2px 0 4px", fontSize: 12,
+                          color: item.raw_label_check.status === "labels_differ" ? "var(--sev-impossible)" : undefined }}
+                 title={item.raw_label_check.same_label_files?.length
+                   ? `Same printed labels: ${item.raw_label_check.same_label_files.join(", ")}` : undefined}>
+                Authors&apos; raw file{item.raw_label_check.extracted_from ? ` (${item.raw_label_check.extracted_from})` : ""}: {item.raw_label_check.sentence} Not a clearance.
+              </p>
+            )}
             {printed.notes.length > 0 && (
               <p className="muted" style={{ margin: "2px 0 4px", fontSize: 12 }}>
                 Shown as printed: {printed.notes.join("; ")}.{printed.raw ? ` Detector's reading on the stored pixels: ${printed.raw}.` : ""}
@@ -346,7 +355,11 @@ export function ItemLayout({
                       style={{ fontWeight: side === i ? 700 : 400 }}
                       title={i === 0 ? "a" : "B (shift+b)"}>
                 {"AB"[i]} · {p.paper_dir} {p.figure_label || "(no label)"}
-                {p.placements.length ? ` p. ${p.placements.map((x) => x.page).join(", ")}` : " · no page"}
+                {p.placements.length ? ` p. ${p.placements.map((x) => x.page).join(", ")}`
+                  : p.source_file ? ` · supplement file "${p.source_file.original_name}"`
+                    + (p.source_file.extracted_from ? ` from ${p.source_file.extracted_from}` : "")
+                    + " (no PDF page)"
+                  : " · no page"}
               </button>
             ))}
             <SummaryFigureLauncher project={project} item={item} boxes={pdfMatches} sizes={panelSizes} />
@@ -354,7 +367,7 @@ export function ItemLayout({
               <button type="button" aria-pressed={showAll} onClick={() => setShowAll(v => !v)}
                       style={showAll ? { fontWeight: 700 } : undefined}
                       title={showAll ? "Back to this finding's boxes only"
-                        : `Draw the boxes of all ${item.paper_findings?.total} findings from this paper on the PDF, one colour per pair, labelled with the finding number (2A, 2B)`}>
+                        : `Draw the boxes of all ${item.paper_findings?.total} findings from this paper on the PDF, one colour per pair`}>
                 {showAll && paperAll.loading ? "loading all…" : "show all on this PDF"}
               </button>
             )}

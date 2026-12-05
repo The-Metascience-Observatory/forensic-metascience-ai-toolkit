@@ -7,8 +7,9 @@ import { useSplitPane } from "@/app/useSplitPane";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { citationParts, displayFirstAuthor, doiLink, pubpeerSearchLink }
+import { citationParts, displayFirstAuthor, doiLink, pmcLink, pubpeerSearchLink, pubpeerTitleSearchLink }
   from "@/lib/citation";
+import { renderInlineMarkup, stripInlineMarkup } from "@/lib/inlineMarkup";
 import { caughtUpHref, reviewHref, type NavRef } from "@/lib/nav";
 import { primaryJumpTarget, surfaceOf, type Target } from "@/lib/targets";
 import {
@@ -26,6 +27,8 @@ import { ReadmePane } from "./ReadmePane";
 import { FiguresPane } from "./FiguresPane";
 import { RepoActions, RepoSummary } from "./RepoSummary";
 import { SourcePane } from "./SourcePane";
+import { PaneCaption, ReuseSourcePane } from "./ReuseSourcePane";
+import { authorLine, reuseSource, type ReuseSource } from "@/lib/reuseSource";
 import { FigureScreenshot } from "./FigureScreenshot";
 import { figureShotPages, groupShotPages } from "@/lib/vectorFigure";
 import type { OtherBox } from "@/app/components/pdf/paintHits";
@@ -46,6 +49,7 @@ const SPLIT_KEY = "metascience.split";
 const SIDE_PANE_MIN = 180, PAPER_MIN = 240;
 /** The cell view / PDF split when the PDF sits beside a cell finding. */
 const PDF_SPLIT_KEY = "metascience.split.besidePdf";
+const REUSE_SPLIT_KEY = "metascience.split.reuse";
 
 export function Reviewer({ project, slug, dir }: {
   project: string; slug: string; dir?: string | null;
@@ -86,6 +90,8 @@ export function Reviewer({ project, slug, dir }: {
                                label: "Resize findings and source panes", storage: "local" });
   const pdfSplit = useSplitPane({ storageKey: PDF_SPLIT_KEY, axis: "x", def: 50, min: 20, max: 80,
                                   label: "Resize cell view and PDF panes", storage: "local" });
+  const reuseSplit = useSplitPane({ storageKey: REUSE_SPLIT_KEY, axis: "x", def: 50, min: 20, max: 80,
+                                    label: "Resize the two papers' PDF panes", storage: "local" });
   /** The reviewer hid the PDF beside cell findings (a standing preference). */
   const [pdfHidden, setPdfHidden] = useState(false);
   useEffect(() => {
@@ -230,6 +236,12 @@ export function Reviewer({ project, slug, dir }: {
                                 || (iss.extras as Record<string, unknown> | undefined)?.model_verdict === "concerning" }));
   }, [issues, review]);
 
+  // A data-reuse finding opens the EARLIER paper's PDF beside this one. Keyed
+  // on its content: the 30 s refresh hands back new issue objects, and a new
+  // locator object would scroll that pane back to the shared values.
+  const reuseKey = (() => { const r = reuseSource(issues[at] ?? null); return r ? JSON.stringify(r) : ""; })();
+  const reuse = useMemo<ReuseSource | null>(() => (reuseKey ? JSON.parse(reuseKey) : null), [reuseKey]);
+
   const goPaper = useCallback((next: NavRef | null | "caught-up") => {
     if (next === "caught-up") {
       window.location.href = caughtUpHref(project);
@@ -320,16 +332,33 @@ export function Reviewer({ project, slug, dir }: {
       <a key="doi" href={doi.href} target="_blank" rel="noreferrer">{doi.label}</a>,
     );
   }
-  const pubpeer = pubpeerSearchLink(rawDoi);
+  // No DOI (some journals never register one): the PMC page, from the
+  // record's PMCID or a folder named after it, and a PubPeer title search.
+  const pmc = doi ? null : pmcLink(
+    (typeof paper.pmcid === "string" && paper.pmcid) || (typeof paper.paper_id === "string" && paper.paper_id) || paper.dir);
+  if (pmc) {
+    byline.push(
+      <a key="pmc" href={pmc.href} target="_blank" rel="noreferrer" title="No DOI on record: the PMC article page">{pmc.label}</a>,
+    );
+  }
+  const pubpeer = pubpeerSearchLink(rawDoi) || pubpeerTitleSearchLink(typeof paper.title === "string" ? paper.title : null);
   if (pubpeer) {
     byline.push(
       <a key="pubpeer" href={pubpeer.href} target="_blank" rel="noreferrer"
-         title="Search PubPeer for this DOI. An empty result is not evidence the paper is clean.">
+         title={`Search PubPeer for this ${doi ? "DOI" : "title"}. An empty result is not evidence the paper is clean.`}>
         {pubpeer.label}
       </a>,
     );
   }
   if (reviewedLine) byline.push(reviewedLine);
+  // The reference line above this paper's PDF on a data-reuse finding.
+  const thisAuthors = authorLine(
+    (Array.isArray(paper.authors_list) ? paper.authors_list : [])
+      .map((a: { full?: string }) => (typeof a?.full === "string" ? a.full : "")).filter(Boolean).length
+      ? (paper.authors_list as { full?: string }[]).map((a) => String(a.full || ""))
+      : String(paper.authors || "").split(/,\s*/));
+  const thisCitation = [cite.journal, cite.loc, cite.year ? `(${cite.year})` : ""].filter(Boolean).join(" ");
+
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <header style={{
@@ -344,8 +373,8 @@ export function Reviewer({ project, slug, dir }: {
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontWeight: 600, fontSize: 13, overflow: "hidden",
                         textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-               title={paper.title || paper.paper_id}>
-            {paper.title || paper.paper_id}
+               title={stripInlineMarkup(paper.title) || paper.paper_id}>
+            {paper.title ? renderInlineMarkup(paper.title) : paper.paper_id}
           </div>
           <div className="muted" style={{ fontSize: 11, overflow: "hidden",
                                           textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -557,7 +586,38 @@ export function Reviewer({ project, slug, dir }: {
             </SidePane>
           )}
         <section className="split-right">
-          {besideSide ? (
+          {reuse ? (
+            <div className={`split${reuseSplit.dragging ? " dragging" : ""}`} ref={reuseSplit.containerRef}>
+              <section className="split-pane source-col" style={{ width: `${reuseSplit.pct}%` }}>
+                <PaneCaption who="This paper" authors={reuse.paperAuthors.length ? authorLine(reuse.paperAuthors) : thisAuthors} title={String(paper.title || "")}
+                             citation={thisCitation} doi={rawDoi} pmcid={reuse.paperPmcid || paper.dir} />
+                <div style={{ flex: 1, minHeight: 0 }}>
+                  <SourcePane
+                    project={project}
+                    slug={slug}
+                    dir={paper.dir}
+                    article={data.article}
+                    issue={current}
+                    locator={loc}
+                    extras={current?.extras}
+                    surface="pdf"
+                    canSwitch={false}
+                    onSurface={onSurface}
+                    focusTargetId={focusTargetId}
+                    jumpNonce={jumpSeq}
+                    otherBoxes={otherBoxes}
+                  sheetLayers={sheetLayers}
+                  />
+                </div>
+              </section>
+              <div {...reuseSplit.separatorProps} />
+              <section className="split-right">
+                <ReuseSourcePane project={project} dir={paper.dir} source={reuse}
+                                 label={current ? `F${current.priority ?? ""}` : ""}
+                                 severity={current?.severity as string | undefined} />
+              </section>
+            </div>
+          ) : besideSide ? (
             <div className={`split${pdfSplit.dragging ? " dragging" : ""}`} ref={pdfSplit.containerRef}>
               <section className="split-pane" style={{ width: `${pdfSplit.pct}%` }}>
                 <SourcePane

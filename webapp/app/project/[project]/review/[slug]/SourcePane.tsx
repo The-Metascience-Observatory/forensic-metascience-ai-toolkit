@@ -100,9 +100,9 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
   // Another finding's boxes are on the article's own PDF, not on a
   // supplement PDF this finding opens instead.
   const showOther = allBoxes && !(pdfArt?.found && pdfArt.relpath) ? otherBoxes : NO_OTHER;
-  const [revealError, setRevealError] = useState<string | null>(null);
-  const [revealing, setRevealing] = useState(false);
-  useEffect(() => { setRevealError(null); }, [project, dir]);
+  // Per PDF, not remembered: a new paper or file opens upright.
+  const [rotation, setRotation] = useState(0);
+  useEffect(() => { setRotation(0); }, [pdfUrl]);
   useEffect(() => {
     setZoom(parseStoredZoom(window.localStorage.getItem(ZOOM_KEY)));
   }, []);
@@ -131,7 +131,6 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
       className={`source-col${exhibit.dragging ? " dragging" : ""}`}
       ref={exhibit.containerRef}
     >
-      {revealError && <p role="alert" style={{color: "var(--sev-highly)", margin: 10}}>{revealError}</p>}
       {warning && surface !== "sheet" && (
         <div className="banner" style={{ margin: 10 }}>
           {warning}{" "}
@@ -224,24 +223,12 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
             </button>
             <button
               type="button"
-              disabled={revealing}
-              onClick={async () => {
-                const rel = (pdfArt?.found && pdfArt.relpath) || article?.pdf_relpath;
-                setRevealing(true); setRevealError(null);
-                try {
-                  const response = await fetch("/api/reveal", {
-                    method: "POST", headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ project, dir, f: rel || undefined }),
-                  });
-                  const result = await response.json();
-                  if (!response.ok || result.error) throw new Error(result.error || response.statusText);
-                } catch (error) { setRevealError(String(error)); }
-                finally { setRevealing(false); }
-              }}
-              title="Show this paper's folder in the file browser"
-              aria-label="Show this paper's folder in the file browser"
+              onClick={() => setRotation((r) => (r + 90) % 360)}
+              title={`Rotate the PDF 90° clockwise${rotation ? ` (now ${rotation}°)` : ""}`}
+              aria-label="Rotate the PDF 90 degrees clockwise"
+              aria-pressed={rotation !== 0}
             >
-              ⌂
+              ⟳
             </button>
           </PdfZoomControls>
         )}
@@ -329,6 +316,7 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
             otherBoxes={showOther}
             zoom={zoom}
             refitNonce={refitNonce}
+            rotation={rotation}
           />
         )}
         {surface === "xml" && article.html && (

@@ -548,6 +548,10 @@ PRODUCERS: tuple[str, ...] = (
     # metascience-observatory-rng-detector): its exporter writes one
     # track-only run per paper, `forensic_review_rng/`, run kind `rng_track`.
     "rng_track",
+    # rngdetect's data-reuse scan (numbers shared by papers with no common
+    # author): one track-only run per paper, `forensic_review_reuse/`, run kind
+    # `reuse_track`.
+    "reuse_track",
     # The harness sweeps that file findings (`grim_harness.finding_rows`,
     # 2026-10-18). Written by code from the tools agent's declarations, never
     # by a model, which is why it is not that agent's producer.
@@ -561,7 +565,7 @@ PRODUCERS: tuple[str, ...] = (
 #: `quarantine_reason` (spec section 4). Readers that treat track rows apart
 #: from the analysts' import this rather than keeping their own tuple.
 TRACK_PRODUCERS: tuple[str, ...] = ("image_track", "text_track", "raw_data_track",
-                                    "rng_track")
+                                    "rng_track", "reuse_track")
 
 #: The six fixed non-tool technique values (spec section 1.2). Everything else
 #: in the technique enum is DERIVED from `registry.SPECS` at load time, so a

@@ -43,7 +43,7 @@ from .core.prompts import TRACK_PRODUCERS
 
 #: Producers of separately distributed deterministic detectors that file their
 #: own run (`discovery.COMPONENT_RUN_KINDS`); `finding_tool` names the detector.
-COMPONENT_PRODUCERS = frozenset({"rng_track"})
+COMPONENT_PRODUCERS = frozenset({"rng_track", "reuse_track"})
 
 _WARRANT_LATE = {"field_norm", "", None}
 

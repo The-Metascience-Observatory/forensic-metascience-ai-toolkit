@@ -104,8 +104,23 @@ RNG_DECISIONS = (
     "artefact",
     "unsure",
 )
+# rngdetect's data-reuse scan (`reuse_track`): numbers identical in two papers
+# with no shared author. `true_issue`: the same numbers presented as different
+# populations, experiments or results; the benign explanations are quoting with
+# credit, the same public dataset, a publisher's production error, and an
+# artefact (not data: maps, logos, templates).
+REUSE_DECISIONS = (
+    "true_issue",
+    "undisclosed_reuse",
+    "quoted_with_credit",
+    "shared_public_data",
+    "publisher_error",
+    "artefact",
+    "unsure",
+)
 DECISIONS_BY_PRODUCER: dict[str, tuple[str, ...]] = {
     "rng_track": RNG_DECISIONS,
+    "reuse_track": REUSE_DECISIONS,
 }
 ALL_DECISIONS = frozenset(
     NUMERIC_DECISIONS + IMAGE_DECISIONS + LEGACY_DECISIONS

@@ -18,7 +18,7 @@ _BUNDLE_SUFFIX = "_bundle"
 #: review: their findings are shown with the review's, but they never supply
 #: the paper's verdict, latest run, numeric-channel state or worst severity.
 #: `rng_track` is the seeded-RNG detector's exporter (`forensic_review_rng/`).
-COMPONENT_RUN_KINDS = frozenset({"rng_track"})
+COMPONENT_RUN_KINDS = frozenset({"rng_track", "reuse_track"})
 
 #: Run kinds that never stand as the paper's review: partial pipelines
 #: (experiments) and component runs. Readers test membership here rather
@@ -91,6 +91,9 @@ def run_kind(doc: dict | None) -> str:
     if "rng_track" in ch and _state("tool_expert") != "ran" \
             and _state("image_forensics") != "ran":
         return "rng_track"
+    if "reuse_track" in ch and _state("tool_expert") != "ran" \
+            and _state("image_forensics") != "ran":
+        return "reuse_track"
     if _state("tool_expert") == "ran":
         return "full_review"
     if _state("image_forensics") == "ran":

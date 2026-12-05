@@ -131,6 +131,8 @@ def paper_state(events) -> dict:
         v = (e.get('extra') or {}).get('verdict')
         if v in PAPER_VERDICTS:
             latest[e.get('reviewer')] = {'reviewer': e.get('reviewer'), 'verdict': v, 'at': e.get('at')}
+            if e.get('note'):  # the reviewer's reasons, shown beside the verdict
+                latest[e.get('reviewer')]['note'] = e['note']
     verdicts = list(latest.values())
     kinds = {v['verdict'] for v in verdicts}
     out['verdicts'] = verdicts

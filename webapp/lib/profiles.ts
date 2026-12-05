@@ -4,7 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { settingsPath } from "./directory.ts";
-import { DEFAULT_DRAFT_MODEL, isModel, type DraftModel } from "./draftModel.ts";
+import {
+  DEFAULT_DRAFT_BACKEND, DEFAULT_DRAFT_MODEL, isBackend, isModel, type DraftBackend, type DraftModel,
+} from "./draftModel.ts";
 import { MAX_FOOTER_CHARS } from "./emailFooter.ts";
 import type { Reviewer } from "./directory.ts";
 
@@ -12,7 +14,7 @@ import type { Reviewer } from "./directory.ts";
  *  drafts, the model that writes their drafts), in `profiles.json` beside `settings.json`. A user is their
  *  signed-in email when hosted; locally, the reviewer name in the header,
  *  resolved to the directory's email when the directory lists it. */
-export interface Profile { email_footer: string; draft_model: DraftModel }
+export interface Profile { email_footer: string; draft_model: DraftModel; draft_backend: DraftBackend }
 
 export const profilesPath = (env: NodeJS.ProcessEnv = process.env) =>
   path.join(path.dirname(settingsPath(env)), "profiles.json");
@@ -38,6 +40,7 @@ export function readProfile(key: string | null, file = profilesPath()): Profile 
   return {
     email_footer: typeof p?.email_footer === "string" ? p.email_footer : "",
     draft_model: isModel(p?.draft_model) ? p.draft_model : DEFAULT_DRAFT_MODEL,
+    draft_backend: isBackend(p?.draft_backend) ? p.draft_backend : DEFAULT_DRAFT_BACKEND,
   };
 }
 
@@ -47,7 +50,10 @@ export function saveProfile(key: string, next: Partial<Profile>, file = profiles
   if (footer.length > MAX_FOOTER_CHARS) throw new Error(`The footer is longer than ${MAX_FOOTER_CHARS} characters`);
   if (next.draft_model !== undefined && !isModel(next.draft_model)) throw new Error("Unknown drafting model");
   const model = next.draft_model ?? (isModel(all[key]?.draft_model) ? all[key].draft_model : DEFAULT_DRAFT_MODEL);
-  all[key] = { ...all[key], email_footer: footer, draft_model: model };
+  if (next.draft_backend !== undefined && !isBackend(next.draft_backend)) throw new Error("Unknown drafting backend");
+  const backend = next.draft_backend
+    ?? (isBackend(all[key]?.draft_backend) ? all[key].draft_backend : DEFAULT_DRAFT_BACKEND);
+  all[key] = { ...all[key], email_footer: footer, draft_model: model, draft_backend: backend };
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(all, null, 2) + "\n", { mode: 0o600 });

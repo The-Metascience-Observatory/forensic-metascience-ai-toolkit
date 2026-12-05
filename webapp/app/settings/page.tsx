@@ -3,11 +3,14 @@
 import { useEffect, useState } from "react";
 
 import { readReviewer } from "@/app/ReviewerChip";
-import { DEFAULT_DRAFT_MODEL, MODELS, MODEL_LABEL, isModel, type DraftModel } from "@/lib/draftModel";
+import {
+  BACKENDS, BACKEND_LABEL, DEFAULT_DRAFT_BACKEND, DEFAULT_DRAFT_MODEL, MODELS, MODEL_LABEL, isBackend, isModel,
+  type DraftBackend, type DraftModel,
+} from "@/lib/draftModel";
 import { MAX_FOOTER_CHARS, footerParts } from "@/lib/emailFooter";
 import { errorMessage, getJson, postJson } from "@/lib/getJson";
 
-type Profile = { name: string; email_footer: string; draft_model?: DraftModel };
+type Profile = { name: string; email_footer: string; draft_model?: DraftModel; draft_backend?: DraftBackend };
 
 /** Each user's own settings: the model that writes their email and PubPeer
  *  drafts, and the footer that email drafts put under their name. */
@@ -18,6 +21,7 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [modelMsg, setModelMsg] = useState<string | null>(null);
+  const [backendMsg, setBackendMsg] = useState<string | null>(null);
 
   useEffect(() => {
     getJson<Profile>(`/api/profile?reviewer=${encodeURIComponent(readReviewer())}`)
@@ -46,6 +50,18 @@ export default function SettingsPage() {
     } catch (e) { setProfile(before); setErr(errorMessage(e)); }
   };
 
+  // Saved as soon as it is picked, like the model.
+  const pickBackend = async (b: string) => {
+    if (!isBackend(b) || !profile) return;
+    const before = profile;
+    setProfile({ ...profile, draft_backend: b }); setBackendMsg(null); setErr(null);
+    try {
+      const p = await postJson<Profile>("/api/profile", { reviewer: readReviewer(), draft_backend: b });
+      setProfile((cur) => (cur ? { ...cur, draft_backend: p.draft_backend } : cur));
+      setBackendMsg(`Saved. New drafts use: ${BACKEND_LABEL[b]}.`);
+    } catch (e) { setProfile(before); setErr(errorMessage(e)); }
+  };
+
   const preview = footerParts(footer);
   const dirty = profile !== null && footer !== profile.email_footer;
   return (
@@ -57,8 +73,8 @@ export default function SettingsPage() {
         <section className="settings-section">
           <h2 style={{ fontSize: 15, margin: "10px 0 4px" }}>Drafting model</h2>
           <p className="muted" style={{ marginTop: 0 }}>
-            The Claude model that writes your email and PubPeer drafts: through the Anthropic API,
-            or the claude CLI when the API has no key or fails (e.g. credit used up).
+            The Claude model that writes your email and PubPeer drafts (reached as chosen under
+            Drafting backend below).
           </p>
           <p style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <select aria-label="Drafting model" value={profile.draft_model || DEFAULT_DRAFT_MODEL}
@@ -66,6 +82,19 @@ export default function SettingsPage() {
               {MODELS.map((m) => <option key={m} value={m}>{MODEL_LABEL[m]}</option>)}
             </select>
             {modelMsg && <span className="muted" role="status">{modelMsg}</span>}
+          </p>
+          <h2 style={{ fontSize: 15, margin: "14px 0 4px" }}>Drafting backend</h2>
+          <p className="muted" style={{ marginTop: 0 }}>
+            How the model is reached: the Anthropic API (billed to the API key), the Claude Code CLI
+            (the machine&rsquo;s Claude Code login), or the API with the CLI as a fallback. The journal-contact
+            lookup uses the same choice.
+          </p>
+          <p style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <select aria-label="Drafting backend" value={profile.draft_backend || DEFAULT_DRAFT_BACKEND}
+                    onChange={(e) => void pickBackend(e.target.value)}>
+              {BACKENDS.map((b) => <option key={b} value={b}>{BACKEND_LABEL[b]}</option>)}
+            </select>
+            {backendMsg && <span className="muted" role="status">{backendMsg}</span>}
           </p>
         </section>
       )}

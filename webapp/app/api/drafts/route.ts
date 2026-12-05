@@ -42,7 +42,7 @@ export async function POST(req: Request) {
   const refused = await guard(req); if (refused) return refused;
   const body = await req.json().catch(() => ({})) as {
     project?: string; dir?: string; kind?: string; exclude?: unknown; reviewer?: string; image?: unknown;
-    blank?: boolean;
+    blank?: boolean; addressesOnly?: boolean;
   };
   const scoped = await guard(req, { project: body.project }); if (scoped) return scoped;
   if (!body.project || !body.dir || !isKind(body.kind)) {
@@ -86,8 +86,12 @@ export async function POST(req: Request) {
       exclude: Array.isArray(body.exclude) ? body.exclude.map(String) : [],
       // The model the user picked in Settings (Sonnet until they pick).
       model: profile.draft_model,
+      // API, CLI or API-then-CLI, as picked in Settings.
+      backend: profile.draft_backend,
       // From the image review page: the duplication on screen.
       image: imageFinding(body.image),
+      // "Get emails": the addresses and the citation line, no drafting.
+      addressesOnly: body.addressesOnly === true && body.kind === "email",
     }, detachedPython(pythonBin(), repoRoot(), pythonEnv()));
     return Response.json(await state(paperAbs));
   } catch (e) { return jsonError(e, /already being drafted/.test(String(e)) ? 409 : 400); }

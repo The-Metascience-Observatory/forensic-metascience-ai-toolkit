@@ -22,6 +22,12 @@ that tree had uncommitted edits.
   rectangle (`markerFrame`), since a clipped polygon's corners have no fixed order. Matches
   within 1° of a right angle keep their rectangles, as before.
 
+## [Unreleased] — 2026-12-02 — email drafts from copy/paste findings; drafting backend setting
+
+- **"Draft email" and "Draft PubPeer comment" work on copy/paste papers** (`drafts.copy_payload`). A paper with no findings.v2.json problems but an imported copy/paste run and `copy_review.json` is drafted from the groups that review judged concerning (else unclear), minus the items a reviewer ruled out. Each group goes with its cells and values and, read from the run's archived source file, the rows above each copy and its own rows, so the draft can name the blocks ("Raw data for the Cold stress" vs "… Salt stress"). `REVIEW_NOTE.md` in the paper folder is the reviewed account. File names drop the importer's `….zip.contents/` path. The copy/paste prompts ask for the raw instrument data, carry no reproduction code, and the email closes with "A cell-by-cell comparison of the matching values is available on request." Before, the button refused with "nothing to draft from".
+- **Settings → Drafting backend**: the Anthropic API with the Claude Code CLI as fallback (unchanged default), the API only, or the Claude Code CLI only (`profiles.json` `draft_backend`; `drafts.py --backend auto|api|cli`). The journal-contact lookup follows the same choice.
+- **The copy/paste evidence grid shows more**: a sheet of up to 200 rows comes whole, with every column when it fits; otherwise each matched row brings three rows above (titles and headers) and two below, and gaps of up to five rows are filled in (`copy_paste_detector.review_grid`).
+
 ## [Unreleased] — 2026-12-02 — copy/paste groups on the paper review page
 
 - **Every copy/paste group is an issue on its paper's review page** (`workbench/copy_issues.py`), all on one page, with no image publication filter. Each opens the run's preserved spreadsheet beside it with the matched cells coloured: yellow the first copy, orange the second, blue a second-copy cell that differs by an edited digit. Runs and blocks are expanded from their recorded extents, so a 184-row run is shown whole although result.json lists 100 cells.

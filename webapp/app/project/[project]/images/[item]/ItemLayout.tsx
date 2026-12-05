@@ -195,8 +195,15 @@ export function ItemLayout({
   const paneRowRef = useRef<HTMLDivElement>(null);
   const transform = describeTransform(ms);
   const imageFinding = useMemo(() => imageDraftFinding(item, transform), [item, transform]);
-  const toggleDraft = (kind: DraftKind) => {
+  // The email pane drafts, or only gets the addresses ("Get emails").
+  const [emailMode, setEmailMode] = useState<"draft" | "addresses">("draft");
+  const toggleDraft = (kind: DraftKind, mode: "draft" | "addresses" = "draft") => {
     setDraftMounted((m) => ({ ...m, [kind]: true }));
+    if (kind === "email" && mode !== emailMode) {
+      setEmailMode(mode);
+      setDraftOpen((o) => ({ ...o, email: true }));
+      return;
+    }
     setDraftOpen((o) => ({ ...o, [kind]: !o[kind] }));
   };
 
@@ -296,10 +303,16 @@ export function ItemLayout({
           {item.screening_status === "failed" && <p role="status">Screening failed — no validated decision.</p>}
           {draftDir && (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "6px 0" }} data-image-drafts>
-              <button type="button" onClick={() => toggleDraft("email")} aria-pressed={draftOpen.email}
+              <button type="button" onClick={() => toggleDraft("email")} aria-pressed={draftOpen.email && emailMode === "draft"}
                       disabled={!draftsView.view && !draftsView.error}
                       title="Draft one email about this finding to the journal's editors, with the authors in copy. You send it from your own mail program.">
                 Draft email
+              </button>
+              <button type="button" onClick={() => toggleDraft("email", "addresses")}
+                      aria-pressed={draftOpen.email && emailMode === "addresses"}
+                      disabled={!draftsView.view && !draftsView.error}
+                      title="Look up the authors' addresses in the paper and the journal editors' (web search), and start an email with only the citation line. Nothing is drafted.">
+                Get emails
               </button>
               <button type="button" onClick={() => toggleDraft("pubpeer")} aria-pressed={draftOpen.pubpeer}
                       disabled={!draftsView.view && !draftsView.error}
@@ -332,7 +345,8 @@ export function ItemLayout({
         {draftDir && (["email", "pubpeer"] as const).map((kind) => draftMounted[kind] && (
           <SidePane key={kind} id={kind} rowRef={paneRowRef} hidden={!draftOpen[kind]}
                     label={kind === "email" ? "Resize the email draft pane" : "Resize the PubPeer comment pane"}>
-            <DraftPane key={draftDir} project={project} dir={draftDir} kind={kind}
+            <DraftPane key={`${draftDir}:${kind === "email" ? emailMode : ""}`} project={project} dir={draftDir} kind={kind}
+                       addressesOnly={kind === "email" && emailMode === "addresses"}
                        view={draftsView.view} exclude={[]} image={imageFinding}
                        onView={draftsView.set} onClose={() => setDraftOpen((o) => ({ ...o, [kind]: false }))} />
           </SidePane>

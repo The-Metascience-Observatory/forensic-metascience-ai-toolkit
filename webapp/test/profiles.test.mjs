@@ -51,7 +51,7 @@ test("the drafting model is Sonnet until the user picks Opus, and survives a foo
   assert.equal(readProfile(null, file).draft_model, "sonnet");
   saveProfile("dan@example.org", { draft_model: "opus" }, file);
   saveProfile("dan@example.org", { email_footer: FOOTER }, file);
-  assert.deepEqual(readProfile("dan@example.org", file), { email_footer: FOOTER, draft_model: "opus" });
+  assert.deepEqual(readProfile("dan@example.org", file), { email_footer: FOOTER, draft_model: "opus", draft_backend: "auto" });
   assert.equal(readProfile("rev@example.org", file).draft_model, "sonnet", "one user's pick is theirs only");
   assert.throws(() => saveProfile("dan@example.org", { draft_model: "haiku" }, file), /Unknown drafting model/);
 });
@@ -60,4 +60,15 @@ test("the formatted email links the footer's text where the plain body has it", 
   const f = footerParts(FOOTER);
   const html = emailHtml("Dear Editors,\n\nText.\n\nBest regards,\nDan Elton\n" + f.plain[0], null, f);
   assert.match(html, /<p>Best regards,<br>Dan Elton<br>Founder and Director, <a href="https:\/\/metascienceobservatory.org">The Metascience Observatory<\/a><\/p>$/);
+});
+
+test("the drafting backend is each user's own, API-then-CLI until picked", () => {
+  const file = path.join(tmp, "backend.json");
+  assert.equal(readProfile("dan@example.org", file).draft_backend, "auto");
+  saveProfile("dan@example.org", { draft_backend: "cli" }, file);
+  assert.equal(readProfile("dan@example.org", file).draft_backend, "cli");
+  saveProfile("dan@example.org", { draft_model: "opus" }, file);
+  assert.equal(readProfile("dan@example.org", file).draft_backend, "cli", "saving the model keeps the backend");
+  assert.equal(readProfile("rev@example.org", file).draft_backend, "auto");
+  assert.throws(() => saveProfile("dan@example.org", { draft_backend: "grok" }, file), /Unknown drafting backend/);
 });

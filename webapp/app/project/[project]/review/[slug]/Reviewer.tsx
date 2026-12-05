@@ -26,6 +26,7 @@ import { LoadMore } from "./LoadMore";
 import { ReadmePane } from "./ReadmePane";
 import { FiguresPane } from "./FiguresPane";
 import { RepoActions, RepoSummary } from "./RepoSummary";
+import { ReviewNotes } from "./ReviewNotes";
 import { SourcePane } from "./SourcePane";
 import { PaneCaption, ReuseSourcePane } from "./ReuseSourcePane";
 import { authorLine, reuseSource, type ReuseSource } from "@/lib/reuseSource";
@@ -518,6 +519,7 @@ export function Reviewer({ project, slug, dir }: {
                        onReadme={() => setReadmeOpen((o) => !o)}
                        project={project} dir={repoDir ? String(repoDir) : undefined}
                        onInfo={repoView.set} />
+          <ReviewNotes notes={repoView.info?.review_notes} />
           <div className="findings-card" data-findings-card>
           <IssueList
             issues={issues}

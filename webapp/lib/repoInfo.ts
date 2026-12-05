@@ -5,9 +5,10 @@ import path from "node:path";
 
 import { readmeSummary, triageNote } from "./readmeSummary.ts";
 import {
-  TRIAGE_NOTE, embargoMarker, findRepo, listFigures, readReadme, repoState, visibility,
+  TRIAGE_NOTE, embargoMarker, findRepo, listFigures, listReviewNotes, readReadme, repoState, visibility,
   type RepoState, type Run, type Visibility,
 } from "./reproRepo.ts";
+import type { ReviewNote } from "./reviewNotes.ts";
 import { paperAbsDir } from "./store.ts";
 
 /** What the review page shows about a paper's reproduction repository. */
@@ -25,6 +26,8 @@ export interface RepoInfo {
   figures: string[];
   /** An EMBARGO.json covers this paper folder. */
   embargoed: boolean;
+  /** The paper folder's review notes (`REVIEW_NOTE*.md`). `[]` when none. */
+  review_notes: ReviewNote[];
   /** The paper folder on the server. The route sends it to admins only (and
    *  in local mode): a hosted reviewer is not shown the server's folders. */
   paper_path?: string;
@@ -47,6 +50,7 @@ export async function repoInfo(paperAbs: string, repoAbs: string | null, run?: R
   const info: RepoInfo = {
     repo: null, readme: null, sha256: null, summary_md: "", figures: [],
     triage_md: triageNote(triage), embargoed: !!embargoMarker(paperAbs),
+    review_notes: await listReviewNotes(paperAbs),
   };
   // A paper with no reproduction repo (e.g. one triaged as a screen
   // artefact) can still have overlay figures, drawn in its own folder.

@@ -67,3 +67,44 @@ test("a paper already on the website can be replaced, naming the entry it replac
   expect(forms[0].get("replace")).toBeNull();
   expect(forms[1].get("replace")).toBe("yang-2017");
 });
+
+test("the website project is preselected from the review project and can be changed", async () => {
+  const user = userEvent.setup();
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: "x", website: "w", page: "p", websiteProject: "misc-within-paper-image-scans" })));
+  vi.stubGlobal("fetch", fetchMock);
+  const { unmount } = render(<AddToWebsite project="some_other_corpus" item={item} exportBlob={async () => new Blob(["g"])} onClose={() => {}} />);
+  expect((screen.getByLabelText("website project") as HTMLSelectElement).value).toBe("misc-within-paper-image-scans");
+  unmount();
+  render(<AddToWebsite project="Retraction watch authors list first batch" item={item} exportBlob={async () => new Blob(["g"])} onClose={() => {}} />);
+  const select = screen.getByLabelText("website project") as HTMLSelectElement;
+  expect(select.value).toBe("authors-with-retractions-scan");
+  await user.selectOptions(select, "misc-within-paper-image-scans");
+  await fill(user);
+  await user.click(screen.getByRole("button", { name: "add to website" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  const form = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as FormData;
+  expect(form.get("websiteProject")).toBe("misc-within-paper-image-scans");
+  await screen.findByText("Misc within-paper image duplication scans", { selector: "b" });
+});
+
+test("text and more images can go around the figure, in the order shown", async () => {
+  const user = userEvent.setup();
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: "x", website: "w", page: "p" })));
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 3, height: 2, close: () => {} }));
+  Object.assign(URL, { createObjectURL: () => "blob:preview", revokeObjectURL: () => {} });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: () => {} } as never);
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (cb) { cb(new Blob(["extra"], { type: "image/png" })); });
+  render(<AddToWebsite project="p" item={item} exportBlob={async () => new Blob(["generated"])} onClose={() => {}} />);
+  await fill(user);
+  await user.type(screen.getByPlaceholderText(/around the figure/), "After the figure.");
+  await user.upload(screen.getByLabelText("images to put on the website"), new File(["x"], "b.jpg", { type: "image/jpeg" }));
+  await user.type(screen.getByLabelText("caption of image 2"), "The other paper");
+  await user.click(screen.getByRole("button", { name: "add to website" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  const form = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as FormData;
+  expect(await Promise.all(form.getAll("image").map((b) => (b as Blob).text()))).toEqual(["generated", "extra"]);
+  expect(form.getAll("caption")).toEqual(["", "The other paper"]);
+  expect(form.get("figure")).toBe("0");
+  expect(form.get("details")).toBe("[[image 1]]\n\nAfter the figure.\n\n[[image 2]]");
+});

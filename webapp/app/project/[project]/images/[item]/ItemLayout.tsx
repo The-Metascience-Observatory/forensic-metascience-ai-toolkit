@@ -23,22 +23,27 @@ import { nativeSides, summaryGroups } from "@/lib/summaryGroups";
 import type { ImageSize } from "@/lib/imageXmlBoxes";
 // The 760-line figure editor loads on the first click, not with every item.
 const SummaryFigureButton=dynamic(()=>import("./summary").then(m=>m.SummaryFigureButton),{loading:()=> <span>Loading the figure editor…</span>});
-function SummaryFigureLauncher({ project, item, boxes, sizes }: { project: string; item: Item; boxes: ImagePdfBox[]; sizes: (ImageSize | null)[] }) {
+/** "generate summary figure" (`only="generate"`, above the PDF) or "add to
+ *  website" (`only="website"`, in the left bar under "Mark PubPeer done":
+ *  Dan, 2026-12-04). Each is its own figure editor. */
+function SummaryFigureLauncher({ project, item, boxes, sizes, only }: { project: string; item: Item; boxes: ImagePdfBox[]; sizes: (ImageSize | null)[];
+                                 only: "generate" | "website" }) {
   const [start, setStart] = useState<"generate" | "website" | null>(null);
   const publisher = usePublisher();  // "add to website" needs the optional findings publisher
-  if (start) return <SummaryFigureButton project={project} item={item} boxes={boxes} sizes={sizes} autoStart={start} />;
+  if (start) return <SummaryFigureButton project={project} item={item} boxes={boxes} sizes={sizes} autoStart={start} only={only} />;
   const pdf = summaryGroups(item, boxes);
   const none = !pdf.length && !nativeSides(item, pdf).length;
   return (<>
-    <button type="button" disabled={none} onClick={() => setStart("generate")}
+    {only === "generate" && <button type="button" disabled={none} onClick={() => setStart("generate")}
             title={none ? "No PDF placement or figure image for this finding"
               : pdf.length ? "Render the whole figure(s) from the PDF with the duplication boxes drawn on"
-              : "Render the whole figure image(s) with the duplication boxes drawn on"}>generate summary figure</button>
-    {publisher && <button type="button" disabled={none} onClick={() => setStart("website")}
+              : "Render the whole figure image(s) with the duplication boxes drawn on"}>generate summary figure</button>}
+    {only === "website" && publisher && <button type="button" disabled={none} onClick={() => setStart("website")}
             title="Generate the summary figure and put it, with its PubPeer comment, on the Observatory website's findings pages">add to website</button>}
   </>);
 }
 import { AuthorEmails } from "./AuthorEmails";
+import { EmailSentPanel, MarkEmailSentButton, MarkPubpeerDoneButton } from "@/app/project/[project]/review/[slug]/MarkEmailSent";
 import { DraftPane } from "@/app/project/[project]/review/[slug]/DraftPane";
 import { SidePane } from "@/app/project/[project]/review/[slug]/SidePane";
 import { imageDraftFinding } from "@/lib/imageDraft";
@@ -180,6 +185,11 @@ export function ItemLayout({
   // the paper it belongs to (on a cross-paper item, paper A's).
   const draftDir = item.paper?.dir && !item.paper.dir.startsWith("@") ? item.paper.dir : null;
   const draftsView = useDrafts(project, draftDir);
+  // "Mark email sent" / "Mark PubPeer done", as on a paper review page: the marks go into the
+  // findings database (keyed by the paper's DOI) and show on the website's paper page.
+  const hasPublisher = usePublisher();
+  const [markOpen, setMarkOpen] = useState<"email" | "pubpeer" | null>(null);
+  const toggleMark = (m: "email" | "pubpeer") => setMarkOpen((o) => (o === m ? null : m));
   const [draftOpen, setDraftOpen] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
   const [draftMounted, setDraftMounted] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
   const paneRowRef = useRef<HTMLDivElement>(null);
@@ -296,7 +306,18 @@ export function ItemLayout({
                       title="Draft a PubPeer comment about this finding. You paste and post it on PubPeer yourself.">
                 Draft PubPeer comment
               </button>
+              {hasPublisher && <>
+                <MarkEmailSentButton open={markOpen === "email"} onToggle={() => toggleMark("email")} />
+                <MarkPubpeerDoneButton open={markOpen === "pubpeer"} onToggle={() => toggleMark("pubpeer")} />
+              </>}
             </div>
+          )}
+          <div style={{ display: "flex", gap: 6, margin: "0 0 6px" }}>
+            <SummaryFigureLauncher project={project} item={item} boxes={pdfMatches} sizes={panelSizes} only="website" />
+          </div>
+          {draftDir && hasPublisher && (
+            <EmailSentPanel key={draftDir} project={project} dir={draftDir} open={markOpen !== null}
+                            mode={markOpen === "pubpeer" ? "pubpeer" : "email"} onClose={() => setMarkOpen(null)} />
           )}
           <AuthorEmails project={project} item={item} />
           <MissedDuplicationPanel project={project} item={item} draft={missed} setDraft={setMissed} canDraw={!!pdfUrl} />
@@ -367,7 +388,7 @@ export function ItemLayout({
                   : " · no page"}
               </button>
             ))}
-            <SummaryFigureLauncher project={project} item={item} boxes={pdfMatches} sizes={panelSizes} />
+            <SummaryFigureLauncher project={project} item={item} boxes={pdfMatches} sizes={panelSizes} only="generate" />
             {manyFindings && pdfUrl && (
               <button type="button" aria-pressed={showAll} onClick={() => setShowAll(v => !v)}
                       style={showAll ? { fontWeight: 700 } : undefined}

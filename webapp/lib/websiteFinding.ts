@@ -8,6 +8,22 @@ export type WebsiteCitation = {
 /** Where a paper added to the website is published: `${PUBLISHED_PAGE}/<id>`. */
 export const PUBLISHED_PAGE = "https://metascienceobservatory.org/scaling-forensic-metascience/findings/papers";
 
+/** The website's image projects (cards on its findings page) an image finding can be added to;
+ *  the slugs are the findings publisher's (`image_finding.PROJECTS`). */
+export const WEBSITE_IMAGE_PROJECTS = [
+  { slug: "authors-with-retractions-scan", title: "Authors with retractions scan" },
+  { slug: "misc-within-paper-image-scans", title: "Misc within-paper image duplication scans" },
+] as const;
+export const isWebsiteImageProject = (slug: string) => WEBSITE_IMAGE_PROJECTS.some(p => p.slug === slug);
+
+/** The card preselected for a review project: the authors-with-retractions scan for the
+ *  Retraction Watch authors projects (the batch project and the earlier per-author cohorts,
+ *  named `<author>_rw…`), the miscellaneous scans for every other project. */
+export function defaultWebsiteImageProject(project: string): string {
+  const retractions = /^retraction watch authors/i.test(project.trim()) || /_rw(\d|_image)/.test(project);
+  return WEBSITE_IMAGE_PROJECTS[retractions ? 0 : 1].slug;
+}
+
 /** A PubPeer publication link, optionally to one comment (`#12`). Word's
  * meaningless `#null` fragment is dropped.
  * Returns null for anything that is not a pubpeer.com publication page. */

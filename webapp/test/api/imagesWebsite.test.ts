@@ -75,9 +75,26 @@ test("the publisher gets the entry, the figure and the reviewer, and its tempora
   expect(add.mod).toBe("findings_publisher.image_finding");
   expect(add.args.slice(3)).toEqual(["--who", "Dan Elton", "--replace", ID]);
   expect(add.entry).toMatchObject({ doi: "10.3892/ijo.2017.4015", summary: "new comment", submitted: "2026-11-29",
-    pubpeerUrl: "https://pubpeer.com/publications/ABCDEF123456", image: { width: 4, height: 3 } });
+    pubpeerUrl: "https://pubpeer.com/publications/ABCDEF123456", images: [{ width: 4, height: 3 }] });
   expect(add.png).toBe(2);
   expect(fs.existsSync(add.args[1])).toBe(false);
+});
+
+test("more images and a write-up go to the publisher in order, the figure keeping its alt text", async () => {
+  const form = new FormData();
+  for (const [k, v] of Object.entries({ project: "p", dir: "d", summary: "c", submitted: "2026-11-29", replace: ID,
+    pubpeerUrl: "https://pubpeer.com/publications/ABCDEF123456", alt: "Annotated Figure 2", figure: "1",
+    details: "Intro\n\n[[image 1]]\n\n[[image 2]]" })) form.set(k, v);
+  form.append("image", new Blob([png(7)], { type: "image/png" }), "a.png"); form.append("caption", " the  original ");
+  form.append("image", new Blob([png(2)], { type: "image/png" }), "summary.png"); form.append("caption", "");
+  const r = await POST(new Request("http://localhost/api/images/website", { method: "POST", body: form }));
+  expect(r.status).toBe(200);
+  const add = calls[0];
+  expect(add.args.slice(2, 5)).toEqual([expect.stringMatching(/image-1\.png$/), expect.stringMatching(/image-2\.png$/), "--who"]);
+  expect(add.png).toBe(7);
+  expect(add.entry).toMatchObject({ details_md: "Intro\n\n[[image 1]]\n\n[[image 2]]",
+    images: [{ caption: "the original", alt: "Image added by the reviewer." }, { alt: "Annotated Figure 2" }] });
+  expect((add.entry as { images: object[] }).images[1]).not.toHaveProperty("caption");
 });
 
 test("a refusal or failure from the publisher is passed on", async () => {
@@ -101,4 +118,16 @@ test("without a findings publisher the website buttons' route is closed", async 
   expect(calls).toEqual([]);
   const listed = await (await GET(new Request("http://localhost/api/images/website"))).json();
   expect(listed).toEqual({ exported: [], enabled: false });
+});
+
+test("the website project comes from the form, else from the review project, and an unknown one is refused", async () => {
+  await post({ replace: ID });
+  expect((calls[0].entry as { project?: string }).project).toBe("misc-within-paper-image-scans");
+  await post({ replace: ID, project: "Retraction watch authors list first batch" });
+  expect((calls[1].entry as { project?: string }).project).toBe("authors-with-retractions-scan");
+  await post({ replace: ID, project: "Retraction watch authors list first batch", websiteProject: "misc-within-paper-image-scans" });
+  expect((calls[2].entry as { project?: string }).project).toBe("misc-within-paper-image-scans");
+  const r = await post({ replace: ID, websiteProject: "some-other-project" });
+  expect(r.status).toBe(400);
+  expect(calls.length).toBe(3);
 });

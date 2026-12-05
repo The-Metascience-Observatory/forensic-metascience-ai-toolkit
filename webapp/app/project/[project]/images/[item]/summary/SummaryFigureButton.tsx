@@ -13,7 +13,10 @@ import { fitUnder, saveBlob, toBlob } from "./ExportPng";
 import { useCropEditor } from "./CropEditor";
 import { SummaryFigure } from "./SummaryFigure";
 
-export function SummaryFigureButton({ project, item, boxes, sizes, autoStart }: { project: string; item: Item; boxes: ImagePdfBox[];
+export function SummaryFigureButton({ project, item, boxes, sizes, autoStart, only }: { project: string; item: Item; boxes: ImagePdfBox[];
+  /** Show just one of the two buttons (the item page puts "add to website"
+   *  in its left bar, apart from "generate summary figure"). */
+  only?: "generate" | "website";
   /** The panels' decoded sizes: the measured frame when the item does not record one. */
   sizes?: (ImageSize | null)[];
   /** The click that loaded this (lazily imported) module, replayed once. */
@@ -167,17 +170,17 @@ export function SummaryFigureButton({ project, item, boxes, sizes, autoStart }: 
 
   return (
     <>
-      <button type="button" onClick={() => generate()} disabled={busy || !available}
+      {only !== "website" && <button type="button" onClick={() => generate()} disabled={busy || !available}
               title={!available ? "No PDF placement or figure image for this finding"
                 : content ? "Reopen the summary figure with its edits"
                 : pdfGroups.length ? "Render the whole figure(s) from the PDF with the duplication boxes drawn on"
                 : "Render the whole figure image(s) with the duplication boxes drawn on"}>
         {busy ? "generating…" : content ? `open summary figure${history.length > 1 ? " (edited)" : ""}` : "generate summary figure"}
-      </button>
-      <button type="button" onClick={async () => { if (await generate()) setWebsite(true); }} disabled={busy || !available}
+      </button>}
+      {only !== "generate" && <button type="button" onClick={async () => { if (await generate()) setWebsite(true); }} disabled={busy || !available}
               title="Generate the summary figure and put it, with its PubPeer comment, on the Observatory website's findings pages">
-        add to website
-      </button>
+        {only === "website" && busy ? "generating…" : "add to website"}
+      </button>}
       {error && !open && <span role="alert" style={{ color: "var(--sev-impossible)" }}>{error}</span>}
       {open && meta && (
         <SummaryFigure project={project} item={item} editor={editor} meta={meta} error={error} busy={busy}

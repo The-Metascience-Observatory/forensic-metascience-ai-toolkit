@@ -15,6 +15,10 @@ export const BULK_REASONS = [
   ["other", "Other (see note)"],
 ] as const;
 
+/** Selected rows per bulk request: ~100 characters each, well under the
+ *  64,000-character hosted write cap (`MAX_WRITE_BODY`). */
+export const BULK_SELECTION_BATCH = 400;
+
 /** How much of a bulk save is KNOWN to have happened when it did not finish. */
 class BulkOutcome extends Error {
   constructor(readonly kind: "refused" | "partial" | "unknown", message: string, readonly saved = 0) { super(message); }
@@ -93,18 +97,36 @@ export function useBulkReview({ project, selection, filter, filterKey, feed, row
     savingRef.current = true; setSaving(true);
     const targets = [...selectedRows];
     setBulkMessage(`Saving ${targets.length.toLocaleString()}…`);
-    try {
-      const result = await runBulk({project, decision: "false_positive", reviewer,
-          items: targets.map(it => ({run: it.run_id, id: it.id}))}, "Saving");
-      const failed = new Set<string>((result.failed || []).map((f: {id: string; run?: string}) => f.run ? rowKey({run_id: f.run, id: f.id} as Item) : f.id));
+    // The selection goes in batches: hosted mode refuses a write body over
+    // MAX_WRITE_BODY (64,000 characters, lib/auth.ts), and one {run, id} is
+    // ~100 characters, so a 1,400-row selection was refused whole -- "Nothing
+    // was saved" -- above ~600 rows (2026-12-02).
+    const batches: Item[][] = [];
+    for (let i = 0; i < targets.length; i += BULK_SELECTION_BATCH) batches.push(targets.slice(i, i + BULK_SELECTION_BATCH));
+    const keep = new Set<string>();  // failed, or not known to be saved
+    let saved = 0, failedCount = 0, firstError = "";
+    for (const [n, batch] of batches.entries()) {
+      try {
+        const result = await runBulk({project, decision: "false_positive", reviewer,
+            items: batch.map(it => ({run: it.run_id, id: it.id}))},
+            batches.length > 1 ? `Saving batch ${n + 1} of ${batches.length}` : "Saving");
+        const failed = new Set<string>((result.failed || []).map((f: {id: string; run?: string}) => f.run ? rowKey({run_id: f.run, id: f.id} as Item) : f.id));
+        for (const it of batch) if (failed.has(rowKey(it)) || failed.has(it.id)) keep.add(rowKey(it));
+        saved += result.saved || 0; failedCount += failed.size;
+        if (failed.size && !firstError) firstError = result.failed[0].error;
+      } catch (error) {
+        // This batch and every later one stay selected; earlier batches are saved.
+        for (const it of batches.slice(n).flat()) keep.add(rowKey(it));
+        const done = saved ? `${saved.toLocaleString()} of ${targets.length.toLocaleString()} were saved in earlier batches. ` : "";
+        setBulkMessage(done + outcomeMessage(error, saved ? " in this batch; it and the rest remain selected" : "; the selection is unchanged"));
+        break;
+      }
       // Only the rows that failed stay selected, so a retry is the same click.
-      setChecked(new Set(targets.filter(it => failed.has(rowKey(it)) || failed.has(it.id)).map(rowKey)));
-      setBulkMessage(`${result.saved} of ${targets.length} saved locally as False positive; `
+      setBulkMessage(`${saved.toLocaleString()} of ${targets.length.toLocaleString()} saved locally as False positive; `
         + "database sync runs in the background."
-        + (failed.size ? ` ${failed.size} failed and remain selected. ${result.failed[0].error}` : ""));
-    } catch (error) {
-      setBulkMessage(outcomeMessage(error, "; the selection is unchanged"));
+        + (failedCount ? ` ${failedCount} failed and remain selected. ${firstError}` : ""));
     }
+    setChecked(keep);
     savingRef.current = false; setSaving(false);
     window.dispatchEvent(new Event("workbench-review"));
     load();

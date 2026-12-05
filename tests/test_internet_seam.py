@@ -28,7 +28,9 @@ class TestClaudeNoInternetPin:
             "claude", "-p",
             "--model", "opus",
             "--effort", "high",
-            "--mcp-config", "{}",
+            # Not a bare "{}": Claude Code 2.1.334 refuses it at startup
+            # (2026-12-02); the empty config must name `mcpServers`.
+            "--mcp-config", '{"mcpServers": {}}',
             "--strict-mcp-config",
             "--allowedTools", "mcp__forensic_metascience__x",
             "--tools", "Read",

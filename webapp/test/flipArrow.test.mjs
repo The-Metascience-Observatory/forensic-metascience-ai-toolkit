@@ -35,3 +35,13 @@ test("flipArrow", async () => {
   assert.ok(arrows[0][0][1]>50); assert.ok(arrows[1][0][1]<50);
   console.log('Flip arrows: opposing directions, rotated PDF axes, absent flags and clone support passed');
 });
+
+test("a marker arrow sits on its edge and points along the given axis", async () => {
+  const { markerArrow } = await import("../lib/flipArrow.ts");
+  const quad = [[0, 0], [100, 0], [100, 50], [0, 50]];
+  const [tip, b1, b2] = markerArrow(quad, { at: [0.75, 1], dir: [-1, 0] });
+  // centred on the bottom edge at x = 75, pointing left; size 5% of the edge
+  assert.ok(tip[0] < b1[0] && tip[0] < b2[0]);
+  assert.ok(Math.abs(tip[0] - 67.5) < 1e-9);
+  assert.ok(Math.abs((tip[1] + b1[1] + b2[1]) / 3 - 50) < 1e-9);
+});

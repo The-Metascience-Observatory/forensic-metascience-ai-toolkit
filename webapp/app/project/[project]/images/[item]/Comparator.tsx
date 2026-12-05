@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { boxCorners, drawFlipArrow, matchDirection } from "@/lib/flipArrow";
-import { DUPLICATION_COLORS } from "@/lib/imagePdfBoxes";
+import { DUPLICATION_COLORS, rotatedMatchRegions, type RotatedRegions } from "@/lib/imagePdfBoxes";
 
 import {
   type Box,
@@ -51,6 +51,18 @@ import {
 
 const ZOOM_STEPS = [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2, 2.8, 4];
 const TOOLBAR_PX = 34;
+/** Outline width in the GIF, in pixels as the GIF is shown. */
+export const GIF_LINE_PX = 2;
+/** Pixels per image pixel for the GIF's frames: the size the GIF is shown at
+ *  (the pane's box, as the <img> is fitted), never past 1024 px on the long
+ *  side. Frames used to be drawn at the panel's own size and then stretched to
+ *  the pane, which stretched the outlines with them: a 300 px panel's 8 px
+ *  line showed about 20 px thick (2026-11-30, rheumatology keac324 IMGDUP-1). */
+export function gifScale(frameW: number, frameH: number, box: { W: number; H: number }): number {
+  const longSide = Math.max(1, frameW, frameH);
+  const shown = Math.min(box.W / Math.max(1, frameW), box.H / Math.max(1, frameH));
+  return Math.min(1024 / longSide, Math.max(shown, 1e-3));
+}
 const RED = "#e11";
 const GREEN = "#1c1";
 
@@ -127,8 +139,9 @@ export function Comparator({
   const [gifBusy, setGifBusy] = useState(false);
   const [gifError, setGifError] = useState<string | null>(null);
   const gifGeneration = useRef(0);
-  const gifSourceKey = JSON.stringify([srcA, srcB, affine, boxA, boxB, regions, flip]);
-  const views: (View | "gif")[] = [...viewModes(!!video), ...(gifUrl ? ["gif" as const] : [])];
+  const gifSourceKey = JSON.stringify([srcA, srcB, affine, boxA, boxB, regions, flip, hz]);
+  // The blink is offered only as a GIF: "View GIF" renders it on demand.
+  const views: (View | "gif")[] = [...viewModes(false), "gif", ...(video ? ["video" as const] : [])];
   useEffect(
     () => () => {
       if (gifUrl) URL.revokeObjectURL(gifUrl);
@@ -177,6 +190,15 @@ export function Comparator({
     return { m: null, guessed: true, boxBShown };
   }, [affine, boxA, boxB, isClone, regions, flip, imgB]);
 
+  /** A rotated match's overlap, the same pixels on both panels
+   *  (`rotatedMatchRegions`): the axis-aligned inlier boxes span both whole
+   *  panels at 27.8° on s13014-020-01662-9 IMGDUP-10 while the match covers
+   *  72% of A, and B's box carried into A ran off it. */
+  const turned = useMemo<RotatedRegions | null>(() => {
+    if (isClone || !imgB || !boxA) return null;
+    return rotatedMatchRegions({ affine, inlier_box_a: boxA, flip }, [imgB.width, imgB.height]);
+  }, [affine, boxA, flip, imgB, isClone]);
+
   useEffect(() => {
     if (mode !== "blink" || hold) return;
     const t = setInterval(() => setShowB((v) => !v), 1000 / Math.max(0.5, hz));
@@ -201,7 +223,7 @@ export function Comparator({
         setShowB(true);
       }
       if (e.key === "s") setMode("side");
-      if (e.key === "b") setMode("blink");
+      if (e.key === "b" || e.key === "g") { setGifError(null); setMode("gif"); }
       if (e.key === "o") setMode("overlay");
       if (e.key === "v" && video) setMode("video");
       if (e.key === "-" || e.key === "_") zoomStep(-1);
@@ -266,7 +288,7 @@ export function Comparator({
       if (!ctx) return;
       const frameW = imgA.width;
       const frameH = imgA.height;
-      const scale = exportFrame ? Math.min(1, 1024 / Math.max(frameW, frameH)) : fitScale() * zoom;
+      const scale = exportFrame ? gifScale(frameW, frameH, hostBox()) : fitScale() * zoom;
       if (!exportFrame) setScaleUsed((s) => (Math.abs(s - scale) < 1e-4 ? s : scale));
       cv.width = Math.max(1, Math.round(frameW * scale));
       cv.height = Math.max(1, Math.round(frameH * scale));
@@ -327,7 +349,7 @@ export function Comparator({
       ) => {
         if (!b) return;
         c.save();
-        c.lineWidth = (transformBoxes ? 2 : 8) / px;
+        c.lineWidth = (exportFrame ? GIF_LINE_PX : transformBoxes ? 2 : 8) / px;
         c.strokeStyle = color;
         c.setLineDash([]);
         c.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
@@ -345,7 +367,7 @@ export function Comparator({
         if (!b || !mm) return;
         const q = quadThrough(b, mm);
         c.save();
-        c.lineWidth = (transformBoxes ? 2 : 8) / px;
+        c.lineWidth = (exportFrame ? GIF_LINE_PX : transformBoxes ? 2 : 8) / px;
         c.strokeStyle = color;
         c.setLineDash(transformBoxes ? [7 / px, 5 / px] : []);
         c.beginPath();
@@ -358,7 +380,31 @@ export function Comparator({
         c.restore();
         drawFlipArrow(c, q, color, direction, px);
       };
-      if (isClone && regions) {
+      const outline = (
+        c: CanvasRenderingContext2D,
+        px: number,
+        points: [number, number][],
+        frame: [number, number][] | null,
+        color: string,
+        direction: ReturnType<typeof matchDirection>,
+      ) => {
+        c.save();
+        c.lineWidth = (exportFrame ? GIF_LINE_PX : transformBoxes ? 2 : 8) / px;
+        c.strokeStyle = color;
+        c.setLineDash([]);
+        c.beginPath();
+        points.forEach(([X, Y], i) => (i ? c.lineTo(X, Y) : c.moveTo(X, Y)));
+        c.closePath();
+        c.stroke();
+        c.restore();
+        if (frame) drawFlipArrow(c, frame, color, direction, px);
+      };
+      if (turned && !isClone) {
+        // B's region carried into A's frame IS A's region: one outline.
+        const shownB = drawingMode === "blink" && drawingB;
+        outline(ctx, scale, turned.a, turned.frameA, shownB ? colorB : colorA,
+          matchDirection(orientation, shownB ? 1 : 0, isClone));
+      } else if (isClone && regions) {
         for (const [index, region] of regions.entries()) {
           const color = index === 0 ? RED : GREEN;
           const polygon = region.polygon;
@@ -420,9 +466,13 @@ export function Comparator({
           cb.clearRect(0, 0, cvB.width, cvB.height);
           cb.scale(sB, sB);
           cb.drawImage(imgB, 0, 0);
-          solid(cb, sB, boxBShown, colorB, matchDirection(orientation, 1, isClone));
-          if (transformBoxes)
-            mapped(cb, sB, boxA || null, m, RED, matchDirection(orientation, 0, isClone));
+          if (turned)
+            outline(cb, sB, turned.b, turned.frameB, colorB, matchDirection(orientation, 1, isClone));
+          else {
+            solid(cb, sB, boxBShown, colorB, matchDirection(orientation, 1, isClone));
+            if (transformBoxes)
+              mapped(cb, sB, boxA || null, m, RED, matchDirection(orientation, 0, isClone));
+          }
         }
       }
     },
@@ -433,9 +483,11 @@ export function Comparator({
       showB,
       alpha,
       transform,
+      turned,
       isClone,
       regions,
       fitScale,
+      hostBox,
       zoom,
       boxA,
       twoCols,
@@ -491,6 +543,12 @@ export function Comparator({
     }
   };
 
+  // Opening the GIF view (or changing what it shows while open) renders it.
+  useEffect(() => {
+    if (mode === "gif" && !gifUrl && !gifBusy && !gifError && imgA && imgB) void generateGif();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, gifUrl, gifBusy, gifError, imgA, imgB]);
+
   const status = (() => {
     if (mode === "gif") return "";
     if (mode === "video") {
@@ -531,7 +589,10 @@ export function Comparator({
           <button
             key={m}
             type="button"
-            onClick={() => setMode(m)}
+            onClick={() => {
+              if (m === "gif") setGifError(null);
+              setMode(m);
+            }}
             className={m === "video" ? "primary" : undefined}
             style={{
               fontWeight: mode === m ? 700 : 400,
@@ -546,7 +607,7 @@ export function Comparator({
                   : m === "overlay"
                     ? "o"
                     : m === "gif"
-                      ? "View the generated blink GIF"
+                      ? "b — generate and show a looping GIF alternating A and B (aligned)"
                       : "v — the rendered animation for this match"
             }
           >
@@ -558,14 +619,6 @@ export function Comparator({
           </button>
         ))}
         {videoActions || (!video && <span className="muted">no video rendered</span>)}
-        <button
-          type="button"
-          onClick={generateGif}
-          disabled={gifBusy || !imgA || !imgB}
-          title="Generate a looping GIF using the blink alignment and speed"
-        >
-          {gifBusy ? "Generating GIF…" : "Generate GIF"}
-        </button>
         {gifUrl && (
           <a className="btn" href={gifUrl} download="blink-comparison.gif">
             Download GIF
@@ -598,7 +651,7 @@ export function Comparator({
             </button>
           </>
         )}
-        {mode === "blink" && (
+        {mode === "gif" && (
           <label>
             Hz{" "}
             <input
@@ -628,7 +681,11 @@ export function Comparator({
         )}
         <span className="muted">{status}</span>
       </div>
-      {mode === "gif" && gifUrl ? (
+      {mode === "gif" && !gifUrl ? (
+        <p className="muted" style={{ padding: 12 }}>
+          {gifError ? `Could not generate the GIF: ${gifError}` : !imgA || !imgB ? "Loading images…" : "Generating GIF…"}
+        </p>
+      ) : mode === "gif" && gifUrl ? (
         <img
           src={gifUrl}
           alt="Generated blink comparison"

@@ -102,7 +102,17 @@ export async function paperAbsDir(project: string, dir: string): Promise<string>
   // (`catalog.paper_path`: explicit mapping, else <root>/<dir>, contained,
   // no symlinks) -- the same answer the review pages get -- rather than
   // assuming the project is a folder under the papers root.
-  const target = await workbench<{ directory: string }>("reveal_target", { project, dir: paperDir });
+  // An image-only project (an image screen of a corpus) is recorded in the
+  // image-review catalog, not the shared one: there `paper_path` refuses it
+  // as unknown, so the image catalog is asked next, under the same checks.
+  let target: { directory: string };
+  try {
+    target = await workbench<{ directory: string }>("reveal_target", { project, dir: paperDir });
+  } catch (e) {
+    if (!/Invalid paper directory/.test(String(e instanceof Error ? e.message : e))) throw e;
+    target = await workbench<{ directory: string }>("reveal_target",
+      { project, dir: paperDir, component: "image_forensics" });
+  }
   return fsp.realpath(target.directory);
 }
 

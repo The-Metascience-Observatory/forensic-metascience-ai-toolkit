@@ -15,7 +15,7 @@ export const VERDICT_HELP: Record<PaperVerdict, string> = {
   false_positive: "Not an issue / innocent: the data are what the paper says they are",
 };
 
-export type VerdictRecord = { reviewer?: string | null; verdict: string; at?: string | null };
+export type VerdictRecord = { reviewer?: string | null; verdict: string; at?: string | null; note?: string | null };
 
 /** The paper-level review fields the page and the project list read. */
 export type PaperReviewState = {

@@ -18,7 +18,10 @@ export const SEARCH_DEBOUNCE_MS = 300;
 /** Papers per grouping folder (`name` null = the top level); empty when
  *  the project files no paper in a group. */
 export type FolderGroup = { name: string | null; n: number };
-type PapersReply = { papers: Paper[]; pagination: { total: number }; groups?: FolderGroup[] };
+/** One choice of the model-review selector (a paper folder's `copy_review.json`
+ *  verdict); the service sends none when no paper has a review. */
+export type ReviewOption = { value: string; label: string; n: number };
+type PapersReply = { papers: Paper[]; pagination: { total: number }; groups?: FolderGroup[]; reviews?: ReviewOption[] };
 
 /** Label for a grouping folder in the selector. */
 export function groupLabel(name: string | null): string {
@@ -30,7 +33,9 @@ export function groupLabel(name: string | null): string {
  *  focus) re-reads every loaded row in one go, so rows never mix two
  *  revisions of the list. A new search or sort starts again from the top,
  *  keeping the current rows on screen until its first page arrives. */
-export function PapersPage({ project, initialGroup }: { project: string; initialGroup?: string }) {
+export function PapersPage({ project, initialGroup, initialReview }: {
+  project: string; initialGroup?: string; initialReview?: string;
+}) {
   const [papers, setPapers] = useState<Paper[]>([]),
     [total, setTotal] = useState(0),
     [input, setInput] = useState(""),
@@ -51,6 +56,16 @@ export function PapersPage({ project, initialGroup }: { project: string; initial
     const url = new URL(window.location.href);
     url.searchParams.set("group", g);
     // Null state: Next.js then syncs useSearchParams (the top bar) with it.
+    window.history.replaceState(null, "", url.toString());
+  }, []);
+  // Model-review filter ("" = every paper), kept in the address as `?review=`.
+  const [review, setReviewState] = useState(initialReview ?? ""),
+    [reviews, setReviews] = useState<ReviewOption[]>([]);
+  const setReview = useCallback((v: string) => {
+    setReviewState(v);
+    const url = new URL(window.location.href);
+    if (v) url.searchParams.set("review", v);
+    else url.searchParams.delete("review");
     window.history.replaceState(null, "", url.toString());
   }, []);
   const rows = useRef<Paper[]>([]);
@@ -74,14 +89,14 @@ export function PapersPage({ project, initialGroup }: { project: string; initial
     async (offset: number, signal?: AbortSignal, size: number = PAGE) => {
       const params = new URLSearchParams({
         method: "papers", project, offset: String(offset), limit: String(size), q,
-        sort: sort?.key || "findings", direction: sort?.dir || "desc", group,
+        sort: sort?.key || "findings", direction: sort?.dir || "desc", group, review,
       });
       const r = await fetch(`/api/workbench?${params}`, { signal });
       const b = await r.json();
       if (!r.ok) throw new Error(b.error);
       return b as PapersReply;
     },
-    [project, q, sort, group],
+    [project, q, sort, group, review],
   );
 
   useEffect(() => {
@@ -105,6 +120,7 @@ export function PapersPage({ project, initialGroup }: { project: string; initial
         setPapers(pages.flatMap((p) => p.papers).slice(0, n));
         setTotal(pages[pages.length - 1].pagination.total);
         setGroups(pages[pages.length - 1].groups || []);
+        setReviews(pages[pages.length - 1].reviews || []);
         setReloading(false);
         setError("");
       } catch (e) {
@@ -189,6 +205,21 @@ export function PapersPage({ project, initialGroup }: { project: string; initial
               </option>
             ))}
             <option value="">All ({groups.reduce((a, g) => a + g.n, 0)})</option>
+          </select>
+        </label>
+      )}{" "}
+      {reviews.length > 0 && (
+        <label>
+          Model review{" "}
+          <select value={review} onChange={(e) => setReview(e.target.value)} data-model-review-select
+                  aria-label="Show the papers with one model-review verdict">
+            {/* High-confidence leads are a subset of "worth investigating". */}
+            <option value="">All ({reviews.reduce((a, o) => a + (o.value === "lead_high" ? 0 : o.n), 0)})</option>
+            {reviews.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label} ({o.n})
+              </option>
+            ))}
           </select>
         </label>
       )}{" "}

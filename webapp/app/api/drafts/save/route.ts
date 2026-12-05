@@ -2,7 +2,7 @@ import { identity } from "@/lib/auth";
 import { jsonError } from "@/lib/err";
 import { rejectCrossOrigin } from "@/lib/mutation";
 import { recordSent, saveDraft, type DraftEdit } from "@/lib/paperDrafts";
-import { pyModuleJson } from "@/lib/python";
+import { publisherDir, publisherJson } from "@/lib/publisher";
 import { guard } from "@/lib/routeGuard";
 import { paperAbsDir } from "@/lib/store";
 
@@ -25,13 +25,12 @@ export async function POST(req: Request) {
     const who = identity(req)?.name || String(body.reviewer || "");
     const { to, cc, subject, body: text, sent } = body;
     let draft = await saveDraft(paperAbs, body.name, { to, cc, subject, body: text, sent }, who);
-    // An email marked sent or a PubPeer comment marked posted (or either
-    // unmarked) becomes status events in the
-    // findings database and a refreshed site snapshot; the draft says how
-    // that went. Nothing is pushed anywhere.
-    if (typeof sent === "boolean") {
+    // With a findings publisher (lib/publisher.ts), an email marked sent or a
+    // PubPeer comment marked posted (or either unmarked) is also recorded
+    // there; the draft says how that went. Nothing is pushed anywhere.
+    if (typeof sent === "boolean" && publisherDir()) {
       draft = await recordSent(paperAbs, draft, sent, who,
-        (args) => pyModuleJson("forensic_metascience_ai_toolkit.draft_sent", args, { timeoutMs: 120_000 }));
+        (args) => publisherJson("draft_sent", args, { timeoutMs: 120_000 }));
     }
     return Response.json(draft);
   } catch (e) { return jsonError(e); }

@@ -14,7 +14,7 @@ try {
   await page.addScriptTag({content:`(()=>{const exports={};const module={exports};${readFileSync('node_modules/gifenc/dist/gifenc.js','utf8')}\nwindow.modules.gifenc=module.exports;})();`});
   for(const [name,file] of [
     ['@/lib/affine','lib/affine.ts'],['@/lib/flipArrow','lib/flipArrow.ts'],
-    ['./flipArrow.ts','lib/flipArrow.ts'],['./paneDocument.ts','lib/paneDocument.ts'],['../affine.ts','lib/affine.ts'],['./geometry/project.ts','lib/geometry/project.ts'],['@/lib/imagePdfBoxes','lib/imagePdfBoxes.ts'],
+    ['./flipArrow.ts','lib/flipArrow.ts'],['./paneDocument.ts','lib/paneDocument.ts'],['../affine.ts','lib/affine.ts'],['./geometry/project.ts','lib/geometry/project.ts'],['./affine.ts','lib/affine.ts'],['@/lib/imagePdfBoxes','lib/imagePdfBoxes.ts'],
     ['comparator','app/project/[project]/images/[item]/Comparator.tsx'],
   ]) {
     const code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
@@ -35,11 +35,15 @@ try {
     window.show();
   });
   assert.equal(await page.getByRole('link',{name:'Download GIF'}).count(),0);
-  await page.getByRole('button',{name:'blink',exact:true}).click();
-  await page.getByRole('slider').fill('4');
-  await page.getByRole('button',{name:'Generate GIF',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'blink',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Generate GIF',exact:true}).count(),0);
+  await page.getByRole('button',{name:'View GIF',exact:true}).click();
   const preview=page.getByRole('img',{name:'Generated blink comparison'});
   await preview.waitFor();
+  // Changing the speed re-renders the GIF.
+  const firstSrc=await preview.getAttribute('src');
+  await page.getByRole('slider').fill('4');
+  await page.waitForFunction((old)=>{const i=document.querySelector('img[alt="Generated blink comparison"]');return i&&i.getAttribute('src')!==old;},firstSrc);
   const link=page.getByRole('link',{name:'Download GIF',exact:true});
   const url=await link.getAttribute('href');
   assert.equal(await preview.getAttribute('src'),url);
@@ -74,14 +78,13 @@ try {
   // Source changes discard exports, including their object URLs.
   await page.evaluate(()=>window.show({srcA:'different-source',imgB:null}));
   await page.waitForFunction(()=>!document.querySelector('a[download]'));
-  assert.equal(await page.getByRole('button',{name:'Generate GIF',exact:true}).isDisabled(),true);
+  await page.getByText('Loading images…').waitFor();
   assert.equal(await page.evaluate(async(url)=>{try{await fetch(url);return false;}catch{return true;}},url),true);
   // A failed encoder surfaces an error and can be retried.
-  await page.evaluate(()=>{window.show();window.realGifenc=window.modules.gifenc;window.modules.gifenc={...window.realGifenc,GIFEncoder:()=>{throw Error('Encoding unavailable');}};});
-  await page.getByRole('button',{name:'Generate GIF',exact:true}).click();
+  await page.evaluate(()=>{window.realGifenc=window.modules.gifenc;window.modules.gifenc={...window.realGifenc,GIFEncoder:()=>{throw Error('Encoding unavailable');}};window.show();});
   await page.getByRole('alert').filter({hasText:'Encoding unavailable'}).waitFor();
   await page.evaluate(()=>window.modules.gifenc=window.realGifenc);
-  await page.getByRole('button',{name:'Generate GIF',exact:true}).click();await preview.waitFor();
+  await page.getByRole('button',{name:'View GIF',exact:true}).click();await preview.waitFor();
   assert.deepEqual(errors,[]);
   console.log('GIF: aligned/reflected frames, blink timing, looping, preview, download, cleanup and retry passed');
 } finally {await browser.close();}

@@ -158,6 +158,55 @@ try {
   assert.equal(await page.locator('.xml-image-overlay').count(),0,'decode error clears overlay');
   await page.getByText('Figure 1: image unavailable or could not be decoded.').waitFor();
   await page.setViewportSize({width:900,height:700});
+  // Two articles side by side (a cross-paper finding): the same figure ids in
+  // both, one box each, independent scrolling, one find bar.
+  await page.evaluate(()=>{
+    const article=(l,file)=>({article:{mode:'xml',figures:[{id:'F1',anchor:'xml-figure-1',label:'Figure 1',
+      graphics:[{reference:file,relpath:`pmc_figures/${file}`,status:'local_current'}]}],
+      html:`<h1>Paper ${l}</h1><div style="height:900px"></div><figure class="xml-figure" id="xml-figure-1"><img src="http://overlay.test/media?f=pmc_figures%2F${file}" alt="Figure 1"/><figcaption>Caption of paper ${l}</figcaption></figure><div style="height:900px"></div>`}});
+    const sources={twoA:article('A','a.jpg'),twoB:article('B','b.jpg')};
+    window.fetch=url=>Promise.resolve({ok:true,json:async()=>sources[new URL(url,'http://test').searchParams.get('dir')]});
+    const side=(dir,file)=>({...window.panel,paper_dir:dir,uid:`pmc_figures:pmc:${file}`});
+    window.twoItem={id:'cross',kind:'cross',panels:[side('twoA','a.jpg'),side('twoB','b.jpg')],detector_kind:'cross_paper_image_reuse',
+      measurements:{panel_px_a:[742,1025],panel_px_b:[742,1025],inlier_box_a:[10,20,110,220],inlier_box_b:[300,400,500,700]}};
+    window.showTwo=(jump=[0,0],active=0)=>window.root.render(React.createElement('div',{style:{display:'flex',height:'650px'}},
+      ['A','B'].map((l,i)=>React.createElement('div',{key:l,id:`pane-${l}`,style:{flex:1,minWidth:0,height:'100%'}},
+        React.createElement(window.modules.xml.XmlPaperPane,{project:'project',panel:window.twoItem.panels[i],item:window.twoItem,
+          run:'exact-run',component:'image_forensics',reason:'No PDF location',label:l,active:active===i,jump:jump[i]})))));
+    window.showTwo();
+  });
+  await page.getByRole('combobox',{name:'Article figure, paper A',exact:true}).waitFor();
+  await page.getByRole('combobox',{name:'Article figure, paper B',exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelectorAll('.xml-image-overlay g').length===2);
+  const paneBoxes=l=>page.locator(`#pane-${l} .xml-image-overlay g`).evaluateAll(els=>els.map(el=>[el.dataset.boxId,el.querySelector('text').textContent,Number(el.querySelector('rect').getAttribute('x'))]));
+  assert.deepEqual(await paneBoxes('A'),[['cross:0:0','A',10]],'paper A draws only its own box');
+  assert.deepEqual(await paneBoxes('B'),[['cross:1:0','B',300]],'paper B draws only its own box');
+  const top=l=>page.locator(`#pane-${l} .xml-article`).evaluate(el=>el.scrollTop);
+  await page.waitForFunction(()=>[...document.querySelectorAll('.xml-article')].every(el=>el.scrollTop>500));
+  await page.locator('#pane-A').getByRole('button',{name:'Back to top'}).click();
+  assert.equal(await top('A'),0);
+  assert.ok(await top('B')>500,'each article scrolls by itself');
+  assert.equal(await page.locator('.xml-image-overlay g').count(),2,'navigating one pane keeps both overlays');
+  await page.keyboard.press('Control+f');
+  assert.equal(await page.locator('.pdf-find').count(),1,'one find bar for two panes');
+  assert.equal(await page.locator('#pane-A .pdf-find').count(),1,'the selected pane answers Ctrl+F');
+  await page.getByRole('textbox').fill('Caption of paper');
+  await page.locator('#pane-A mark.html-hit').waitFor();
+  assert.equal(await page.locator('#pane-B mark.html-hit').count(),0,'find stays inside its own article');
+  await page.getByTitle('Close (Esc)').click();
+  // The page's B key: select B, return it to its figure, give it the keyboard.
+  await page.locator('#pane-B .xml-article').evaluate(el=>{el.scrollTop=0;});
+  await page.locator('#pane-A .xml-article').evaluate(el=>{el.scrollTop=40;});
+  await page.evaluate(()=>window.showTwo([0,1],1));
+  await page.waitForFunction(()=>document.querySelector('#pane-B .xml-article').scrollTop>500);
+  assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('#pane-B .xml-article')),true,'the asked-for pane takes focus');
+  assert.equal(await top('A'),40,'the other pane does not move');
+  await page.keyboard.press('Control+f');
+  assert.equal(await page.locator('#pane-B .pdf-find').count(),1);
+  assert.equal(await page.locator('#pane-A .pdf-find').count(),0);
+  await page.getByTitle('Close (Esc)').click();
+  assert.deepEqual(await paneBoxes('A'),[['cross:0:0','A',10]],'rerenders keep the augmented article DOM of both panes');
+  assert.deepEqual(await paneBoxes('B'),[['cross:1:0','B',300]]);
   if (process.env.METASCIENCE_XML_BROWSER_FIXTURE) {
     const fixture=JSON.parse(readFileSync(process.env.METASCIENCE_XML_BROWSER_FIXTURE,'utf8'));
     await page.route('http://xml-reader.test/**', async route=>{
@@ -181,5 +230,5 @@ try {
     console.log('Real Nature paper: 14 images, selected Extended Data Figure 9 decoded, complete XML caption rendered');
   }
   assert.deepEqual(errors,[]);
-  console.log('XML paper: figure navigation, search, lazy overlays, resize, toggling, item updates, native fallback and errors passed');
+  console.log('XML paper: figure navigation, search, lazy overlays, resize, toggling, item updates, native fallback, errors and two side-by-side articles passed');
 } finally {await browser.close();}

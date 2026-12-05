@@ -385,21 +385,30 @@ export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump
               </div>
             )}
             {Array.isArray(iss.artefacts) && iss.artefacts[0] && (
+              // Every file the finding names, each with its sheets (a copy/paste
+              // group can span several sheets and files). No file-type badge:
+              // the file name already says it.
               <p className="muted" style={{ fontSize: 11, margin: "4px 0 0" }}>
-                <span className="pill">{iss.artefacts[0].kind || "file"}</span>
-                {" "}
-                <span className="mono">{iss.artefacts[0].basename}</span>
-                {iss.artefacts[0].sheet ? ` · ${iss.artefacts[0].sheet}` : ""}
-                {iss.artefacts[0].found === false
-                  ? " · file not in this folder"
-                  : ""}
-                {iss.artefacts[0].confidence === "file"
-                  ? " · cells not recorded"
-                  : ""}
-                {iss.artefacts[0].confidence === "cells"
-                  && Array.isArray(iss.artefacts[0].cells)
-                  ? ` · ${iss.artefacts[0].n_cells ?? iss.artefacts[0].cells.length} cell(s)`
-                  : ""}
+                {Object.values((iss.artefacts as any[]).reduce((files: Record<string, any[]>, a: any) => {
+                  const key = a.relpath || a.basename || "";
+                  (files[key] ||= []).push(a);
+                  return files;
+                }, {})).map((arts: any[], i: number) => {
+                  const a = arts[0];
+                  const sheets = [...new Set(arts.map((x) => x.sheet).filter(Boolean))];
+                  const nCells = arts.every((x) => x.confidence === "cells" && Array.isArray(x.cells))
+                    ? arts.reduce((n, x) => n + (x.n_cells ?? x.cells.length), 0) : null;
+                  return (
+                    <span key={i} style={{ display: "block" }}>
+                      {/* Quoted: a file name with spaces reads as one name. */}
+                      <span className="mono">&ldquo;{a.basename}&rdquo;</span>
+                      {sheets.length ? ` · ${sheets.join(", ")}` : ""}
+                      {a.found === false ? " · file not in this folder" : ""}
+                      {a.confidence === "file" ? " · cells not recorded" : ""}
+                      {nCells != null ? ` · ${nCells} cell(s)` : ""}
+                    </span>
+                  );
+                })}
               </p>
             )}
             {iss.quote && focused && (

@@ -17,8 +17,8 @@ import { useItemData } from "./useItemData";
 import { useItemKeys } from "./useItemKeys";
 import { usePrefetchNeighbours } from "./usePrefetchNeighbours";
 
-export function ImageItem({ project, projectName, itemId }: {
-  project: string; projectName: string; itemId: string;
+export function ImageItem({ project, itemId }: {
+  project: string; itemId: string;
 }) {
   const router = useRouter();
   const selection = useSearchParams().get("run") || "latest";
@@ -30,6 +30,7 @@ export function ImageItem({ project, projectName, itemId }: {
   const [paperReady,setPaperReady]=useState(false);
   const [side, setSide] = useState<0 | 1>(0);
   const [focusTid, setFocusTid] = useState<string | null>(null);
+  const [paneJump, setPaneJump] = useState<[number, number]>([0, 0]);
   const [zoom, setZoom] = useState(ZOOM_FIT);
   const [pdfRefit, setPdfRefit] = useState(0);
   const [missed, setMissed] = useState<MissedDraft | null>(null);
@@ -122,6 +123,7 @@ export function ImageItem({ project, projectName, itemId }: {
     const t = item.targets.find((x) => x.paper_dir === p.paper_dir && x.id.includes(`:${"ab"[s]}:`));
     setSide(s);
     setFocusTid(t ? t.id : null);
+    setPaneJump((old) => (s === 0 ? [old[0] + 1, old[1]] : [old[0], old[1] + 1]));
   }, [item]);
 
   useItemKeys({ go, next, prev, nextUndecided, jumpTo, decide, item, project, selection, router });
@@ -132,11 +134,11 @@ export function ImageItem({ project, projectName, itemId }: {
 
   return (
     <ItemLayout {...data} item={item}
-                project={project} projectName={projectName} itemId={itemId} selection={selection} router={router}
+                project={project} itemId={itemId} selection={selection} router={router}
                 detailsOpen={detailsOpen} setDetailsOpen={setDetailsOpen}
                 videoOpen={videoOpen} setVideoOpen={setVideoOpen}
                 selectedVideo={selectedVideo} setSelectedVideo={setSelectedVideo}
-                side={side} jumpTo={jumpTo} focusTid={focusTid}
+                side={side} jumpTo={jumpTo} selectSide={setSide} paneJump={paneJump} focusTid={focusTid}
                 zoom={zoom} applyZoom={applyZoom} refitPdf={refitPdf} pdfRefit={pdfRefit} paperReady={paperReady}
                 missed={missed} setMissed={setMissed} note={note} setNote={setNote}
                 panelErrors={panelErrors} panelSizes={panelSizes} printed={printed} printedImages={printedImages} pdfMatches={pdfMatches} />

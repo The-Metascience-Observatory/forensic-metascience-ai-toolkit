@@ -179,7 +179,16 @@ Image queue: ↑ / ↓ moves the loaded-row cursor; Enter opens the item.
 Image item: `j` / `k` next/prev, `n` next undecided, `1`–`9` decide
 (true issue / unsure / FP same condition / FP other / false positive /
 chart / overlay / supplement / magnification). A successful decision
-advances to the next undecided item. Esc returns to the queue.
+advances to the next undecided item. Esc returns to the queue. A decision is
+a bare key: with Ctrl, Cmd or Alt held the key stays the browser's.
+On a cross-paper item four more reasons are offered, and only there:
+`p` preprint / published version or correction (`false_positive_version`),
+`r` credited or permitted reproduction (`false_positive_credited`), `f`
+journal furniture, stock image or shared template
+(`false_positive_furniture`), `e` same authors re-showing their earlier,
+cited figure (`false_positive_own_earlier`). `a` / `B` select paper A / B
+and, when the two articles are side by side, return that article to its
+figure and give it the keyboard.
 Copy/paste: `j` / `k` next/prev in the loaded page; a decision also
 advances to the next undecided item.
 
@@ -197,6 +206,40 @@ span. **Highlight 1** / **Highlight 2** appear only when one finding has two
 distinct places to compare. XML has no pages, so a weak locate is still a
 section scroll rather than a box.
 
+
+## Cross-paper findings
+
+A `kind: cross` item whose two panels belong to two papers that are both
+read from XML (no PDF on either side; `lib/images/crossLayout.ts`) shows the
+two articles side by side under the comparator, A left and B right, each
+scrolled to its own figure with its match box, each with its own figure
+list, scrolling and find bar (Ctrl+F opens the selected side's). The divider
+between them is session-sticky like the other two. If either side has a PDF
+or cannot be read as XML, the page keeps the single pane that follows the
+selected side. Above the articles, `CrossContextStrip` prints both
+references, the scan's `cross_context` facts (shared author surnames,
+journals, years, article types with corrections and retractions marked,
+related-article link, citation, byte identity) and every `model_triage`
+opinion, labelled as machine opinions: context only, never a decision.
+Items without those two fields show the references alone. The article HTML
+(`extraction/xml_html.py`) prints the JATS article type above the title and
+the reference list, each entry anchored `ref-N`, at the end.
+
+## Model opinion filter
+
+The image queue has a **Model opinion** dropdown beside **Adjudicator
+output**, built the same way (checkboxes, counts that follow the other
+filters, saved with the filter per project and run). An item passes when ANY
+of its models' categories is ticked; nothing ticked is no restriction, and
+**Not screened** is a choice like the others. The categories are the v2
+triage names (`lib/images/crossContext.ts`); a v1 name still held by the run
+is listed after them. The row prints `Model: …` under the adjudicator output.
+These are machine opinions, never decisions. The values come from each
+item's `model_triage`, which
+`python -m forensic_metascience_ai_toolkit.workbench.image_import --model-opinions --project NAME`
+replaces from `<root>/.analysis_runs/model_opinions.jsonl` for the current
+runs; that action also adds the `image_queue.model_opinion` column to a store
+that predates it (opening such a store never does).
 
 ## Checks
 
@@ -267,6 +310,76 @@ selection races, historical media and PDF rendering, range requests, CSV and
 summary exports, and run-scoped review writes (the writes are mocked). Set
 `METASCIENCE_TEST_URL` or `METASCIENCE_TEST_PROJECT` to use another instance or
 an imported project with two recoverable image runs.
+
+### Copy/paste findings on the paper review page
+
+A paper with copy/paste detector groups lists one issue per group
+(`workbench/copy_issues.py`), with the Sonnet review from the paper folder's
+`copy_review.json` as the headline and per-issue verdict. The spreadsheet pane
+for these issues (`SpreadsheetPane.tsx` → `WholeSheet.tsx`):
+
+- shows the **whole sheet**, not a window round the match (`whole_grid` in
+  `copy_issues.py`, via `POST /api/sheet` with `whole: true`; capped at 60,000
+  rows / 2 million cells, said when hit). Only the rows and columns in view are
+  drawn, so wide and long sheets stay quick;
+- colours **every group Sonnet called concerning**, and every group a reviewer
+  marked "Correct — minor issue" or "Correct — significant issue", each in its
+  own cool colour (blue, green, purple, teal…; lighter: first copy, darker: the
+  identical copy). **Warm colours mean the digits differ**, on both copies:
+  orange for one digit (`edit` / `edit_a`), red-pink for two or more, such as a
+  swap (`edit2` / `edit2_a`). Keep this convention: never use a warm colour for
+  identical values. The open finding, if not among them, is slate grey-blue;
+- rings the open finding's cells with a bold line and centres them on every
+  click in the list;
+- has a **Truncate** button on the legend bar: only the open finding's rows
+  stay, each region with one row above and below, and the rows between regions
+  fold into one "rows X–Y hidden" line, so two distant regions fit one
+  screenshot (and one "Add to website" capture). It stays on across findings
+  until switched off ("Show all rows");
+- has a tab per file and sheet that any finding names, with a dot in each
+  concerning group's colour, in place of the file name and finding badge.
+
+## Website publishing (optional)
+
+Some buttons feed the Metascience Observatory's findings website: "add to
+website" on an image finding, "Add to website…" on a copy/paste paper, and
+"Mark email sent" / "Mark PubPeer done" on a paper's review page and on an
+image finding's page, beside "Draft email" (plus recording a draft marked
+sent). The marks are keyed by the paper's DOI, so they show on that paper's
+website page whichever card it is on. They appear only when that
+website's findings publisher is found beside this checkout
+(`lib/publisher.ts`: `METASCIENCE_WEBSITE_DIR`, else a
+`website/metascience-observatory-website` folder above it holding
+`publisher/findings_publisher`). Without it they are hidden, their routes
+answer 404, and marking a draft sent is saved on the draft only.
+
+"Add to website" hands the figure, the PubPeer link and the comment to the
+publisher (`findings_publisher.image_finding`), with an optional write-up: text
+and more images in any order around the figure (the same block editor as the
+copy/paste form, `app/components/WriteUpBlocks.tsx`; the figure is one block,
+moved but never removed). The publisher stores the images, records
+the paper and rewrites the website's snapshot; the webapp writes no website
+file itself. The "existing findings on website" badge reads the publisher's
+list the same way.
+
+On a copy/paste paper's review page, "Add to website…" sits in the outreach
+button grid under "Draft PubPeer comment" (admin only: `POST
+/api/copypaste/website`). Its form (`review/[slug]/AddDataToWebsite.tsx`)
+takes a one-line finding, a write-up made of text (Markdown) and image blocks in
+any order (text, image, text, image, ...; each moved or removed in the form,
+each image with a caption) and an optional PubPeer link. The blocks go to the
+publisher as the images in order plus the text with a `[[image N]]` line where
+each image sits (`serialiseBlocks`); the paper page draws each image there. An
+image comes from "add the spreadsheet as on screen" (the whole-sheet grid's
+rows and columns in view drawn to a PNG, colours and ring included:
+`sheetCapture` in `WholeSheet.tsx`), an upload or a paste (Ctrl+V). The route
+hands them to `findings_publisher.data_finding`, the website's
+`europepmc-supplementary-files-scan` project.
+
+Both "Add to website" forms have a **Publish date**, a week
+ahead by default. The paper is recorded and written into the site snapshot at
+once, but the site leaves it out until that day and its daily rebuild then
+shows it (see the website repo's `AGENTS.md`, "Display dates").
 
 ## Hosting
 

@@ -33,6 +33,12 @@ export function PaperVerdictButtons({ paper, onVerdict }: {
           {paper?.verdict_conflict && <strong style={{ color: "var(--sev-impossible)" }}> · reviewers disagree</strong>}
         </span>
       )}
+      {(paper?.verdicts || []).filter((v) => v.note).map((v) => (
+        <p key={`note-${v.reviewer}`} className="paper-verdict-note" data-paper-verdict-note
+           style={{ flexBasis: "100%", margin: "4px 0 0", whiteSpace: "pre-wrap" }}>
+          <strong>{v.reviewer}{v.reviewer === me ? " (you)" : ""}, {verdictLabel(v.verdict)}:</strong> {v.note}
+        </p>
+      ))}
     </div>
   );
 }

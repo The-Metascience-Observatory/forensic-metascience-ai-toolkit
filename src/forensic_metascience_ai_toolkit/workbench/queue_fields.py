@@ -5,6 +5,7 @@ Pure functions of one item record. They lived in the host's
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 
@@ -22,6 +23,45 @@ def judgment_decision(item):
     # Detection-only runs have no screening object. Absence is not a legacy
     # judgment; that category requires an actual saved adjudicator verdict.
     return 'legacy' if (item.get('adjudication') or {}).get('verdict') else 'missing'
+
+
+#: The queue value of an item no model has given an opinion on. A filter
+#: choice like any category: "not screened" is a fact about the item, never
+#: a clean result.
+MODEL_OPINION_NONE = 'not_screened'
+
+
+def model_opinion_categories(item):
+    """The distinct categories of an item's model opinions (`model_triage`),
+    sorted. Machine opinions, never decisions. A row with no model name or no
+    category is not an opinion; a category is kept only as `[a-z0-9_]+`, so it
+    can be stored delimited and matched exactly."""
+    out = set()
+    for opinion in (item or {}).get('model_triage') or []:
+        if not isinstance(opinion, dict) or not opinion.get('model'):
+            continue
+        category = str(opinion.get('category') or '').strip().lower()
+        if category and category != MODEL_OPINION_NONE and all(ch.isalnum() or ch == '_' for ch in category) and category.isascii():
+            out.add(category)
+    return sorted(out)
+
+
+def model_opinion_value(item):
+    """The `image_queue.model_opinion` column: `,cat_a,cat_b,` (delimiters on
+    both ends, so `,cat,` matches a whole category), or `,not_screened,`."""
+    return ',' + ','.join(model_opinion_categories(item) or [MODEL_OPINION_NONE]) + ','
+
+
+def model_opinion_filter(args):
+    """The requested categories, or None when the filter is off. An empty
+    list is OFF (every item passes): unlike the adjudicator filter, the
+    default is no restriction."""
+    wanted = (args or {}).get('model_opinions')
+    if isinstance(wanted, str):
+        wanted = json.loads(wanted) if wanted.strip() else None
+    if not wanted:
+        return None
+    return [str(v) for v in wanted]
 
 
 def _folder_search_forms(raw):

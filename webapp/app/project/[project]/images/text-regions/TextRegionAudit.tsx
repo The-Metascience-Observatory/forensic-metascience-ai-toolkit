@@ -369,6 +369,15 @@ export function TextRegionAudit({ project, initialRun }: { project: string; init
         </label>{" "}
         <button type="submit">Load run</button>
       </form>
+      {!run && (
+        <p className="muted">
+          A run is one paper&apos;s analysis, so there is one ID per paper (they start with{" "}
+          <code>ar_</code>). The usual way here is from a finding: open it in the{" "}
+          <a href={`/project/${encodeURIComponent(project)}/images`}>image queue</a>, expand its
+          details, and follow &quot;Audit all panels in this run&quot; under Text support, which
+          fills the run in. The same ID is shown in those details as &quot;Run ar_…&quot;.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       {run && !error && !data && <p>Loading panel audit…</p>}
       {data && (

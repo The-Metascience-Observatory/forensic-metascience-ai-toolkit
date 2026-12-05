@@ -241,7 +241,10 @@ def test_a_view_lives_outside_the_decision_file(tmp_path):
 
 
 @pytest.mark.usefixtures("image_package")
-@pytest.mark.parametrize("decision", ["false_positive", "false_positive_scale_bar", "false_positive_channels", "false_positive_logo"])
+@pytest.mark.parametrize("decision", ["false_positive", "false_positive_scale_bar", "false_positive_channels", "false_positive_logo",
+                                      # Cross-paper re-use reasons (2026-11-22).
+                                      "false_positive_version", "false_positive_credited",
+                                      "false_positive_furniture", "false_positive_own_earlier"])
 def test_generic_image_false_positive_survives_save_and_reload(tmp_path, decision):
     from forensic_metascience_ai_toolkit.review_io import IMAGE_DECISIONS
     from metascience_observatory_image_analysis.image_forensics.benchmark import FP_DECISIONS

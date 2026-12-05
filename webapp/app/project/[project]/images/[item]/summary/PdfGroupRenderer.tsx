@@ -46,6 +46,7 @@ export async function renderPdfGroup(project: string, group: PdfSummaryGroup): P
     full.width = 0; full.height = 0;
     return { canvas: out, boxes: group.boxes.map(box => ({ ...box,
       points: box.points.map(([x, y]) => [margin + (x - x0) * scale, margin + (y - y0) * scale]),
+      markerFrame: box.markerFrame?.map(([x, y]) => [margin + (x - x0) * scale, margin + (y - y0) * scale] as [number, number]),
       limit: [margin, margin, margin + width, margin + height] })) };
   } finally { void pdf.destroy(); }
 }

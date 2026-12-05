@@ -85,7 +85,7 @@ async def probe_backend(backend_name: str | None, timeout: int = 90) -> str | No
     # because only a spend attempt surfaces an exhausted balance (a logged-out
     # codex was measured emitting "401 Unauthorized" here, 2026-09-01), and it
     # runs read-only, ephemeral, and outside any git repo on purpose.
-    if be.name == "claude":
+    if be.cli_family == "claude":
         argv, stdin_text = [binary, "-p", "--model", be.default_model], b"ping"
     elif be.name == "codex":
         argv, stdin_text = (
@@ -103,10 +103,19 @@ async def probe_backend(backend_name: str | None, timeout: int = 90) -> str | No
     else:
         argv, stdin_text = [binary, "--single", "ping",
                             "--model", be.default_model], b""
+    from forensic_metascience_ai_toolkit.llm_backend import (
+        BackendUnavailable, billing_env)
+    try:
+        # The same account the stages will bill: the key for `anthropic`,
+        # the login (key removed) for `claude`.
+        env = billing_env(be, dict(os.environ))
+    except BackendUnavailable as exc:
+        return str(exc)
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv, stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            env=env)
         out, err = await asyncio.wait_for(proc.communicate(stdin_text),
                                           timeout=timeout)
     except Exception:                                          # noqa: BLE001

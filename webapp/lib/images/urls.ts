@@ -15,8 +15,10 @@ export function itemHref(project: string, id: string, run = "latest"): string {
   return `/project/${encodeURIComponent(project)}/images/${encodeURIComponent(id)}?run=${encodeURIComponent(run)}`;
 }
 
-export function queueHref(project: string, run = "latest"): string {
-  return `/project/${encodeURIComponent(project)}/images?run=${encodeURIComponent(run)}`;
+/** `paper`: open the queue filtered to that paper folder's findings
+ *  (`paperFilter`), as the item bar's "(k/N)" link does. */
+export function queueHref(project: string, run = "latest", paper?: string): string {
+  return `/project/${encodeURIComponent(project)}/images?run=${encodeURIComponent(run)}${paper ? `&paper=${encodeURIComponent(paper)}` : ""}`;
 }
 
 export function paperHref(project: string, dir: string, run: string = "latest"): string {

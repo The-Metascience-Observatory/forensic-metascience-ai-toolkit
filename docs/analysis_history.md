@@ -112,7 +112,7 @@ policy retrospectively. Component runs are excluded from comprehensive report
 counts. See [database specification](specs/webapp_db.md).
 
 `GET /api/runs?project=…&component=image_forensics|copy_paste` returns the catalog.
-Feeds use `/api/images?project=…&run=…&component=…`; CSV adds `format=csv`.
+Feeds use `/api/images?project=…&run=…&component=…`.
 Review POSTs require `project`, owning `run`, `item`, `decision`, and `reviewer`.
 Media references have the form `__runs/<run-id>/<artifact-id>`.
 

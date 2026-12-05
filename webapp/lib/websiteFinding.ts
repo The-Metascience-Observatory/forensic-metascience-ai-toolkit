@@ -1,27 +1,31 @@
-/** An image finding reported on PubPeer, as one entry of the Observatory
- * website's `app/forensic-metascience-ai-toolkit/findings/image-findings/findings.json`.
- * The shape matches the entries already there; the page renders it as is. */
+/** The citation of an image finding sent to the Observatory website's findings
+ * publisher by "Add to website" (app/api/images/website). */
 export type WebsiteCitation = {
   authors: string; title: string; journal: string;
   volume: string | null; issue: string | null; pages: string | null;
   year: number | string | null; url: string;
 };
-export type WebsiteFinding = {
-  id: string; doi: string; citation: WebsiteCitation;
-  pubpeerUrl: string; submitted: string; summary: string;
-  image: { src: string; width: number; height: number; alt: string };
-};
+/** Where a paper added to the website is published: `${PUBLISHED_PAGE}/<id>`. */
+export const PUBLISHED_PAGE = "https://metascienceobservatory.org/scaling-forensic-metascience/findings/papers";
 
-export const FINDINGS_JSON = "app/forensic-metascience-ai-toolkit/findings/image-findings/findings.json";
-export const IMAGE_DIR = "public/assets/forensic-metascience-ai-toolkit/image-findings";
-export const IMAGE_URL = "/assets/forensic-metascience-ai-toolkit/image-findings";
-/** The image-findings page's path on the site, and its published address;
- *  each entry is anchored by its id (`#yu-2014`). */
-export const PAGE_PATH = "/forensic-metascience-ai-toolkit/findings/image-findings";
-export const PUBLISHED_PAGE = `https://metascienceobservatory.org${PAGE_PATH}`;
+/** The website's image projects (cards on its findings page) an image finding can be added to;
+ *  the slugs are the findings publisher's (`image_finding.PROJECTS`). */
+export const WEBSITE_IMAGE_PROJECTS = [
+  { slug: "authors-with-retractions-scan", title: "Authors with retractions scan" },
+  { slug: "misc-within-paper-image-scans", title: "Misc within-paper image duplication scans" },
+] as const;
+export const isWebsiteImageProject = (slug: string) => WEBSITE_IMAGE_PROJECTS.some(p => p.slug === slug);
+
+/** The card preselected for a review project: the authors-with-retractions scan for the
+ *  Retraction Watch authors projects (the batch project and the earlier per-author cohorts,
+ *  named `<author>_rw…`), the miscellaneous scans for every other project. */
+export function defaultWebsiteImageProject(project: string): string {
+  const retractions = /^retraction watch authors/i.test(project.trim()) || /_rw(\d|_image)/.test(project);
+  return WEBSITE_IMAGE_PROJECTS[retractions ? 0 : 1].slug;
+}
 
 /** A PubPeer publication link, optionally to one comment (`#12`). Word's
- * meaningless `#null` fragment is dropped, as the page's README records.
+ * meaningless `#null` fragment is dropped.
  * Returns null for anything that is not a pubpeer.com publication page. */
 export function normalisePubpeerUrl(raw: string): string | null {
   let url: URL;
@@ -32,24 +36,6 @@ export function normalisePubpeerUrl(raw: string): string | null {
   if (!m) return null;
   const hash = url.hash && url.hash !== "#null" ? url.hash : "";
   return `https://pubpeer.com/publications/${m[1].toUpperCase()}${hash}`;
-}
-
-const slug = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "")
-  .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-
-/** `family-year` of the first author, like the existing ids (`fu-2012`);
- * `-b`, `-c`, ... when that id is taken. */
-export function findingId(citation: Pick<WebsiteCitation, "authors" | "year">, taken: Iterable<string>): string {
-  const first = (citation.authors || "").split(";")[0].trim();
-  const family = first.split(/\s+/).filter(Boolean).pop() || "finding";
-  const base = [slug(family) || "finding", citation.year ? String(citation.year) : ""].filter(Boolean).join("-");
-  const used = new Set(taken);
-  if (!used.has(base)) return base;
-  for (let i = 1; i < 26; i++) {
-    const id = `${base}-${String.fromCharCode(97 + i)}`;
-    if (!used.has(id)) return id;
-  }
-  return `${base}-${Date.now()}`;
 }
 
 /** Width and height from a PNG's IHDR chunk; null when it is not a PNG. */
@@ -64,8 +50,7 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
 
 const text = (v: unknown) => v == null || v === "" ? null : String(v).trim() || null;
 
-/** The citation block from `fetch_metadata_from_doi` output -- the same call
- * the website's README names -- or null when it lacks a title or authors. */
+/** The citation block from `fetch_metadata_from_doi` output, or null when it lacks a title or authors. */
 export function citationFrom(meta: Record<string, unknown> | null | undefined, doi: string): WebsiteCitation | null {
   if (!meta) return null;
   const title = text(meta.title), authors = text(meta.authors);

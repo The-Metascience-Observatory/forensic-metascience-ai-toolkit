@@ -25,10 +25,10 @@ import { AuthorEmails, joinEmails } from "@/app/project/[project]/images/[item]/
 const item = { id: "i1", run_id: "r1", paper: { dir: "paper", pdf: "paper.pdf" }, papers: [], panels: [] } as unknown as
   Parameters<typeof AuthorEmails>[0]["item"];
 
-test("autoStart reads the paper at once; copy all joins the addresses for PubPeer", async () => {
+test("reads the paper on mount; copy all joins the addresses for PubPeer", async () => {
   // user-event installs its own clipboard stub; read what the button wrote through it.
   const user = userEvent.setup();
-  render(<AuthorEmails project="p" item={item} autoStart />);
+  render(<AuthorEmails project="p" item={item} />);
   await waitFor(() => expect(screen.getAllByRole("listitem").length).toBe(3));
   const texts = screen.getAllByRole("listitem").map((li) => li.textContent || "");
   expect(texts.join(" ")).toMatch(/first@example.org/);
@@ -40,9 +40,8 @@ test("autoStart reads the paper at once; copy all joins the addresses for PubPee
   expect(screen.getByRole("button", { name: /copied all/ })).toBeTruthy();
 });
 
-test("without autoStart nothing is read until the button is clicked", async () => {
+test("there is no extract button: reading starts by itself", async () => {
   render(<AuthorEmails project="p" item={item} />);
-  await new Promise((r) => setTimeout(r, 50));
-  expect(screen.queryAllByRole("listitem").length).toBe(0);
-  expect(screen.getByRole("button", { name: "Extract author emails" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /extract/i })).toBeNull();
+  await waitFor(() => expect(screen.getAllByRole("listitem").length).toBe(3));
 });

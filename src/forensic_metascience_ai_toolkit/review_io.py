@@ -78,6 +78,12 @@ IMAGE_DECISIONS = (
     "false_positive_scale_bar",      # matching scale bars rather than image content
     "false_positive_channels",       # different channels of the same field (Dan, 2026-09-26)
     "false_positive_logo",           # a logo / journal mark, not a result (Dan, 2026-09-26)
+    # Cross-paper re-use (2026-11-22): why the SAME image in two papers is
+    # not a problem. Offered by the workbench on `kind: cross` items only.
+    "false_positive_version",        # preprint and published version, correction or erratum
+    "false_positive_credited",       # credited or permitted reproduction
+    "false_positive_furniture",      # journal furniture, stock or test image, shared template
+    "false_positive_own_earlier",    # same authors re-showing their earlier, cited figure
     "true_issue",
     "unsure",
 )

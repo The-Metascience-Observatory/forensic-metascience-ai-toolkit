@@ -50,3 +50,11 @@ def test_a_later_pubpeer_event_does_not_unmark_the_paper():
     s = paper_state([ev("Dan", "2026-11-18T14:00:00Z", "true_issue", status="complete", verdict="true_issue"),
                      ev("Greg", "2026-11-18T16:00:00Z", submitted_to_pubpeer=True)])
     assert s["paper_status"] == "complete" and s["submitted_to_pubpeer"] is True and s["verdict"] == "true_issue"
+
+
+def test_a_verdict_carries_its_reviewers_note():
+    e = ev("Opus 5.5", "2026-12-03T21:10:00Z", "true_issue", status="complete", verdict="true_issue")
+    e["note"] = "Figure S5 trial 22 equals trial 6 of another protein."
+    s = paper_state([e, ev("Dan", "2026-12-03T22:00:00Z", "unsure", status="complete", verdict="unsure")])
+    notes = {v["reviewer"]: v.get("note") for v in s["verdicts"]}
+    assert notes == {"Opus 5.5": "Figure S5 trial 22 equals trial 6 of another protein.", "Dan": None}

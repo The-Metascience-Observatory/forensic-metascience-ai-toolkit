@@ -80,7 +80,7 @@ export function flipArrow(points: Point[], direction?: FlipDirection): Point[] {
   ];
 }
 export const FLIP_LABEL =
-  "Arrows mark a reflected (mirrored) match and show its orientation, not copying direction";
+  "Arrows show the match's orientation (reflected, or rotated under \"show all on this PDF\"), not copying direction";
 export function appendFlipArrow(
   svg: SVGElement,
   points: Point[],
@@ -121,4 +121,44 @@ export function drawFlipArrow(
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+}
+
+/** An orientation marker in a box's own frame (show all on this PDF): `at`
+ *  is (u, v) in [0, 1]^2 along the box's ordered corners (u from corner 0 to
+ *  1, v from 0 to 3), `dir` a unit step along those axes. The markers of B are
+ *  A's carried through the match, so they show what the match did to A. */
+export type Marker = { at: Point; dir: Point };
+
+export function markerArrow(points: Point[], { at, dir }: Marker): Point[] {
+  if (points.length < 4 || points.some((p) => p.length !== 2 || !p.every(Number.isFinite))) return [];
+  const [p0, p1, , p3] = points;
+  const ex = [p1[0] - p0[0], p1[1] - p0[1]], ey = [p3[0] - p0[0], p3[1] - p0[1]];
+  const cx = p0[0] + at[0] * ex[0] + at[1] * ey[0], cy = p0[1] + at[0] * ex[1] + at[1] * ey[1];
+  const vx = dir[0] * ex[0] + dir[1] * ey[0], vy = dir[0] * ex[1] + dir[1] * ey[1];
+  const length = Math.hypot(vx, vy);
+  if (!length) return [];
+  const ux = vx / length, uy = vy / length, h = length * 0.05;
+  return [
+    [cx + ux * h * 1.5, cy + uy * h * 1.5],
+    [cx - ux * h - uy * h, cy - uy * h + ux * h],
+    [cx - ux * h + uy * h, cy - uy * h - ux * h],
+  ];
+}
+
+export function appendMarkerArrows(svg: SVGElement, points: Point[], color: string, markers?: Marker[]) {
+  for (const marker of markers || []) {
+    const arrow = markerArrow(points, marker);
+    if (!arrow.length) continue;
+    const el = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+    el.setAttribute("points", arrow.map((p) => p.join(",")).join(" "));
+    el.setAttribute("fill", color);
+    el.setAttribute("stroke", "#111");
+    el.setAttribute("stroke-width", "1");
+    el.setAttribute("vector-effect", "non-scaling-stroke");
+    el.setAttribute("data-orientation-arrow", `${marker.at.join(",")}>${marker.dir.join(",")}`);
+    const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+    title.textContent = FLIP_LABEL;
+    el.append(title);
+    svg.append(el);
+  }
 }

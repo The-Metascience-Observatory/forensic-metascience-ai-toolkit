@@ -1,6 +1,6 @@
 import { mergeTextBoxes } from "@/lib/textHighlightBoxes";
 import { SEV_FILL } from "@/lib/severity";
-import { appendFlipArrow } from "@/lib/flipArrow";
+import { appendFlipArrow, appendMarkerArrows } from "@/lib/flipArrow";
 import type { ImagePdfBox } from "@/lib/imagePdfBoxes";
 import { boxesOf } from "@/lib/targets";
 import type { Match, PageSlot } from "./textLayer";
@@ -140,7 +140,8 @@ export function paintFindings(slots: PageSlot[], { locator, label, severity, foc
     polygon.setAttribute("stroke-width", "2.8");
     polygon.setAttribute("vector-effect", "non-scaling-stroke");
     svg.appendChild(polygon);
-    appendFlipArrow(svg, box.points, box.color, box.flipDirection);
+    appendFlipArrow(svg, box.markerFrame ?? box.points, box.color, box.flipDirection);
+    appendMarkerArrows(svg, box.markerFrame ?? box.points, box.color, box.markers);
     if (box.regionLabel && box.points.length) {
       const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
       const anchor = box.points.reduce((best, point) => point[1] < best[1] ? point : best);

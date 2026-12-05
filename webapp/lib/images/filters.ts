@@ -1,6 +1,29 @@
 /** The queue filter: its defaults, the figure-span and match-region vocabularies, and restoring a saved filter. Pure; split out of `app/images/lib.ts`, which re-exports it. */
-import { queueSortFirst, queueSortOf } from "@/lib/images/sort";
-import type { Item, FigureSpan, Filter, QueueSort } from "@/lib/types/images";
+import { DEFAULT_SORT, queueSortFirst, queueSortOf } from "@/lib/images/sort";
+import type { Item, FigureSpan, Filter, QueueSort, SignalBand } from "@/lib/types/images";
+
+/** Priority bands in reading order, with the wording the filter shows. */
+export const SIGNAL_BANDS: [SignalBand, string][] = [
+  ["P1", "P1 · strong signal, serious if real"],
+  ["P2", "P2"],
+  ["unscored", "Unscored"],
+  ["P3", "P3"],
+  ["P4", "P4 · weakest"],
+];
+
+/** Every finding of one paper folder: the folder as the search, and every
+ *  other control widened, so the queue lists all N that the item bar's
+ *  "(k/N)" counts (Dan, 2026-12-01). The sort is the default. Automatically
+ *  cleared findings are left out, as the count leaves them out (Dan,
+ *  2026-12-04). */
+export function paperFilter(dir: string): Filter {
+  return {
+    ...DEFAULT_FILTER,
+    q: dir,
+    text_context: "include",
+    judgments: ["issue", "unresolved", "innocuous", "missing", "legacy"],
+  };
+}
 
 /** Values and dropdown wording, in the order the control lists them. */
 export const FIGURE_SPANS: [FigureSpan, string][] = [
@@ -27,12 +50,14 @@ export const DEFAULT_FILTER: Filter = {
   match_region: "all",
   region_max_percent: 80,
   q: "",
-  sort: "triage",
+  sort: DEFAULT_SORT,
   direction: "asc",
   undecided: false,
   judgments: ["issue", "unresolved", "missing"],
+  model_opinions: [],
   spot_check: "",
   evidence: "all",
+  band: "all",
 };
 
 /** Restore only filters the queue can display and edit; retired controls must
@@ -101,8 +126,31 @@ export function restoreFilter(value: unknown): Filter {
         ? saved.evidence
         : "all",
     undecided: saved.undecided === true,
+    band: SIGNAL_BANDS.some(([value]) => value === saved.band) ? (saved.band as SignalBand) : "all",
     judgments,
+    // Category names as the service stores them; anything else is dropped,
+    // so a malformed saved value cannot become an invisible restriction.
+    model_opinions: Array.isArray(saved.model_opinions)
+      ? [...new Set(saved.model_opinions.filter(
+          (v): v is string => typeof v === "string" && /^[a-z0-9_]{1,64}$/.test(v)))]
+      : [],
   };
+}
+
+/** The filter as the request's query string carries it: arrays as JSON (the
+ *  service parses `judgments` and `model_opinions` back), the rest as text. */
+export function filterQuery(filter: Partial<Filter>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(filter)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => [k, Array.isArray(v) ? JSON.stringify(v) : String(v)]),
+  );
+}
+
+/** Check or uncheck one model-opinion category. */
+export function toggleModelOpinion(selected: string[] | undefined, value: string, on: boolean): string[] {
+  const rest = (selected || []).filter((v) => v !== value);
+  return on ? [...rest, value] : rest;
 }
 
 /** Queue and item page share one restore path so a retired key cannot

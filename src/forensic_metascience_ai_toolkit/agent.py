@@ -1664,6 +1664,11 @@ def _stage_meta(stage: dict, model: str, **extra) -> dict:
         meta["mcp_discovery"] = stage["mcp_discovery"]
     if stage.get("usage_guard"):
         meta["usage_guard"] = stage["usage_guard"]
+    if stage.get("billing"):
+        # Which account a cost figure was charged to: the subscription and
+        # the API key report cost the same way and are not the same money.
+        meta["billing"] = stage["billing"]["billing"]
+        meta["api_key_source"] = stage["billing"].get("api_key_source")
     # `model` above is the alias REQUESTED. These are what actually ran, and the
     # two diverge silently whenever the API refuses and the CLI falls back --
     # verified on this repo's own corpus, where a run recorded as `fable` was

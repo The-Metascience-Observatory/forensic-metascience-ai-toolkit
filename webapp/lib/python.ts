@@ -97,13 +97,15 @@ export function repoRoot(): string {
  * `../metascience-observatory-image-analysis` and
  * `../metascience-observatory-copypaste-detector`; where one is absent (a
  * worktree, a machine without the package) Python skips the entry and the
- * installed package, if any, is used. */
-export function pythonEnv(): NodeJS.ProcessEnv {
+ * installed package, if any, is used. `extra` roots (an optional add-on such
+ * as an outreach publisher, lib/publisher.ts) come after the toolkit's own. */
+export function pythonEnv(extra: string[] = []): NodeJS.ProcessEnv {
   const repo = repoRoot();
   return {
     ...process.env,
     PYTHONPATH: [
       path.join(repo, "src"),
+      ...extra,
       path.join(repo, "..", "metascience-observatory-copypaste-detector", "src"),
       path.join(repo, "..", "metascience-observatory-image-analysis", "src"),
       process.env.PYTHONPATH,
@@ -112,7 +114,7 @@ export function pythonEnv(): NodeJS.ProcessEnv {
   };
 }
 
-type Options = { timeoutMs?: number; stdin?: string; dedupe?: boolean };
+type Options = { timeoutMs?: number; stdin?: string; dedupe?: boolean; paths?: string[] };
 const pending = new Map<string, Promise<unknown>>();
 const waiters: (() => void)[] = [];
 let active = 0;
@@ -145,7 +147,7 @@ function runJson(argv: string[], input?: string | Options): Promise<unknown> {
   const job = slot(() => new Promise<unknown>((resolve, reject) => {
     const child = spawn(pythonBin(), argv, {
       cwd: repo, stdio: ["pipe", "pipe", "pipe"],
-      env: pythonEnv(),
+      env: pythonEnv(opts.paths),
     });
     const stdout: Buffer[] = [], stderr: Buffer[] = [];
     let bytes = 0, failure: Error | null = null;

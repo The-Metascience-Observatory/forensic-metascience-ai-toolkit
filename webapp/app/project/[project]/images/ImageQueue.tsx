@@ -11,9 +11,12 @@ import { useQueueFilters } from "./useQueueFilters";
 import { BULK_REASONS, useBulkReview } from "./useBulkReview";
 import { useQueueKeyboard } from "./QueueKeyboard";
 import { QueueThumbnailCell, type HoverTarget } from "./QueueThumbnail";
+import { modelOpinionOptions, modelOpinionSummary, triageCategoryLabel } from "@/lib/images/crossContext";
+import { SIGNAL_BANDS, toggleModelOpinion } from "@/lib/images/filters";
+import { SignalChip } from "@/app/images/SignalChip";
 
 import {
-  DEFAULT_FILTER, FIGURE_SPANS, type Filter, itemHref,
+  DEFAULT_FILTER, FIGURE_SPANS, type Filter, itemHref, decisionLabel,
   verdictLabel, queueHref,
   paperColumn, cycleQueueSort, queueSortMark, queueAriaSort, QUEUE_SORTS, queueSortOf, queueSortFirst,
   MATCH_REGIONS, matchRegionLabel,
@@ -29,7 +32,9 @@ export function ImageQueue({ project, projectName }: {
   project: string; projectName: string;
 }) {
   const router = useRouter();
-  const selection = useSearchParams().get("run") || "latest";
+  const params = useSearchParams();
+  const selection = params.get("run") || "latest";
+  const paperParam = params.get("paper");
   const [cursor, setCursor] = useState(0);
   const scrollHost = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -40,7 +45,8 @@ export function ImageQueue({ project, projectName }: {
     restored.current=false; arrowTarget.current=null; setCursor(0); setHover(null);
     if (scrollHost.current) scrollHost.current.scrollTop=0;
   }, []);
-  const { filter, filterKey, filterLoaded, updateFilter } = useQueueFilters(project, selection, resetNavigation);
+  const { filter, filterKey, filterLoaded, updateFilter } = useQueueFilters(project, selection, resetNavigation,
+    paperParam, useCallback(() => router.replace(queueHref(project, selection)), [router, project, selection]));
   const {feed,error:feedError,loading,facetsLoading,loadMore,refresh:load}=useInfiniteFeed(project,selection,filter,filterLoaded===filterKey);
   const rows = feed?.items || [];
   const { checked, setChecked, rowKey, selectedRows, allChecked, selectAll, toggleAll,
@@ -110,8 +116,6 @@ export function ImageQueue({ project, projectName }: {
           ) : loading ? "loading the feed…" : "loading…"}
         </div>
         <div style={{ flex: 1 }} />
-        <Link prefetch={false} href={`/api/images?project=${encodeURIComponent(project)}&run=${encodeURIComponent(selection)}&format=csv`} style={{ fontSize: 12 }}
-           title="Every item with its rank, verdict and decision, one row each">export CSV</Link>
         <button type="button" onClick={() => load(true)} disabled={loading} style={{ fontSize: 12 }}
                 title="Synchronize shared records. No analysis or screening is run.">
           {loading ? "…" : "sync"}
@@ -193,11 +197,23 @@ export function ImageQueue({ project, projectName }: {
           {filter.spot_check && <> · seed <input aria-label="Spot-check seed" value={filter.spot_check} size={4}
             onChange={(e) => setF({ spot_check: e.target.value.trim() || "1" })} /></>}
         </label>
-        <label title="Queue order. Triage is the shared ranking rule: groups an adjudicator cleared, then groups whose unaligned control was measured and failed (lookalikes), sort after every other group; within that, the verdict tier, the rank score and the inlier count. Rank score is the bare score.">
+        <label title="Queue order. Priority (the default) reads P1 first: bands from a model trained on your decisions (signal) and rules for how serious reuse would be if real (concern); unscored items sit between P2 and P3; ties fall back to triage. On a project nobody has scored it is the triage order. Triage is the shared ranking rule: groups an adjudicator cleared, then groups whose unaligned control was measured and failed (lookalikes), sort after every other group; within that, the verdict tier, the rank score and the inlier count. Rank score is the bare score.">
           order{" "}
           <select aria-label="Queue order" value={queueSortOf(filter)}
                   onChange={(e) => { const sort = e.target.value as Filter["sort"] & string; setF({ sort, direction: queueSortFirst(queueSortOf({ sort })) }); }}>
             {QUEUE_SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label title="Priority band from the review signal: P1 = strong signal and serious if real ... P4 = weakest. Unscored = the model cannot score the item (an unfamiliar kind, or a project not scored yet); it is never treated as low. A band only orders reading: nothing is hidden or cleared by it. Counts show how many items each choice would leave GIVEN the other filters.">
+          Priority{" "}
+          <select aria-label="Priority band" value={filter.band || "all"}
+                  onChange={(e) => setF({ band: e.target.value as Filter["band"] })}>
+            <option value="all">all</option>
+            {SIGNAL_BANDS.map(([value, label]) => {
+              // No counts at all = a store nobody has scored: unknown, not zero.
+              const count = feed?.signal_band_counts ? feed.signal_band_counts[value] ?? 0 : undefined;
+              return <option key={value} value={value}>{label}{count === undefined ? "" : ` (${count.toLocaleString()})`}</option>;
+            })}
           </select>
         </label>
         <label title="A LOOKALIKE is a group whose unaligned control was MEASURED and failed: the same two panels agree about as well unaligned as aligned, so the agreement is not specific to the recovered transform -- generic resemblance rather than shared pixels. Also set for a single channel matched to a merge containing it across two figures. It never changes the score, only the sort order. A group whose control was never measured is NOT a lookalike: absence of a measurement is not a failed measurement, and the control is only measured when exhibits are rendered. Counts show how many items each choice would leave GIVEN the other filters.">
@@ -241,6 +257,28 @@ export function ImageQueue({ project, projectName }: {
               </label>
             ))}
             <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>Counts cover the selected run before filters, across all confidence levels.</div>
+          </div>
+        </details>
+        {/* Beside the adjudicator filter and built the same way. A machine
+            opinion, not a decision: an item passes when ANY of its models'
+            categories is ticked; nothing ticked is no restriction. */}
+        <details style={{ position: "relative" }} data-model-opinion-filter>
+          <summary style={{ cursor: "pointer", border: "1px solid var(--line)", borderRadius: 4, padding: "5px 8px" }}>
+            Model opinion: {modelOpinionSummary(filter.model_opinions)}
+          </summary>
+          <div style={{ position: "absolute", top: "100%", left: 0, zIndex: 30, minWidth: 260,
+            padding: 10, background: "var(--panel)", border: "1px solid var(--line)", borderRadius: 4,
+            boxShadow: "0 4px 16px rgba(0,0,0,0.2)" }}>
+            {modelOpinionOptions(feed?.model_opinion_counts, filter.model_opinions).map(([value, label]) => (
+              <label key={value} style={{ display: "flex", gap: 8, padding: "5px 0", alignItems: "center" }}>
+                <input type="checkbox" checked={filter.model_opinions?.includes(value) || false}
+                  onChange={(e) => setF({ model_opinions: toggleModelOpinion(filter.model_opinions, value, e.target.checked) })} />
+                {label} ({feed?.model_opinion_counts && Object.keys(feed.model_opinion_counts).length
+                  ? (feed.model_opinion_counts[value] || 0).toLocaleString() : "…"})
+              </label>
+            ))}
+            <button type="button" disabled={!filter.model_opinions?.length} onClick={() => setF({ model_opinions: [] })}>Clear (any)</button>
+            <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>Machine opinions, not decisions. An item with several opinions counts under each. Counts follow the other filters.</div>
           </div>
         </details>
         <label title="Matches the paper folder in the Paper column. A DOI with a slash also matches the -- folder name.">
@@ -296,6 +334,12 @@ export function ImageQueue({ project, projectName }: {
                 <input ref={selectAll} type="checkbox" aria-label="Select all loaded rows" checked={allChecked}
                   disabled={saving || !rows.length} onChange={toggleAll} /> #
               </label></th><th style={th}></th>
+              <th style={th} aria-sort={queueAriaSort(filter, "signal")}>
+                <button type="button" className="sort-th" onClick={() => setF(cycleQueueSort(filter, "signal"))}
+                        title="Sort by priority: P1 first, unscored between P2 and P3, then P(true issue) within a band. Second click reverses.">
+                  priority{queueSortMark(filter, "signal")}
+                </button>
+              </th>
               <th style={th} aria-sort={queueAriaSort(filter, "score")}>
                 <button type="button" className="sort-th" onClick={() => setF(cycleQueueSort(filter, "score"))}
                         title="Sort by rank score">score{queueSortMark(filter, "score")}</button>
@@ -341,6 +385,7 @@ export function ImageQueue({ project, projectName }: {
                   </label></td>
                   <QueueThumbnailCell project={project} selection={selection} it={it} root={scrollHost}
                                       style={{ ...td, width: 140 }} onHover={setHover} />
+                  <td style={td}><SignalChip signal={it.signal} /></td>
                   <td style={td} title={it.rank.reasons.join("\n")}>
                     <b>{it.rank.score}</b>
                     {it.rank.lookalike && (
@@ -376,6 +421,12 @@ export function ImageQueue({ project, projectName }: {
                   <td style={{...td, whiteSpace:"nowrap"}} className="mono">{it.detector_kind} <span className="muted" style={{fontSize:10, marginLeft:6}}>v{it.provenance?.version || "unknown"}</span></td>
                   <td style={td}>
                     {verdictLabel(it)}
+                    {!!it.model_opinions?.length && (
+                      <div className="muted" style={{ fontSize: 10 }} data-model-opinions
+                           title="What the triage models called this pair. A machine opinion, not a decision.">
+                        Model: {it.model_opinions.map((c) => triageCategoryLabel(c)).join(", ")}
+                      </div>
+                    )}
                     {it.adjudication?.explanation && (
                       <div className="muted" style={{ fontSize: 10, maxWidth: 300,
                                                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
@@ -387,7 +438,7 @@ export function ImageQueue({ project, projectName }: {
                   <td style={td}>
                     {it.decision ? (
                       <span title={`${it.decision.reviewer || ""} ${it.decision.at || ""}\n${it.decision.note || ""}`}>
-                        {it.decision.decision === "false_positive" ? "False positive" : it.decision.decision}
+                        {decisionLabel(it.decision.decision)}
                       </span>
                     ) : <span className="muted">—</span>}
                   </td>

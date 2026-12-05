@@ -35,11 +35,9 @@ const pill = { fontWeight: 700, fontSize: 11, letterSpacing: 0.5, padding: "2px 
   flexShrink: 0, textDecoration: "none", whiteSpace: "nowrap" as const, color: "#fff" };
 
 /** Badges in the item's top bar for a paper of this finding that is already
- *  on the website's image-findings page (matched by DOI, the key the
- *  website's findings.json is unique on):
- *  - "EXISTING FINDINGS ON WEBSITE" links to that entry on the published page
- *    (an entry added locally but not yet deployed lands on the page without
- *    its anchor);
+ *  shown on the website's findings pages (matched by DOI):
+ *  - "EXISTING FINDINGS ON WEBSITE" links to the paper's published page
+ *    (a paper added locally but not yet deployed has no page there yet);
  *  - "EXISTING PUBPEER SUBMISSION" links to the PubPeer URL entered with it
  *    in "Add to website". */
 export function ExportedBadge({ item }: { item: Item }) {
@@ -51,8 +49,8 @@ export function ExportedBadge({ item }: { item: Item }) {
   const pubpeer = hits.find(h => h.pubpeerUrl);
   return (
     <>
-      <a data-exported-badge href={`${PUBLISHED_PAGE}#${encodeURIComponent(hits[0].id)}`} target="_blank" rel="noreferrer"
-         title={`Open ${hits.map(h => h.id).join(", ")} on the published image-findings page`}
+      <a data-exported-badge href={`${PUBLISHED_PAGE}/${encodeURIComponent(hits[0].id)}`} target="_blank" rel="noreferrer"
+         title={`Open ${hits.map(h => h.id).join(", ")} on the published findings pages`}
          style={{ ...pill, background: "#1a7f37" }}>
         EXISTING FINDINGS ON WEBSITE ↗
       </a>

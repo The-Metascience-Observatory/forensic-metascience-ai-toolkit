@@ -30,7 +30,7 @@ export function useCropEditor(shown: boolean) {
   const [selection, setSelection] = useState<PixelRect | null>(null);
   // The "found at the Metascience Observatory" logo, bottom right. Off by default
   // (Dan, 2026-10-22); the checkbox turns it on for a figure that wants it.
-  const [brand, setBrand] = useState(false);
+  const [brand, setBrand] = useState(true);
   const [copied, setCopied] = useState(false);
   // The box tool: null = select/move; a colour = drag draws an outline in it.
   const [boxColor, setBoxColor] = useState<string | null>(null);

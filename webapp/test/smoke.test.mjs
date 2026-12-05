@@ -63,21 +63,22 @@ test("smoke", async () => {
   const legacyJudgment={...detectionOnly,screening:{decision:null},adjudication:{verdict:'explained',category:'source_alias'}};
   assert.equal(judgmentDecision(legacyJudgment),'legacy');
   assert.equal(verdictLabel(legacyJudgment),'explained · source_alias');
-  assert.equal(restoreFilter({verdict:'all',kind:'all'}).sort,'triage');
+  assert.equal(restoreFilter({verdict:'all',kind:'all'}).sort,'signal');
+  assert.equal(restoreFilter({...DEFAULT_FILTER,sort:'triage',direction:'asc'}).sort,'triage');
   assert.equal(restoreFilter({verdict:'all',kind:'all'}).direction,'asc');
   assert.equal(restoreFilter({...DEFAULT_FILTER,sort:'score',direction:'desc'}).sort,'score');
   assert.equal(restoreFilter({...DEFAULT_FILTER,sort:'paper',direction:'asc'}).sort,'paper');
   assert.deepEqual(cycleQueueSort(DEFAULT_FILTER,'paper'),{sort:'paper',direction:'asc'});
   assert.deepEqual(cycleQueueSort({...DEFAULT_FILTER,sort:'paper',direction:'asc'},'paper'),{sort:'paper',direction:'desc'});
-  assert.deepEqual(cycleQueueSort({...DEFAULT_FILTER,sort:'paper',direction:'desc'},'paper'),{sort:'triage',direction:'asc'});
+  assert.deepEqual(cycleQueueSort({...DEFAULT_FILTER,sort:'paper',direction:'desc'},'paper'),{sort:'signal',direction:'asc'});
   assert.deepEqual(cycleQueueSort({...DEFAULT_FILTER,sort:'paper',direction:'desc'},'paper','score'),{sort:'score',direction:'desc'});
   assert.deepEqual(cycleQueueSort(DEFAULT_FILTER,'decision'),{sort:'decision',direction:'asc'});
   // Year starts newest first, then oldest first, then back to score.
   assert.deepEqual(cycleQueueSort(DEFAULT_FILTER,'year'),{sort:'year',direction:'desc'});
   assert.deepEqual(cycleQueueSort({...DEFAULT_FILTER,sort:'year',direction:'desc'},'year'),{sort:'year',direction:'asc'});
-  assert.deepEqual(cycleQueueSort({...DEFAULT_FILTER,sort:'year',direction:'asc'},'year'),{sort:'triage',direction:'asc'});
+  assert.deepEqual(cycleQueueSort({...DEFAULT_FILTER,sort:'year',direction:'asc'},'year'),{sort:'signal',direction:'asc'});
   assert.equal(restoreFilter({verdict:'all',sort:'decision'}).direction,'asc');
-  assert.equal(restoreFilter({...DEFAULT_FILTER,sort:'bogus'}).sort,'triage');
+  assert.equal(restoreFilter({...DEFAULT_FILTER,sort:'bogus'}).sort,'signal');
   assert.equal(paperColumn({...folderItem,kind:'cross',papers:[{dir:'a'},{dir:'b'}]}),'a ~ b');
   const undecidedQueue=[{id:'a',decision:null},{id:'b',decision:null},{id:'c',decision:{decision:'false_positive'}},{id:'d',decision:null}];
   assert.equal(nextUndecidedIn(undecidedQueue,'a')?.id,'b');
@@ -860,8 +861,8 @@ test("smoke", async () => {
   assert.equal(describeTransform({}), null);
 
   // The video view exists only when a video was rendered.
-  assert.deepEqual(viewModes(true), ["side", "blink", "overlay", "video"]);
-  assert.deepEqual(viewModes(false), ["side", "blink", "overlay"]);
+  assert.deepEqual(viewModes(true), ["side", "overlay", "video"]);
+  assert.deepEqual(viewModes(false), ["side", "overlay"]);
 
   // Byte ranges must return the requested bytes, especially video suffix probes.
   const { byteRange } = await import("../lib/byteRange.ts");

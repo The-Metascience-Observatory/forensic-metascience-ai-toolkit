@@ -5,10 +5,12 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { RunSelector } from "@/app/RunSelector";
 import type { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { Fragment, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { pubpeerLink } from "@/lib/citation";
+import { FindingTag, ItemReference, paperDoi } from "./ItemReference";
 import { useSplitPane } from "@/app/useSplitPane";
+import { usePublisher } from "@/lib/usePublisher";
 const PdfPane=dynamic(()=>import("@/app/components/pdf/PdfPane").then(m=>m.PdfPane),{ssr:false,loading:()=> <p>Loading paper…</p>});
 import { PdfZoomControls } from "@/app/project/[project]/review/[slug]/PdfZoomControls";
 import { Comparator } from "./Comparator";
@@ -21,39 +23,50 @@ import { nativeSides, summaryGroups } from "@/lib/summaryGroups";
 import type { ImageSize } from "@/lib/imageXmlBoxes";
 // The 760-line figure editor loads on the first click, not with every item.
 const SummaryFigureButton=dynamic(()=>import("./summary").then(m=>m.SummaryFigureButton),{loading:()=> <span>Loading the figure editor…</span>});
-function SummaryFigureLauncher({ project, item, boxes, sizes }: { project: string; item: Item; boxes: ImagePdfBox[]; sizes: (ImageSize | null)[] }) {
+/** "generate summary figure" (`only="generate"`, above the PDF) or "add to
+ *  website" (`only="website"`, in the left bar under "Mark PubPeer done":
+ *  Dan, 2026-12-04). Each is its own figure editor. */
+function SummaryFigureLauncher({ project, item, boxes, sizes, only }: { project: string; item: Item; boxes: ImagePdfBox[]; sizes: (ImageSize | null)[];
+                                 only: "generate" | "website" }) {
   const [start, setStart] = useState<"generate" | "website" | null>(null);
-  if (start) return <SummaryFigureButton project={project} item={item} boxes={boxes} sizes={sizes} autoStart={start} />;
+  const publisher = usePublisher();  // "add to website" needs the optional findings publisher
+  if (start) return <SummaryFigureButton project={project} item={item} boxes={boxes} sizes={sizes} autoStart={start} only={only} />;
   const pdf = summaryGroups(item, boxes);
   const none = !pdf.length && !nativeSides(item, pdf).length;
   return (<>
-    <button type="button" disabled={none} onClick={() => setStart("generate")}
+    {only === "generate" && <button type="button" disabled={none} onClick={() => setStart("generate")}
             title={none ? "No PDF placement or figure image for this finding"
               : pdf.length ? "Render the whole figure(s) from the PDF with the duplication boxes drawn on"
-              : "Render the whole figure image(s) with the duplication boxes drawn on"}>generate summary figure</button>
-    <button type="button" disabled={none} onClick={() => setStart("website")}
-            title="Generate the summary figure and put it, with its PubPeer comment, on the Observatory website's image-findings page">add to website</button>
+              : "Render the whole figure image(s) with the duplication boxes drawn on"}>generate summary figure</button>}
+    {only === "website" && publisher && <button type="button" disabled={none} onClick={() => setStart("website")}
+            title="Generate the summary figure and put it, with its PubPeer comment, on the Observatory website's findings pages">add to website</button>}
   </>);
 }
 import { AuthorEmails } from "./AuthorEmails";
+import { EmailSentPanel, MarkEmailSentButton, MarkPubpeerDoneButton } from "@/app/project/[project]/review/[slug]/MarkEmailSent";
 import { DraftPane } from "@/app/project/[project]/review/[slug]/DraftPane";
 import { SidePane } from "@/app/project/[project]/review/[slug]/SidePane";
 import { imageDraftFinding } from "@/lib/imageDraft";
 import { useDrafts, type DraftKind } from "@/lib/useDrafts";
 import { ExportedBadge } from "./ExportedBadge";
 import { MissedDuplicationPanel, missedBoxes, regionFor, type MissedDraft } from "./MissedDuplication";
-import { PaperReference, PaperReferences } from "./PaperReferences";
+import { PaperReference } from "./PaperReferences";
+import { CrossContextStrip } from "./CrossContextStrip";
+import { paperPaneLayout } from "@/lib/images/crossLayout";
 import type { ImagePdfBox } from "@/lib/imagePdfBoxes";
 import { describeTransform, type placementOrientation } from "@/lib/affine";
 import { zoomIn, zoomOut } from "@/lib/sourceView";
 import {
-  buildPaneLocator, DECISIONS, type Item,
+  buildPaneLocator, DECISIONS, decisionLabel, decisionsForItem, type Item,
   itemHref, mediaUrl, paneDocument, queueHref,
 } from "@/app/images/lib";
 import type { ItemData } from "./useItemData";
+import { usePaperPdfBoxes } from "./usePaperPdfBoxes";
+import { withOrientationMarkers } from "@/lib/paperPdfBoxes";
 
 const LEFT_KEY = "metascience.images.split.left.v2";
 const TOP_KEY = "metascience.images.split.top";
+const CROSS_KEY = "metascience.images.split.cross";
 function paperOf(it: Item, dir: string) {
   return it.papers.find((p) => p.dir === dir) || it.paper;
 }
@@ -67,7 +80,7 @@ export type Printed = {
 };
 
 export type ItemLayoutProps = ItemData & {
-  project: string; projectName: string; itemId: string; selection: string;
+  project: string; itemId: string; selection: string;
   router: ReturnType<typeof useRouter>;
   /** The item on screen: the one in the URL, or the previous one while it loads. */
   item: Item;
@@ -75,6 +88,10 @@ export type ItemLayoutProps = ItemData & {
   videoOpen: boolean; setVideoOpen: Dispatch<SetStateAction<boolean>>;
   selectedVideo: string | null; setSelectedVideo: Dispatch<SetStateAction<string | null>>;
   side: 0 | 1; jumpTo: (s: 0 | 1) => void; focusTid: string | null;
+  /** Select a side without scrolling its pane (a click inside that article). */
+  selectSide: (s: 0 | 1) => void;
+  /** Per side, bumped by `jumpTo`: that article returns to its figure and takes focus. */
+  paneJump: [number, number];
   zoom: number; applyZoom: (z: number) => void; refitPdf: () => void; pdfRefit: number;
   paperReady: boolean;
   missed: MissedDraft | null; setMissed: Dispatch<SetStateAction<MissedDraft | null>>;
@@ -90,21 +107,36 @@ export type ItemLayoutProps = ItemData & {
  *  the panel comparison above the paper pane: two session-sticky dividers
  *  (README "Pane sizes"). */
 export function ItemLayout({
-  project, projectName, itemId, selection, router,
+  project, itemId, selection, router,
   item, stale, filter, nav, navError, prev, next, nextUndecided, go,
   carryOffers, outbox, decide,
   err, setErr, notice, setNotice, saving, revealing, setRevealing, activeKey,
   detailsOpen, setDetailsOpen, videoOpen, setVideoOpen, selectedVideo, setSelectedVideo,
-  side, jumpTo, focusTid, zoom, applyZoom, refitPdf, pdfRefit, paperReady,
+  side, jumpTo, selectSide, paneJump, focusTid, zoom, applyZoom, refitPdf, pdfRefit, paperReady,
   missed, setMissed, note, setNote,
   panelErrors, panelSizes, printed, printedImages, pdfMatches,
 }: ItemLayoutProps) {
+  // PDF text highlighter: the toggle, a clear request, and the current count.
+  const [highlighting, setHighlighting] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [clearHighlights, setClearHighlights] = useState(0);
+  const [highlightCount, setHighlightCount] = useState(0);
   // Two dividers, both session-sticky, so a posture chosen on one finding
   // survives client navigation to the next finding.
   const cols = useSplitPane({ storageKey: LEFT_KEY, axis: "x", def: 16, min: 12, max: 70,
                               label: "Resize the notes and evidence panes" });
-  const rows = useSplitPane({ storageKey: TOP_KEY, axis: "y", def: 46, min: 12, max: 85,
+  // Cross-paper item, both papers read from XML: the two articles side by
+  // side, with their own divider (`paperPaneLayout`).
+  const twoArticles = paperPaneLayout(item) === "two_articles";
+  // Two articles and the context strip need more of the column than one PDF
+  // pane does (measured on the first corpus item: 46% left the articles a
+  // 130 px slit at 1050 px), so that posture has its own default and memory.
+  const rows = useSplitPane({ storageKey: twoArticles ? `${TOP_KEY}.cross` : TOP_KEY, axis: "y",
+                              // min 3: the PDF pane can take nearly the whole column (Dan, 2026-12-04).
+                              def: twoArticles ? 30 : 46, min: 3, max: 85,
                               label: "Resize the panel comparison and PDF panes" });
+  const articles = useSplitPane({ storageKey: CROSS_KEY, axis: "x", def: 50, min: 15, max: 85,
+                                  label: "Resize the two article panes" });
 
   const pa = item.panels[0], pb = item.panels[1];
   const srcA = pa?.image ? mediaUrl(project, pa.paper_dir, pa.image) : null;
@@ -125,22 +157,19 @@ export function ItemLayout({
   const pane = paneDocument(shownPanel, shownPaper);
   const documentPath = pane.kind === "pdf" ? pane.path : undefined;
   const pdfUrl = pane.kind === "pdf" && shownPaper ? mediaUrl(project, shownPaper.dir, pane.path) : null;
-  // Follows the SHOWN side: on a cross-paper item A and B are different
-  // papers, so one link that tracks the visible panel is right where two
-  // fixed links would make the reader work out which is which. The paper
-  // directory is the DOI with the slash written `--`, and is the only DOI a
-  // paper with no metadata record has.
-  const pubpeer = pubpeerLink(
-    shownPaper?.doi
-    || (shownPaper?.dir?.includes("--") ? shownPaper.dir.replace("--", "/") : null),
-    shownPaper?.pubpeer_url,
-    shownPaper?.title,
-  );
+  const pubpeer = pubpeerLink(paperDoi(shownPaper), shownPaper?.pubpeer_url, shownPaper?.title);
   const paneTargets = item.targets.filter((t) => t.paper_dir === shownPanel?.paper_dir
     && (!t.document_path || t.document_path === documentPath
       || shownPanel?.placements.some(p => p.document_path === t.document_path)));
-  const matchBoxes = pdfMatches.filter(b =>
-    b.paperDir === shownPanel?.paper_dir && b.documentPath === documentPath);
+  const onShownPdf = (b: ImagePdfBox) => b.paperDir === shownPanel?.paper_dir && b.documentPath === documentPath;
+  // "show all on this PDF": every finding of this paper, one colour per pair.
+  const manyFindings = (item.paper_findings?.total ?? 0) > 1;
+  const paperAll = usePaperPdfBoxes(project, selection, item, pdfMatches, panelSizes, showAll && manyFindings && !!pdfUrl);
+  // One finding's overlay takes the same orientation arrows as "show all"
+  // (drawn only near a half-turn), in place of the flip arrow.
+  const ownMarked = useMemo(() => withOrientationMarkers(item, pdfMatches, panelSizes), [item, pdfMatches, panelSizes]);
+  const matchBoxes = showAll && manyFindings && !paperAll.loading && !paperAll.error
+    ? paperAll.boxes.filter(onShownPdf) : ownMarked.filter(onShownPdf);
   // Carries `method`, so a page-only image placement reads "Figure on
   // p. N" in the pane rather than the numeric-token sentence.
   const locator = buildPaneLocator(paneTargets);
@@ -156,6 +185,11 @@ export function ItemLayout({
   // the paper it belongs to (on a cross-paper item, paper A's).
   const draftDir = item.paper?.dir && !item.paper.dir.startsWith("@") ? item.paper.dir : null;
   const draftsView = useDrafts(project, draftDir);
+  // "Mark email sent" / "Mark PubPeer done", as on a paper review page: the marks go into the
+  // findings database (keyed by the paper's DOI) and show on the website's paper page.
+  const hasPublisher = usePublisher();
+  const [markOpen, setMarkOpen] = useState<"email" | "pubpeer" | null>(null);
+  const toggleMark = (m: "email" | "pubpeer") => setMarkOpen((o) => (o === m ? null : m));
   const [draftOpen, setDraftOpen] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
   const [draftMounted, setDraftMounted] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
   const paneRowRef = useRef<HTMLDivElement>(null);
@@ -174,20 +208,10 @@ export function ItemLayout({
         {/* First in the bar, at the far left: back to the queue. */}
         <Link href={queueHref(project, selection)} style={{ fontSize: 12, flexShrink: 0, whiteSpace: "nowrap" }}>← queue</Link>
         <RunSelector project={project} component="image_forensics" value={selection} options={[]} onChange={s=>router.push(itemHref(project, itemId, s))} />
-        <div className="mono" style={{ fontSize: 12, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
-          {item.id}
-        </div>
+        {/* Follows the SHOWN side: on a cross-paper item A and B are different papers. */}
+        <ItemReference paper={shownPaper} decision={item.decision} />
         <ExportedBadge item={item} />
-        {pubpeer && (
-          <a href={pubpeer.href} target="_blank" rel="noreferrer"
-             title={pubpeer.label === "PubPeer page" ? "Open this paper's PubPeer discussion" : "Search PubPeer for this paper (by DOI, or by title when it has none)"}
-             style={{ fontSize: 12, flexShrink: 0 }}>PubPeer →</a>
-        )}
-        <div style={{ flex: 1 }} />
-        <a href={`/api/images/summary?project=${encodeURIComponent(project)}&run=${encodeURIComponent(item.run_id)}&item=${encodeURIComponent(item.id)}`}
-           title="one PNG: both panels, boxes and labels baked in — ready for a PubPeer comment"
-           style={{ fontSize: 12 }}>summary PNG</a>
-        <span className="muted" style={{ fontSize: 11 }}>{projectName}</span>
+        <FindingTag item={item} project={project} selection={selection} />
         <button type="button" disabled={!prev} onClick={() => go(prev)} title="previous (k)">‹ prev</button>
         <div style={{ fontSize: 12 }}>{nav?.position ? `${nav.position} of ${nav.total}` : nav ? "Outside current filters" : ""}</div>
         <button type="button" disabled={!next} onClick={() => go(next)} title="next (j)">next ›</button>
@@ -212,9 +236,8 @@ export function ItemLayout({
           <div style={{ marginBottom: 6 }}>
             <button type="button" disabled={!next} onClick={() => go(next)} title="next (j)">next ›</button>
           </div>
-          <PaperReferences item={item} />
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-            {DECISIONS.map(([key, k, label]) => {
+            {decisionsForItem(item).map(([key, k, label]) => {
               const on = item.decision?.decision === key;
               return (
                 <button key={key} type="button" onClick={() => decide(key)} disabled={saving}
@@ -229,7 +252,7 @@ export function ItemLayout({
                     style={{ width: "100%", minHeight: 44, fontSize: 12 }} />
           {item.decision && (
             <p className="muted" style={{ margin: "4px 0 8px" }}>
-              decided <b>{item.decision.decision}</b> by {item.decision.reviewer} at {item.decision.at}
+              decided <b title={item.decision.decision}>{decisionLabel(item.decision.decision)}</b> by {item.decision.reviewer} at {item.decision.at}
             </p>
           )}
 
@@ -283,7 +306,18 @@ export function ItemLayout({
                       title="Draft a PubPeer comment about this finding. You paste and post it on PubPeer yourself.">
                 Draft PubPeer comment
               </button>
+              {hasPublisher && <>
+                <MarkEmailSentButton open={markOpen === "email"} onToggle={() => toggleMark("email")} />
+                <MarkPubpeerDoneButton open={markOpen === "pubpeer"} onToggle={() => toggleMark("pubpeer")} />
+              </>}
             </div>
+          )}
+          <div style={{ display: "flex", gap: 6, margin: "0 0 6px" }}>
+            <SummaryFigureLauncher project={project} item={item} boxes={pdfMatches} sizes={panelSizes} only="website" />
+          </div>
+          {draftDir && hasPublisher && (
+            <EmailSentPanel key={draftDir} project={project} dir={draftDir} open={markOpen !== null}
+                            mode={markOpen === "pubpeer" ? "pubpeer" : "email"} onClose={() => setMarkOpen(null)} />
           )}
           <AuthorEmails project={project} item={item} />
           <MissedDuplicationPanel project={project} item={item} draft={missed} setDraft={setMissed} canDraw={!!pdfUrl} />
@@ -314,6 +348,15 @@ export function ItemLayout({
                 Panel images could not be served: {panelErrors.join("; ")}
               </p>
             )}
+            {item.raw_label_check?.sentence && (
+              <p className="muted" data-testid="raw-label-check"
+                 style={{ margin: "2px 0 4px", fontSize: 12,
+                          color: item.raw_label_check.status === "labels_differ" ? "var(--sev-impossible)" : undefined }}
+                 title={item.raw_label_check.same_label_files?.length
+                   ? `Same printed labels: ${item.raw_label_check.same_label_files.join(", ")}` : undefined}>
+                Authors&apos; raw file{item.raw_label_check.extracted_from ? ` (${item.raw_label_check.extracted_from})` : ""}: {item.raw_label_check.sentence} Not a clearance.
+              </p>
+            )}
             {printed.notes.length > 0 && (
               <p className="muted" style={{ margin: "2px 0 4px", fontSize: 12 }}>
                 Shown as printed: {printed.notes.join("; ")}.{printed.raw ? ` Detector's reading on the stored pixels: ${printed.raw}.` : ""}
@@ -338,10 +381,23 @@ export function ItemLayout({
                       style={{ fontWeight: side === i ? 700 : 400 }}
                       title={i === 0 ? "a" : "B (shift+b)"}>
                 {"AB"[i]} · {p.paper_dir} {p.figure_label || "(no label)"}
-                {p.placements.length ? ` p. ${p.placements.map((x) => x.page).join(", ")}` : " · no page"}
+                {p.placements.length ? ` p. ${p.placements.map((x) => x.page).join(", ")}`
+                  : p.source_file ? ` · supplement file "${p.source_file.original_name}"`
+                    + (p.source_file.extracted_from ? ` from ${p.source_file.extracted_from}` : "")
+                    + " (no PDF page)"
+                  : " · no page"}
               </button>
             ))}
-            <SummaryFigureLauncher project={project} item={item} boxes={pdfMatches} sizes={panelSizes} />
+            <SummaryFigureLauncher project={project} item={item} boxes={pdfMatches} sizes={panelSizes} only="generate" />
+            {manyFindings && pdfUrl && (
+              <button type="button" aria-pressed={showAll} onClick={() => setShowAll(v => !v)}
+                      style={showAll ? { fontWeight: 700 } : undefined}
+                      title={showAll ? "Back to this finding's boxes only"
+                        : `Draw the boxes of all ${item.paper_findings?.total} findings from this paper on the PDF, one colour per pair`}>
+                {showAll && paperAll.loading ? "loading all…" : "show all on this PDF"}
+              </button>
+            )}
+            {showAll && paperAll.error && <span role="alert" style={{ color: "var(--sev-impossible)" }}>{paperAll.error}</span>}
             {shownPaper?.dir && (
               <span style={{ marginLeft: "auto", display: "inline-flex", gap: 10 }}>
                 {pdfUrl && (
@@ -372,8 +428,30 @@ export function ItemLayout({
               </span>
             )}
           </div>
+          <CrossContextStrip item={item} />
           <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
-            {!paperReady ? <p>Loading paper…</p> : pdfUrl ? (
+            {!paperReady ? <p>Loading paper…</p> : twoArticles ? (
+              <div className={`split${articles.dragging ? " dragging" : ""}`} ref={articles.containerRef}
+                   data-two-articles style={{ height: "100%" }}>
+                {([0, 1] as const).map((i) => (
+                  <Fragment key={i}>
+                    {i === 1 && <div {...articles.separatorProps} />}
+                    {/* A click inside an article selects that side (its find
+                        bar, PubPeer link and folder), without moving it. */}
+                    <div data-article-side={"AB"[i]} data-active={side === i ? "true" : undefined}
+                         onPointerDownCapture={() => { if (side !== i) selectSide(i); }}
+                         style={{ flex: i === 0 ? `0 0 ${articles.pct}%` : 1, minWidth: 0, minHeight: 0, height: "100%",
+                                  boxSizing: "border-box",
+                                  borderTop: `2px solid ${side === i ? "var(--accent)" : "transparent"}` }}>
+                      <XmlPaperPane project={project} panel={item.panels[i]} run={item.run_id}
+                        item={item} sizes={panelSizes} label={"AB"[i]} active={side === i} jump={paneJump[i]}
+                        component="image_forensics" revision={String(item.record_revision || '')}
+                        reason="No PDF location." />
+                    </div>
+                  </Fragment>
+                ))}
+              </div>
+            ) : pdfUrl ? (
               <>
                 <PdfZoomControls
                   zoom={zoom}
@@ -381,11 +459,23 @@ export function ItemLayout({
                   onZoomIn={() => applyZoom(zoomIn(zoom))}
                   onFit={refitPdf}
                   style={{ right: 12 }}
-                />
+                >
+                  <button type="button" aria-pressed={highlighting} onClick={() => setHighlighting(v => !v)}
+                          title="Highlight text: while on, select text in the PDF to mark it yellow (kept for this paper in this browser)"
+                          style={highlighting ? { background: "rgba(255, 221, 0, 0.55)", fontWeight: 700 } : undefined}>
+                    🖍 Highlight
+                  </button>
+                  {highlightCount > 0 && (
+                    <button type="button" onClick={() => setClearHighlights(n => n + 1)}
+                            title="Remove every highlight on this PDF">clear {highlightCount}</button>
+                  )}
+                </PdfZoomControls>
                 <PdfPane url={pdfUrl} locator={locator} label={"AB"[side]} focusTargetId={focus}
                          zoom={zoom} refitNonce={cols.settled + pdfRefit}
                          imageBoxes={missed ? [...matchBoxes, ...missedBoxes(missed, shownPaper?.dir, documentPath)] : matchBoxes}
-                         onDrawRegion={drawRegion} />
+                         onDrawRegion={drawRegion}
+                         highlighting={highlighting} clearHighlightsNonce={clearHighlights}
+                         onHighlightCount={setHighlightCount} />
               </>
             ) : shownPanel && canReadXml(shownPanel) && !shownPaper?.pdf ? (
               <XmlPaperPane project={project} panel={shownPanel} run={item.run_id}

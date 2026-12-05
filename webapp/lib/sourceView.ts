@@ -87,6 +87,10 @@ export function defaultView(
 /** localStorage key for the reviewer's "PDF beside the cells" choice. */
 export const BESIDE_PDF_KEY = "metascience.besidePdf";
 
+/** localStorage key for "the article (XML) beside the spreadsheet", used when
+ *  the paper has no PDF; unlike the PDF it is off until the reviewer opens it. */
+export const BESIDE_XML_KEY = "metascience.besideXml";
+
 /** A third pane: the PDF beside the cell view.
  *
  * A finding anchored to CELLS (a supplementary spreadsheet, or an XML table

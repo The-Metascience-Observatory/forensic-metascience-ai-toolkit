@@ -1,14 +1,15 @@
 import { identity } from "@/lib/auth";
 import { jsonError } from "@/lib/err";
 import { rejectCrossOrigin } from "@/lib/mutation";
-import { pyModuleJson } from "@/lib/python";
+import { NO_PUBLISHER, publisherDir, publisherJson } from "@/lib/publisher";
 import { guard } from "@/lib/routeGuard";
 import { paperAbsDir } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
-const MOD = "forensic_metascience_ai_toolkit.email_sent";
 const WHO = new Set(["journal", "authors", "pubpeer"]);
+
+const noPublisher = () => Response.json({ error: NO_PUBLISHER }, { status: 404 });
 
 function reply(out: unknown) {
   const o = (out || {}) as { refused?: string };
@@ -18,22 +19,24 @@ function reply(out: unknown) {
 
 /** The paper's "journal emailed" / "authors emailed" / "PubPeer posted"
  *  events, from drafts marked sent or posted and from the "Mark email sent"
- *  and "Mark PubPeer done" buttons. */
+ *  and "Mark PubPeer done" buttons. These live in the optional findings
+ *  publisher (lib/publisher.ts); without one the route answers 404. */
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const project = url.searchParams.get("project") || "";
   const dir = url.searchParams.get("dir") || "";
   const refused = await guard(req, { project }); if (refused) return refused;
   if (!project || !dir) return Response.json({ error: "project and dir required" }, { status: 400 });
+  if (!publisherDir()) return noPublisher();
   try {
-    return reply(await pyModuleJson(MOD, [await paperAbsDir(project, dir), "--list"], { timeoutMs: 30_000 }));
+    return reply(await publisherJson("email_sent", [await paperAbsDir(project, dir), "--list"], { timeoutMs: 30_000 }));
   } catch (e) { return jsonError(e); }
 }
 
 /** Record that the journal and/or the authors were emailed, or that a
  *  PubPeer comment was posted (`mark`, with an
  *  optional `date`), or undo such a mark (`undo`: its event id). Nothing is
- *  sent; the site snapshot is refreshed but not pushed. */
+ *  sent; the publisher refreshes its site snapshot but pushes nothing. */
 export async function POST(req: Request) {
   const rejected = rejectCrossOrigin(req); if (rejected) return rejected;
   const refused = await guard(req); if (refused) return refused;
@@ -42,6 +45,7 @@ export async function POST(req: Request) {
   };
   const scoped = await guard(req, { project: body.project }); if (scoped) return scoped;
   if (!body.project || !body.dir) return Response.json({ error: "project and dir required" }, { status: 400 });
+  if (!publisherDir()) return noPublisher();
   const marks = Array.isArray(body.mark) ? body.mark.filter((w) => WHO.has(w)) : [];
   const date = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : "";
   const undo = typeof body.undo === "string" && /^[\w.:/()-]{1,300}$/.test(body.undo) ? body.undo : "";
@@ -51,6 +55,6 @@ export async function POST(req: Request) {
     const who = (identity(req)?.name || String(body.reviewer || "")).replace(/[\r\n]+/g, " ").slice(0, 80);
     const args = undo ? [paperAbs, "--undo", undo]
       : [paperAbs, "--mark", marks.join(","), "--who", who, ...(date ? ["--date", date] : [])];
-    return reply(await pyModuleJson(MOD, args, { timeoutMs: 120_000 }));
+    return reply(await publisherJson("email_sent", args, { timeoutMs: 120_000 }));
   } catch (e) { return jsonError(e); }
 }

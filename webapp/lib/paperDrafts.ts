@@ -41,8 +41,9 @@ export interface Contact {
   verified: boolean; check: string; selected: boolean;
 }
 export interface AuthorAddress { email: string; selected: boolean; corresponding?: boolean; added?: boolean }
-/** What `draft_sent.py` did with a sent mark: the status events added (or
- *  voided) and the site snapshot it refreshed, or why it could not. */
+/** What the optional findings publisher (lib/publisher.ts) did with a sent
+ *  mark: the status events added (or voided) and the site snapshot it
+ *  refreshed, or why it could not. */
 export interface SentRecord {
   at?: string;
   events?: string[];
@@ -264,8 +265,8 @@ export async function saveDraft(paperAbs: string, name: string, edit: DraftEdit,
   return { ...d, name };
 }
 
-/** Record a sent (or unsent) email in the findings database and refresh the
- *  site snapshot (`draft_sent.py`). A failure is shown on the draft, never
+/** Record a sent (or unsent) email with the findings publisher (`run`, its
+ *  `draft_sent` module), which also refreshes its site snapshot. A failure is shown on the draft, never
  *  thrown: the sent mark itself is already saved. */
 export async function recordSent(paperAbs: string, draft: Draft, sent: boolean, who: string,
                                  run: (args: string[]) => Promise<unknown>): Promise<Draft> {

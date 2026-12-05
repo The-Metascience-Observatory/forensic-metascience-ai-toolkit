@@ -14,11 +14,11 @@ const serve = (exported: { doi: string; id: string; pubpeerUrl?: string | null }
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ exported }))));
 
 test("a paper on the website links to its published entry, matched by folder-name DOI", async () => {
-  serve([{ doi: "10.3892/or.2013.2897", id: "yu-2014" }]);
+  serve([{ doi: "10.3892/or.2013.2897", id: "10.3892--or.2013.2897" }]);
   render(<ExportedBadge item={item("10.3892--or.2013.2897")} />);
   const link = await screen.findByRole("link", { name: /EXISTING FINDINGS ON WEBSITE/ });
   expect(link.getAttribute("href")).toBe(
-    "https://metascienceobservatory.org/forensic-metascience-ai-toolkit/findings/image-findings#yu-2014");
+    "https://metascienceobservatory.org/scaling-forensic-metascience/findings/papers/10.3892--or.2013.2897");
   expect(link.getAttribute("target")).toBe("_blank");
   expect(screen.queryByText(/EXISTING PUBPEER SUBMISSION/)).toBeNull();
 });

@@ -19,7 +19,8 @@ from .xml_figures import xml_figures
 
 from .html import find_html
 from .jats import (
-    extract_xml_text_with_tables, find_pdf, find_xml, paper_text_with_source,
+    extract_references, extract_xml_text_with_tables, find_pdf, find_xml,
+    paper_text_with_source,
 )
 
 
@@ -87,6 +88,95 @@ def _table_html(table: dict) -> str:
             f"{warn}<table>{head}{body}</table></figure>")
 
 
+#: JATS `article-type` values in plain words. The ones that change how a
+#: shared image should be read (a correction or retraction re-prints the
+#: original's figures) are marked `notice`, so the pane can make them stand out.
+ARTICLE_TYPES = {
+    "research-article": "Research article", "review-article": "Review article",
+    "case-report": "Case report", "brief-report": "Brief report",
+    "rapid-communication": "Rapid communication", "editorial": "Editorial",
+    "letter": "Letter", "reply": "Reply", "article-commentary": "Commentary",
+    "correction": "Correction", "retraction": "Retraction",
+    "addendum": "Addendum", "expression-of-concern": "Expression of concern",
+    "book-review": "Book review", "meeting-report": "Meeting report",
+    "abstract": "Abstract", "news": "News", "discussion": "Discussion",
+    "systematic-review": "Systematic review", "data-paper": "Data paper",
+    "methods-article": "Methods article", "protocol": "Protocol",
+    "other": "Other",
+}
+NOTICE_TYPES = frozenset({"correction", "retraction", "addendum",
+                          "expression-of-concern", "partial-retraction",
+                          "corrected-article", "retracted-article"})
+
+
+def article_type_label(value: str | None) -> str:
+    """`research-article` -> `Research article`. An unlisted type is shown as
+    written (hyphens to spaces), never dropped or guessed."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    known = ARTICLE_TYPES.get(value.lower())
+    if known:
+        return known
+    text = re.sub(r"[-_]+", " ", value).strip()
+    return text[:1].upper() + text[1:]
+
+
+def _front_matter(xml: Path) -> tuple[str, list[dict]]:
+    """The root's `article-type` and the structured reference list. A second,
+    cheap parse: `extract_xml_text_with_tables` returns neither. A failure
+    here costs the type line and the reference list, never the article."""
+    try:
+        import xml.etree.ElementTree as ET
+        root = ET.parse(str(xml)).getroot()
+    except Exception:  # noqa: BLE001
+        return "", []
+    kind = (root.get("article-type") or "").strip()
+    try:
+        refs = extract_references(root)
+    except Exception:  # noqa: BLE001
+        refs = []
+    return kind, refs
+
+
+def _reference_html(ref: dict) -> str:
+    """One `<li id="ref-N">`. Every field is escaped; the only link is a DOI
+    resolved through doi.org, opened in a new tab like the figure links."""
+    bits = []
+    authors = ", ".join(str(a) for a in (ref.get("authors") or []) if a)
+    if authors:
+        bits.append(_esc(authors) + ".")
+    if ref.get("year"):
+        bits.append(f"({_esc(ref['year'])})")
+    if ref.get("title"):
+        bits.append(_esc(str(ref["title"]).rstrip(".")) + ".")
+    if ref.get("journal"):
+        bits.append(f"<i>{_esc(ref['journal'])}</i>")
+    if ref.get("volume"):
+        bits.append(_esc(ref["volume"]) + (f"({_esc(ref['issue'])})" if ref.get("issue") else "")
+                    + (":" if ref.get("pages") else ""))
+    if ref.get("pages"):
+        bits.append(_esc(ref["pages"]))
+    # Nothing tagged (a bare `<mixed-citation>` of prose): print it as written.
+    if not (authors or ref.get("title") or ref.get("journal")):
+        bits = [_esc(ref.get("raw") or "")] if ref.get("raw") else []
+    url = doi_url(ref.get("doi"))
+    if url:
+        bits.append(f'<a href="{_esc(url)}" target="_blank" rel="noreferrer">doi:{_esc(ref["doi"])}</a>')
+    elif ref.get("pmid"):
+        bits.append(f"PMID {_esc(ref['pmid'])}")
+    body = " ".join(b for b in bits if b) or "<span class='muted'>reference not readable</span>"
+    source = f' data-ref-id="{_esc(ref["ref_id"])}"' if ref.get("ref_id") else ""
+    return f'<li id="ref-{_esc(ref.get("id"))}"{source}>{body}</li>'
+
+
+def _references_html(refs: list[dict]) -> str:
+    if not refs:
+        return ""
+    return ('<section class="xml-references" id="references"><h2>References</h2><ol>'
+            + "".join(_reference_html(r) for r in refs) + "</ol></section>")
+
+
 def _xml_article_html(xml: Path, *, paper_dir: Path | None = None, archived_assets=None) -> tuple[str | None, dict, str | None, str | None]:
     """Readable HTML from publisher XML. Returns (html, meta, flavour, error)."""
     extracted = extract_xml_text_with_tables(
@@ -103,7 +193,12 @@ def _xml_article_html(xml: Path, *, paper_dir: Path | None = None, archived_asse
               for t in (extracted.get("tables") or [])
               if isinstance(t, dict)}
     parts: list[str] = []
+    article_type, references = _front_matter(xml)
     title = meta.get("title")
+    if article_type:
+        notice = " xml-article-type-notice" if article_type.lower() in NOTICE_TYPES else ""
+        parts.append(f'<p class="xml-article-type{notice}" data-article-type="{_esc(article_type)}">'
+                     f"{_esc(article_type_label(article_type))}</p>")
     if title:
         parts.append(f"<h1>{_esc(title)}</h1>")
     authors = meta.get("authors")
@@ -124,6 +219,8 @@ def _xml_article_html(xml: Path, *, paper_dir: Path | None = None, archived_asse
                 parts.append(_table_html(table))
         parts.append("</section>")
     parts.extend(_rich_figure_html(f) for f in remaining)
+    if references:
+        parts.append(_references_html(references))
     html_body = "\n".join(parts) or "<p class='muted'>The XML contained no body text.</p>"
     return html_body, meta, flavour, None
 

@@ -4,6 +4,6 @@ export default async function Page(props: { params: Promise<{ project: string; i
   const params = await props.params;
   const project = decodeURIComponent(params.project);
   return (
-    <ImageItem project={project} projectName={project} itemId={decodeURIComponent(params.item)} />
+    <ImageItem project={project} itemId={decodeURIComponent(params.item)} />
   );
 }

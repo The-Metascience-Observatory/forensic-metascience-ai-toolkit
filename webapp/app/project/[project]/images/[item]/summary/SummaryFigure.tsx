@@ -6,6 +6,7 @@ import type { Item } from "@/app/images/lib";
 import { pubpeerLink } from "@/lib/citation";
 import { NEON, type CropEditor } from "./CropEditor";
 import { AddToWebsite } from "./AddToWebsiteForm";
+import { usePublisher } from "@/lib/usePublisher";
 import { AuthorEmails } from "../AuthorEmails";
 
 /** One PubPeer link per paper of the finding (its page when recorded, else
@@ -27,13 +28,13 @@ function pubpeerLinks(item: Item): { label: string; href: string; title: string 
  *  Mounted only while the figure is shown; the state lives in
  *  `SummaryFigureButton` and the crop editor. */
 export function SummaryFigure({ project, item, editor, meta, error, busy, website, setWebsite, resizing, setResizing,
-  close, generate, download, copy, cropAndDownload, exportBlob, openResize, changeBoxSize, boxPercent, canExpand }: {
+  close, generate, download, downloadForPubpeer, pubpeerNote, copy, cropAndDownload, exportBlob, openResize, changeBoxSize, boxPercent, canExpand }: {
   project: string; item: Item; editor: CropEditor;
   meta: { name: string; note: string | null }; error: string | null; busy: boolean;
   website: boolean; setWebsite: Dispatch<SetStateAction<boolean>>;
   resizing: boolean; setResizing: (resizing: boolean) => void;
   close: () => void; generate: (force?: boolean) => Promise<boolean>;
-  download: (suffix?: string) => Promise<void>; copy: () => Promise<void>; cropAndDownload: () => Promise<void>;
+  download: (suffix?: string) => Promise<void>; downloadForPubpeer: () => Promise<void>; pubpeerNote: string | null; copy: () => Promise<void>; cropAndDownload: () => Promise<void>;
   exportBlob: () => Promise<Blob>; openResize: () => void;
   changeBoxSize: (percent: number) => void; boxPercent: number | undefined; canExpand: boolean;
 }) {
@@ -41,6 +42,7 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
     settle, usable, erase, crop, undo, onPointerDown, onPointerMove, onPointerUp, sel, edited, scaleTo, pct, hint } = editor;
   // The toolbar wraps on a narrow window; the image gets the height it leaves.
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const publisher = usePublisher();  // "add to website" needs the optional findings publisher
   const [toolbarH, setToolbarH] = useState(40);
 
   useEffect(() => {
@@ -67,7 +69,7 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
         <p className="muted" style={{ fontSize: 11, margin: "4px 0 0" }}>
           From the paper&apos;s PDF, or its XML when there is no PDF; for PubPeer&apos;s notify field.
         </p>
-        <AuthorEmails project={project} item={item} autoStart />
+        <AuthorEmails project={project} item={item} />
       </aside>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
       <div ref={toolbarRef} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -75,6 +77,7 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
         <b>Summary figure{edited ? " (edited)" : ""}</b>
         <span className="muted">{hint}</span>
         {meta.note && <span className="muted">{meta.note}</span>}
+        {pubpeerNote && <span className="muted" role="status">{pubpeerNote}</span>}
         {error && <span role="alert" style={{ color: "var(--sev-impossible)" }}>{error}</span>}
         <span style={{ flex: 1 }} />
         <span style={{ display: "inline-flex", gap: 3, alignItems: "center" }} title="Draw a box: pick a colour, then drag on the image">
@@ -105,12 +108,14 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
           <input type="checkbox" checked={brand} onChange={e => setBrand(e.target.checked)} /> logo
         </label>
         <button type="button" onClick={() => download()}>download PNG</button>
+        <button type="button" onClick={downloadForPubpeer}
+                title="Download under PubPeer's 3 MB image limit: the PNG when it fits, otherwise a JPEG, scaled down only if it must be">download for PubPeer</button>
         <button type="button" onClick={copy}>{copied ? "copied" : "copy"}</button>
         {pubpeerLinks(item).map(l => (
           <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" title={l.title}>{l.label} ↗</a>
         ))}
-        <button type="button" onClick={() => setWebsite(w => !w)} aria-expanded={website}
-                title="Put this figure and its PubPeer comment on the Observatory website's image-findings page">add to website</button>
+        {publisher && <button type="button" onClick={() => setWebsite(w => !w)} aria-expanded={website}
+                title="Put this figure and its PubPeer comment on the Observatory website's findings pages">add to website</button>}
         <button type="button" onClick={close}>close</button>
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -142,7 +147,7 @@ export function SummaryFigure({ project, item, editor, meta, error, busy, websit
           <button type="button" onClick={() => { setFloating(null); setResizing(false); }}>cancel</button>
         </div>
       )}
-      {website && <AddToWebsite project={project} item={item} exportBlob={exportBlob} onClose={() => setWebsite(false)} />}
+      {website && publisher && <AddToWebsite project={project} item={item} exportBlob={exportBlob} onClose={() => setWebsite(false)} />}
       </div>
       <div style={{ alignSelf: "center", minHeight: 0, lineHeight: 0, overflow: "hidden", touchAction: "none" }}>
         <canvas ref={canvasRef} role="img" aria-label="Summary figure: the source figure(s) with duplication boxes"

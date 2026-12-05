@@ -1,4 +1,5 @@
-import { matchDirection, type FlipDirection } from "./flipArrow.ts";
+import { apply, fromAffine, invert, quadThrough, toOriginalB, type M } from "./affine.ts";
+import { matchDirection, type FlipDirection, type Marker } from "./flipArrow.ts";
 import { cropToParent, finite, isRect, matchRegions, unmirror } from "./geometry/project.ts";
 import type { Box, Crop, Size } from "./geometry/types.ts";
 import { isPdfReference, paneDocument } from "./paneDocument.ts";
@@ -14,6 +15,11 @@ export type ImagePdfBox = {
   color: string;
   regionLabel?: string;
   flipDirection?: FlipDirection;
+  /** Orientation markers carried from A (show all on this PDF; `paperPdfBoxes`). */
+  markers?: Marker[];
+  /** Ordered corners the flip and orientation arrows are placed along, when
+   *  `points` is a clipped polygon (a rotated match, `rotatedMatchRegions`). */
+  markerFrame?: [number, number][];
 };
 
 /** Detector pixels -> parent stream pixels -> unrotated PDF -> displayed PDF.
@@ -79,6 +85,117 @@ export function projectImagePolygon(
   });
 }
 
+/** Rotations closer than this to a right angle keep B's measured rectangle. */
+const ROTATED_DEG = 1;
+
+type Pt = [number, number];
+
+/** Convex polygon clipped to the box [x0, y0, x1, y1] (Sutherland-Hodgman). */
+function clipToBox(poly: Pt[], [x0, y0, x1, y1]: Box): Pt[] {
+  let out = poly;
+  for (const [axis, value, keep] of [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]] as const) {
+    const next: Pt[] = [];
+    out.forEach((p, i) => {
+      const q = out[(i + 1) % out.length];
+      const pin = (p[axis] - value) * keep >= -1e-9, qin = (q[axis] - value) * keep >= -1e-9;
+      if (pin) next.push(p);
+      if (pin !== qin) {
+        const t = (value - p[axis]) / (q[axis] - p[axis]);
+        next.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
+      }
+    });
+    out = next;
+    if (!out.length) break;
+  }
+  return out;
+}
+
+/** The vertical extent [lo, hi] of a convex polygon at x, or null outside it. */
+function extentAt(poly: Pt[], x: number): [number, number] | null {
+  let lo = Infinity, hi = -Infinity;
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length];
+    const [a, b] = p[0] <= q[0] ? [p, q] : [q, p];
+    if (x < a[0] - 1e-9 || x > b[0] + 1e-9) return;
+    const y = b[0] - a[0] < 1e-12 ? null : a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
+    for (const v of y === null ? [a[1], b[1]] : [y]) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  });
+  return lo <= hi ? [lo, hi] : null;
+}
+
+/** The largest part of box A, as an upright box in A's frame, whose image
+ *  through `toB` lies inside B's panel [0, w] x [0, h]: A's box itself when it
+ *  fits. Trimming only the side that runs off keeps the rectangle's length
+ *  where there is room; shrinking it about its centre cut pnasnexus pgae457
+ *  IMGDUP-12's to 68% (2026-11-30). A grid search over the left and right
+ *  edges; for a convex region the top and bottom then follow exactly. */
+export function largestBoxInside(a: Box, toB: M, [w, h]: [number, number], steps = 64): Box | null {
+  const inv = invert(toB);
+  if (!inv) return null;
+  const frame: Pt[] = [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => apply(inv, x, y));
+  const region = clipToBox(frame, a);
+  if (region.length < 3) return null;
+  const xs0 = Math.min(...region.map(p => p[0])), xs1 = Math.max(...region.map(p => p[0]));
+  const xs = Array.from({ length: steps + 1 }, (_, i) => xs0 + ((xs1 - xs0) * i) / steps);
+  const ext = xs.map(x => extentAt(region, x));
+  let best: Box | null = null, area = 0;
+  for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) {
+    const ei = ext[i], ej = ext[j];
+    if (!ei || !ej) continue;
+    const lo = Math.max(ei[0], ej[0]), hi = Math.min(ei[1], ej[1]);
+    const s = (xs[j] - xs[i]) * (hi - lo);
+    if (hi > lo && s > area) { area = s; best = [xs[i], lo, xs[j], hi]; }
+  }
+  return best;
+}
+
+/** One rotated match's region on each side, in pixels as stored (B
+ *  un-mirrored). `a` is the part of A's inlier box that lands on B's panel
+ *  through the measured A -> B transform, and `b` is that same polygon carried
+ *  to B, so the two outlines mark the same pixels. `frameA` / `frameB` are the
+ *  largest upright box inside `a` (`largestBoxInside`) and its image on B: the
+ *  ordered corners the flip and orientation arrows are placed along, since a
+ *  clipped polygon's corners have no fixed order. */
+export type RotatedRegions = { a: Pt[]; b: Pt[]; frameA: Pt[] | null; frameB: Pt[] | null };
+
+/** The regions when the measured A -> B transform is rotated off the axes;
+ *  null otherwise. B's own `inlier_box_b` is only the axis-aligned bounds of
+ *  its inliers, so it cannot show the turn (Dan, 2026-11-29, ncomms13885
+ *  IMGDUP-53, rotation 36°), and A's is the same kind of bounds: on
+ *  s13014-020-01662-9 IMGDUP-10 (rotation 27.8°) both spanned their whole
+ *  panels while the panels share 72% of A. Drawing A's whole box beside B's
+ *  trimmed rectangle marked two different regions, and the rectangle covered
+ *  31% of A (2026-12-04), so both sides now draw the overlap itself. */
+export function rotatedMatchRegions(ms: Record<string, unknown>, sizeB: [number, number]): RotatedRegions | null {
+  const m = fromAffine(ms.affine);
+  const a = ms.inlier_box_a;
+  if (!m || !finite(a, 4) || !finite(sizeB, 2) || sizeB.some((v) => v <= 0)) return null;
+  const toB = toOriginalB(m, ms.flip === true, sizeB[0]);
+  const deg = Math.abs((Math.atan2(m[1], m[0]) * 180) / Math.PI) % 90;
+  if (Math.min(deg, 90 - deg) < ROTATED_DEG) return null;
+  const inv = invert(toB);
+  if (!inv) return null;
+  const [w, h] = sizeB;
+  const frame: Pt[] = [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => apply(inv, x, y));
+  const polygon = clipToBox(frame, a as Box).filter((p, i, all) => {
+    const q = all[(i + 1) % all.length];
+    return all.length < 2 || Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6;
+  });
+  if (polygon.length < 3) return null;
+  const fit = largestBoxInside(a as Box, toB, sizeB);
+  return {
+    a: polygon,
+    b: polygon.map(([x, y]) => apply(toB, x, y)),
+    frameA: fit ? quadThrough(fit, [1, 0, 0, 1, 0, 0]) : null,
+    frameB: fit ? quadThrough(fit, toB) : null,
+  };
+}
+
+/** B's outline of a rotated match (`rotatedMatchRegions`), or null. */
+export function rotatedMatchB(ms: Record<string, unknown>, sizeB: [number, number]): [number, number][] | null {
+  return rotatedMatchRegions(ms, sizeB)?.b ?? null;
+}
+
 /** Detector kinds whose match IS the whole panel: the same image placed twice
  *  (identical stream, same xref, or a near-identical perceptual hash). They
  *  carry no inlier box, so without this the summary figure drew nothing for
@@ -128,10 +245,19 @@ export function imagePdfBoxes(
             ? document.path
             : pl.document_path || panel.document?.path;
         if (!isPdfReference(documentPath) || !Number.isInteger(pl.page) || pl.page < 1) return;
+        // A rotated match draws the overlap on BOTH sides, so A and B mark
+        // the same pixels (`rotatedMatchRegions`).
+        const sizeB = sizes[1];
+        const turned = !clone && !wholePanel && sizeB ? rotatedMatchRegions(ms, sizeB) : null;
+        const turnedSide = turned ? (side === 0 ? turned.a : turned.b) : null;
+        const turnedFrame = turned ? (side === 0 ? turned.frameA : turned.frameB) : null;
         const points =
           clone && Array.isArray(record.polygon)
             ? projectImagePolygon(panel, pl, size, record.polygon)
-            : projectImageBox(panel, pl, size, box);
+            : turnedSide
+              ? projectImagePolygon(panel, pl, size, turnedSide)
+              : projectImageBox(panel, pl, size, box);
+        const markerFrame = turnedFrame ? projectImagePolygon(panel, pl, size, turnedFrame) : null;
         if (points)
           result.push({
             page: pl.page,
@@ -139,6 +265,7 @@ export function imagePdfBoxes(
             paperDir: panel.paper_dir,
             documentPath,
             points,
+            ...(markerFrame ? { markerFrame } : {}),
             flipDirection: reflected
               ? matchDirection(ms, clone ? regionIndex : side, clone)
               : undefined,

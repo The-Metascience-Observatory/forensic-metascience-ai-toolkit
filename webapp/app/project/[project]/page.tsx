@@ -23,7 +23,7 @@ async function onlyImageFindings(project: string): Promise<boolean> {
 
 export default async function Page(props: {
   params: Promise<{ project: string }>;
-  searchParams: Promise<{ view?: string; group?: string }>;
+  searchParams: Promise<{ view?: string; group?: string; review?: string }>;
 }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   const project = decodeURIComponent(params.project);
@@ -31,5 +31,5 @@ export default async function Page(props: {
   if (!searchParams.view && await onlyImageFindings(project)) {
     redirect(`/project/${encodeURIComponent(project)}/images`);
   }
-  return <PapersPage project={project} initialGroup={searchParams.group} />;
+  return <PapersPage project={project} initialGroup={searchParams.group} initialReview={searchParams.review} />;
 }

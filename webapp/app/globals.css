@@ -205,10 +205,25 @@ table.grid tr:hover td { background: var(--hover); }
 .xml-article th, .xml-article td { border: 1px solid var(--line); padding: 3px 6px; }
 .xml-article .byline { color: var(--muted); }
 .xml-article .xml-table { margin: 16px 0; }
+/* The JATS article type, above the title. A correction or retraction notice
+   re-prints another paper's figures, so that type is made to stand out. */
+.xml-article .xml-article-type { margin: 0 0 4px; font-size: 12px; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--muted); }
+.xml-article .xml-article-type-notice { display: inline-block; color: inherit; font-weight: 700;
+  border: 1px solid var(--sev-highly); border-left-width: 3px; padding: 1px 6px; border-radius: 3px; }
+.xml-article .xml-references { font-size: 13px; overflow-wrap: anywhere; }
+.xml-article .xml-references li { margin: 0 0 4px; scroll-margin-top: 12px; }
 table.sheet { border-collapse: collapse; font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; }
 table.sheet td { border: 1px solid var(--line); padding: 2px 6px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 table.sheet td.rowhead { color: var(--muted); background: var(--hover); text-align: right; }
 table.sheet td.hit { background: rgba(224, 176, 74, 0.35); outline: 1px solid var(--sev-suspicious); }
+/* Copy/paste roles: first copy, second copy, second copy with an edited digit. */
+table.sheet td.hit-a, table.sheet td.hit-v { background: rgba(120, 175, 240, 0.30); }
+table.sheet td.hit-b { background: rgba(60, 130, 230, 0.45); }
+/* Warm colours only for values that differ in their digits (one: orange; two or more: red-pink). */
+table.sheet td.hit-edit, table.sheet td.hit-edit_a { background: rgba(255, 165, 50, 0.60); outline: 1px solid rgb(205, 95, 40); }
+table.sheet td.hit-edit2, table.sheet td.hit-edit2_a { background: rgba(235, 55, 95, 0.55); outline: 1px solid rgb(205, 95, 40); }
+table.sheet tr.gap td { background: var(--hover); font-style: italic; text-align: left; padding: 1px 6px; }
 .theme-toggle {
   display: inline-flex;
   align-items: center;
@@ -753,3 +768,16 @@ button.edge-strong { border-color: var(--edge-strong); }
 .figures-body.half.full .figures-frame { width: max-content; }
 .figures-body.half.full img { width: auto; margin-left: 0; transform: translateX(-50%); margin-right: -50%; }
 .readme-body .md img { max-width: 100%; height: auto; }
+/* Reviewer text highlights (PdfPane `highlighting`), under the text layer. */
+.pdf-user-highlight {
+  position: absolute;
+  background: rgba(255, 221, 0, 0.42);
+  mix-blend-mode: multiply;
+}
+.pdf-highlighting .textLayer.pdf-text-layer :is(span, br) { cursor: text; }
+.pdf-highlighting .textLayer.pdf-text-layer ::selection { background: rgba(255, 221, 0, 0.55); }
+/* The whole-sheet copy/paste grid: header row and row numbers stay in view. */
+table.sheet-whole thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); border: 1px solid var(--line); font-weight: 600; }
+table.sheet-whole td.rowhead { position: sticky; left: 0; z-index: 1; }
+table.sheet-whole thead th:first-child { left: 0; z-index: 3; }
+table.sheet-whole td.pad, table.sheet-whole th.pad, table.sheet-whole tr.pad td { padding: 0; border: 0; }

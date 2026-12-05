@@ -86,8 +86,15 @@ function clearCells(root: HTMLElement) {
 }
 
 export function HtmlArticlePane({ html, className, sectionIndex, tableNum,
-  quotes, cells, focusTargetId, severity, figureAnchor, figureImage, jumpNonce, imageBoxes }: {
+  quotes, cells, focusTargetId, severity, figureAnchor, figureImage, jumpNonce, imageBoxes,
+  findActive = true, focusNonce }: {
   html: string;
+  /** False on the pane that is NOT the selected one when two articles are
+   *  mounted side by side: Ctrl+F then opens one find bar, not two. */
+  findActive?: boolean;
+  /** Changes when the reader asks for this pane by key: the article takes
+   *  keyboard focus, so the arrow and page keys scroll it. */
+  focusNonce?: number;
   figureAnchor?: string;
   /** Within that figure, the rendition (media path) to land on, when it holds several. */
   figureImage?: string;
@@ -175,7 +182,11 @@ export function HtmlArticlePane({ html, className, sectionIndex, tableNum,
   }, []);
 
   const isOpen = useCallback(() => findOpenRef.current, []);
-  useFindShortcut(openFind, closeFind, stepMatch, isOpen);
+  const isActive = useCallback(() => findActive, [findActive]);
+  useFindShortcut(openFind, closeFind, stepMatch, isOpen, isActive);
+  useEffect(() => {
+    if (focusNonce) article.current?.focus({ preventScroll: true });
+  }, [focusNonce]);
 
   useEffect(() => {
     marksRef.current = [];
@@ -305,7 +316,8 @@ export function HtmlArticlePane({ html, className, sectionIndex, tableNum,
       <div
         ref={article}
         className={className}
-        style={{ overflow: "auto", height: "100%", flex: 1, minHeight: 0 }}
+        tabIndex={-1}
+        style={{ overflow: "auto", height: "100%", flex: 1, minHeight: 0, outline: "none" }}
         dangerouslySetInnerHTML={articleHtml}
       />
     </div>

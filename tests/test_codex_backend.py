@@ -72,7 +72,7 @@ class TestResolveBackend:
         assert resolve_backend(None).name == "codex"
 
     def test_error_names_every_backend(self):
-        with pytest.raises(ValueError, match="'claude', 'grok', 'codex', 'openrouter' or 'antigravity'"):
+        with pytest.raises(ValueError, match="'claude', 'anthropic', 'grok', 'codex', 'openrouter' or 'antigravity'"):
             resolve_backend("cursor")
 
     def test_capabilities(self):

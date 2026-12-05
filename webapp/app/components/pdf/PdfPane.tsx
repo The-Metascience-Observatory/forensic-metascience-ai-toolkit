@@ -8,14 +8,22 @@ import { FindBar, useFindShortcut } from "@/app/components/FindBar";
 import { findMatches, type Match, type PageSlot } from "./textLayer";
 import { paintFindings, paintHits, type OtherBox, type PdfLocator } from "./paintHits";
 import { usePdfDocument } from "./usePdfDocument";
+import { loadHighlights, paintHighlights, saveHighlights, selectionHighlights, type Highlight } from "./highlights";
 
 export type DrawnRegion = { page: number; bbox: [number, number, number, number] };
 
 const NO_OTHER: OtherBox[] = [];
 
 export function PdfPane({ url, locator, label, severity, focusTargetId,
-  zoom = 1, refitNonce = 0, imageBoxes = [], otherBoxes = NO_OTHER, onDrawRegion = null }: {
+  zoom = 1, refitNonce = 0, imageBoxes = [], otherBoxes = NO_OTHER, onDrawRegion = null,
+  highlighting = false, clearHighlightsNonce = 0, onHighlightCount }: {
   url: string;
+  /** While true, selecting text paints it as a highlight (kept per PDF in this browser). */
+  highlighting?: boolean;
+  /** Bump to remove every highlight on this PDF. */
+  clearHighlightsNonce?: number;
+  /** How many highlights this PDF has, whenever that changes. */
+  onHighlightCount?: (n: number) => void;
   imageBoxes?: ImagePdfBox[];
   /** Other findings' boxes, drawn dimmer behind this finding's. */
   otherBoxes?: OtherBox[];
@@ -93,7 +101,7 @@ export function PdfPane({ url, locator, label, severity, focusTargetId,
     paintHits(pages.current, [], 0);
   }, []);
 
-  const { err, nPages, ready, textReady } = usePdfDocument({
+  const { err, nPages, ready, textReady, layout } = usePdfDocument({
     url, zoom, refitNonce, locator, host, pages,
     findOpenRef, findInput, matchAtRef, runSearch, closeFind,
   });
@@ -158,6 +166,32 @@ export function PdfPane({ url, locator, label, severity, focusTargetId,
       el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up);
     };
   }, [onDrawRegion]);
+
+  // Reviewer highlights: loaded per PDF, painted after every (re-)render.
+  const [highlights, setHighlights] = useState<Highlight[]>([]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setHighlights(loadHighlights(url)); }, [url]);
+  const clearSeen = useRef(clearHighlightsNonce);
+  useEffect(() => {
+    if (clearSeen.current === clearHighlightsNonce) return;
+    clearSeen.current = clearHighlightsNonce;
+    setHighlights([]); saveHighlights(url, []);
+  }, [clearHighlightsNonce, url]);
+  useEffect(() => { onHighlightCount?.(highlights.length); }, [highlights, onHighlightCount]);
+  useEffect(() => { if (ready) paintHighlights(pages.current, highlights); }, [ready, layout, highlights]);
+  useEffect(() => {
+    const el = host.current;
+    if (!el || !highlighting) return;
+    el.classList.add("pdf-highlighting");
+    const up = () => {
+      const found = selectionHighlights(el, pages.current);
+      if (!found) return;
+      window.getSelection()?.removeAllRanges();
+      setHighlights(prev => { const next = [...prev, ...found]; saveHighlights(url, next); return next; });
+    };
+    el.addEventListener("mouseup", up);
+    return () => { el.classList.remove("pdf-highlighting"); el.removeEventListener("mouseup", up); };
+  }, [highlighting, url]);
 
   const isOpen = useCallback(() => findOpenRef.current, []);
   useFindShortcut(openFind, closeFind, stepMatch, isOpen);

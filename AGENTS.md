@@ -29,7 +29,12 @@ data-integrity anomalies. `llm_backend.py` dispatches the configured Claude Code
 Codex, Grok or Antigravity (`agy`; per-run `HOME`, see `docs/specs/pipeline.md`
 §11c) backend, or `openrouter` (our own agent loop, `openrouter_loop.py`,
 which speaks Claude's stream-json and needs `OPENROUTER_API_KEY`); do not substitute backend names into package names or
-CLI syntax. On the CLI `--backend` is REQUIRED for `analyze`/`run`/`batch` (a
+CLI syntax. `anthropic` is the Claude Code CLI billed to an API key
+(`anthropic_key.py`: `$ANTHROPIC_API_KEY`, else `~/.config/ber/anthropic.env`);
+`claude` strips that key so it always bills the subscription. Who paid is
+checked against the init event's `apiKeySource` and recorded as stage-meta
+`billing`. Branch on `Backend.cli_family == "claude"`, never `name == "claude"`,
+or the API backend misses a Claude path. On the CLI `--backend` is REQUIRED for `analyze`/`run`/`batch` (a
 pipeline file's `backend:` also counts; `METASCIENCE_LLM_CLI` does not;
 `image_detect`/`raw_data_only` call no model and need none):
 `cli._require_backend`, `PipelineConfig.uses_llm`. The stdio MCP server exposes **62 of 64 registered tools** (the two
@@ -1003,6 +1008,26 @@ untested code:
   tool family's `TOOL.md`; edit those, never hardcode prompt text in Python.
 - Reports must have no leaked model preamble (structured `report_markdown`
   output enforces this; `evaluation/deterministic.py` checks it).
+
+## Website publishing is not part of the toolkit
+
+The toolkit is released for scientists reviewing papers. Publishing findings on
+the Metascience Observatory's website (which findings it shows, PubPeer and
+email status events, the site snapshot, its image bucket) lives in that
+website's repo, as the Python package `publisher/findings_publisher`; it moved
+out of here on 2026-12-01. Do not add it back.
+
+The webapp keeps an optional hook (`webapp/lib/publisher.ts`): where that
+package is found beside this checkout, the "add to website", "Mark email sent"
+and "Mark PubPeer done" buttons appear and a draft marked sent is recorded
+there; elsewhere they are hidden and their routes answer 404.
+`draft_batch.emailed` reads the same marks only when `findings_publisher` is
+importable. Copy/paste papers have their own "Add to website…"
+(`webapp/app/api/copypaste/website`, `findings_publisher.data_finding`: text
+plus any number of images), and both it and the image export send a
+"show on the website from" date (`display_from`, a week ahead by default) that
+the website honours; see `webapp/README.md` "Website publishing" and the
+website repo's `AGENTS.md`.
 
 ## Publication embargo marker
 

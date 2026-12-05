@@ -16,6 +16,8 @@ export type {
   Decision,
   ContentSupportData,
   Item,
+  CrossContext,
+  ModelTriage,
   SpotCheck,
   Feed,
   FigureSpan,

@@ -9,6 +9,194 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-12-04 — a rotated match outlines the same overlap on A and B
+
+- **Image item comparator, PDF pane and summary figure** (`imagePdfBoxes.rotatedMatchRegions`):
+  for a match rotated off the axes, both sides now outline the overlap itself: the part of
+  A's inlier box that lands on B's panel through the measured transform, and that same
+  polygon carried to B. Before, A drew its whole inlier box while B drew the largest upright
+  rectangle of it that fit on B, turned, so the two outlines marked different regions; the
+  comparator drew both axis-aligned inlier boxes. On s13014-020-01662-9 IMGDUP-10 (rotation
+  27.8°) both inlier boxes spanned their whole panels, the panels share 72% of A, and the
+  B rectangle covered 31% of A. The flip and orientation arrows still sit on that upright
+  rectangle (`markerFrame`), since a clipped polygon's corners have no fixed order. Matches
+  within 1° of a right angle keep their rectangles, as before.
+
+## [Unreleased] — 2026-12-02 — copy/paste groups on the paper review page
+
+- **Every copy/paste group is an issue on its paper's review page** (`workbench/copy_issues.py`), all on one page, with no image publication filter. Each opens the run's preserved spreadsheet beside it with the matched cells coloured: yellow the first copy, orange the second, blue a second-copy cell that differs by an edited digit. Runs and blocks are expanded from their recorded extents, so a 184-row run is shown whole although result.json lists 100 cells.
+- **The sheet grid for copy/paste evidence is a window**: matched rows, one neighbour either side and the header row, with the sheet's own row numbers and a "rows 2–1113 not shown" line where it skips (`SpreadsheetPane.tsx`). Highlights travel as rectangles; single cells overflowed the request header limit (431).
+- **A model review in the paper folder (`copy_review.json`, Sonnet via the claude CLI) is shown as the page headline and per-issue text**, labelled as that model's reading; its call is the issue's pill. It never changes detector evidence. The detector's severity moves into the issue text: the client read `highly_suspicious` as a legacy 1–7 grade ("S3 · Notable error").
+- **The papers list filters by that model verdict** (`?review=lead_high|worth_investigating|unclear|false_positive|not_reviewed`), offered only when a paper in the project has one.
+- **Faster paper pages with many findings**: `group_issues` built the tool-family table once per finding (~25 ms each); a 300-group paper took 19.5 s and now takes 0.24 s.
+
+## [Unreleased] — 2026-12-01 — "(k/N)" links to that paper's findings
+
+- The image item bar's "(k/N)" count now links to the image queue filtered to that paper (`?paper=<dir>`). The link sets the queue's filter to that folder as the search, with text-context findings included, every AI judgment shown and every other filter set to all, so the queue lists all N findings. That filter is saved, so j/k on the item pages walk the same list. The parameter is then dropped from the URL.
+
+## [Unreleased] — 2026-12-01 — "Add to website" goes through the findings publisher
+
+- **Webapp**: `POST /api/images/website` no longer writes the website's
+  `findings.json` and a PNG under its `public/assets/`. It hands the figure,
+  citation, PubPeer link and comment to the optional findings publisher
+  (`findings_publisher.image_finding add`), which stores the image, records the
+  paper and rewrites the site snapshot. `GET` reads the publisher's list
+  (`image_finding list`). A website entry's id is now its paper page id (the
+  DOI with `/` written `--`), and the "existing findings on website" badge
+  links to that paper's page. Removed `findingId`, `FINDINGS_JSON`, `IMAGE_DIR`,
+  `IMAGE_URL` and `PAGE_PATH` from `lib/websiteFinding.ts`; `websiteDir()`
+  finds the website checkout by its publisher only.
+
+## [Unreleased] — 2026-12-01 — website publishing moved out of the toolkit
+
+- **Removed** `metascience publish` and `metascience outreach`, and the modules
+  behind them (`publication.py`, `publication_cli.py`, `snapshot_images.py`,
+  `image_findings_site.py`, `draft_sent.py`, `email_sent.py`), their tests and
+  the `007_publication` migration. Publishing findings on the Metascience
+  Observatory's website now lives in that website's repo
+  (`publisher/findings_publisher`). The toolkit is for scientists reviewing
+  papers; the Observatory's publishing work is not part of it.
+- **Webapp**: "add to website", "Mark email sent" and "Mark PubPeer done"
+  appear only when that publisher is found beside the checkout
+  (`lib/publisher.ts`, `GET /api/publisher`); otherwise they are hidden and
+  their routes answer 404. Marking a draft sent still works everywhere and is
+  saved on the draft.
+- `metascience db-setup` no longer creates the publication tables; existing
+  tables are left alone.
+
+## [Unreleased] — 2026-11-30 — tilted B box keeps its length
+
+- **Image item PDF pane and summary figure**: a rotated match's B box that
+  would run off B's panel was shrunk about its centre, which also shortened
+  it (pnasnexus pgae457 IMGDUP-12: 68% of its length, because one corner ran
+  20 px past the bottom edge). It is now the largest part of A's box, at the
+  measured angle, that stays on B's panel: only the side that overruns is
+  trimmed (that case keeps its full 249 px length; its height goes 82 -> 62
+  px). A box that fits is drawn whole, as before.
+
+## [Unreleased] — 2026-11-30 — paper folder and finding count in the image item bar
+
+- **Image item page**: the bar shows the finding's paper folder in bold, never
+  cut off, then "(k/N)": this finding's place among that paper's findings in
+  the run, by the number in the id (`10.3390--ma13020390 (8/19)` for
+  IMGDUP-8). The full finding id moves to the tooltip. The count comes from
+  the image package's new `paper_findings` on each item (retired items not
+  counted); a service without it shows the folder alone.
+
+## [Unreleased] — 2026-11-30 — thinner outlines in the comparator GIF
+
+- **Image item, View GIF**: the GIF's frames were drawn at the panel's own
+  pixel size with 8-pixel outlines, then stretched to fill the pane, so on a
+  small panel the outline was magnified with the image (about 20 px on a
+  300 px panel; rheumatology keac324 IMGDUP-1). Frames are now drawn at the
+  size the GIF is shown (still at most 1024 px on the long side), with 2 px
+  outlines; the arrows and labels scale the same way. Small panels' GIFs are
+  sharper and larger files as a result.
+
+## [Unreleased] — 2026-11-30 — paper reference line in the image item bar
+
+- **Image item page**: the bar now shows the paper's reference as the paper
+  review page does: the title, then first author · journal volume (year) ·
+  doi.org link · PubPeer link (the recorded thread, else the DOI search) ·
+  the decision with reviewer and time, or "not yet reviewed". On a
+  cross-paper item it follows the side shown. The finding id stays in the bar,
+  smaller; the separate "PubPeer →" link is folded into the reference line.
+
+## [Unreleased] — 2026-11-30 — "Local files" in the top bar, admins only
+
+- **Top bar**: admins get a **Local files** link (`/files`) beside Users and
+  Projects. It moves there from the end of the sync-status text, where it was
+  easy to miss. Reviewers don't see it, and `/files` stays admin-only in the
+  proxy as before.
+
+## [Unreleased] — 2026-11-30 — no "summary PNG" link in the image item header
+
+- **Image item page**: the header bar no longer has the "summary PNG" link.
+  The summary figure is still made from the summary-figure editor, and
+  `/api/images/summary` still serves the PNG for anything that calls it.
+
+## [Unreleased] — 2026-11-29 — rotated matches drawn rotated on the PDF
+
+- **Image item PDF pane and summary figure**: when the measured A -> B
+  transform is turned off the axes (more than 1° from a right angle), box B is
+  now A's box carried through that transform, a rectangle at the measured
+  angle, instead of the axis-aligned bounds of B's inliers. If it would run
+  off B's panel it is shrunk about its centre to fit. Box A, unrotated
+  matches, clones and whole-panel matches are drawn as before. Display only;
+  no finding or measurement changes. (ncomms13885 IMGDUP-53, rotation 36.2°.)
+
+## [Unreleased] — 2026-11-29 — replace an image finding already on the website
+
+- **Image editor, "Add to website"**: a paper already on the website's
+  image-findings page is no longer a dead end ("Edit findings.json to change
+  that entry"). The form now offers **replace <id>**, which overwrites that
+  entry's PubPeer link, comment, date, citation and PNG in place, keeping its
+  id and position in `findings.json`. The request must name the id it
+  replaces, so a stale confirmation cannot overwrite another entry; if
+  `findings.json` cannot be written, the old PNG is put back. Webapp only;
+  still writes the local website checkout, never the public site.
+
+## [Unreleased] — 2026-11-25 — `--backend anthropic`: Claude Code on an API key
+
+- **New backend `anthropic`**: the Claude Code CLI with the same argv,
+  tools, MCP route and `--max-budget-usd` cap as `claude`, billed to an
+  Anthropic API key. The key is read by `anthropic_key.py` (shared with
+  `drafts.py`): `$ANTHROPIC_API_KEY`, else `$FMS_ANTHROPIC_ENV`, else
+  `~/.config/ber/anthropic.env`. No key: preflight fails (fatal row "Anthropic
+  API key", naming where it looked) and `build_invocation` raises
+  `BackendUnavailable`. An init event whose `apiKeySource` is not
+  `ANTHROPIC_API_KEY` stops the stage before any model turn
+  (`BackendUnavailable`, so a batch stops).
+- **`claude` now removes `ANTHROPIC_API_KEY` from its child environment**
+  (stages, the batch probe, the `/usage` probe). Before this, a key left in
+  the shell silently moved a subscription run onto API billing.
+- **Stage meta records who paid**: `billing` (`api_key` / `subscription` /
+  `unknown`) and the raw `api_key_source`. The usage guard is not run for
+  `anthropic` (`usage_guard: not_applicable_api_key_billing`).
+- `Backend.cli_family` / `Backend.billing`; Claude-only branches (model list,
+  invocation, batch probe, MCP status, tool-free repair, eval default model)
+  now test `cli_family`.
+
+## [Unreleased] — 2026-11-25 — image drafts get their own prompt
+
+- **Email and PubPeer drafts about an image finding use their own system
+  prompts** (`drafts._IMAGE_SYSTEM`, chosen by `drafts.system_prompt`), not
+  the source-data prompts with an image bullet. The issue is told in one to
+  three sentences (at most 70 words) in the manner of a reviewer's PubPeer
+  comment (`drafts.IMAGE_EXAMPLE`): what is repeated, how (small rotations
+  and rescaling left out), and the group each copy's caption names, with the
+  paper's definition of it. The model is given the paper's opening text for
+  those definitions (`drafts.opening_text`, XML or the PDF's first pages).
+  Nothing about detectors or review; the PubPeer comment is the description
+  alone, the email adds a request for the original images.
+
+## [Unreleased] — 2026-11-22 — cross-paper image re-use review
+
+- **Four image decisions for cross-paper pairs** in `review_io.IMAGE_DECISIONS`:
+  `false_positive_version`, `false_positive_credited`,
+  `false_positive_furniture`, `false_positive_own_earlier`. Rejections like
+  every `false_positive*`; `constants.gen.ts` regenerated; the image
+  package's `benchmark.FP_DECISIONS` lists them. The item page offers them on
+  `kind: cross` items only (keys `p` `r` `f` `e`); decision keys now ignore
+  Ctrl/Cmd/Alt chords.
+- **Two articles side by side** on a cross-paper item whose papers are both
+  read from XML, each on its own figure with its match box
+  (`lib/images/crossLayout.ts`); `CrossContextStrip` shows both references,
+  the scan's `cross_context` facts and the `model_triage` opinions (marked as
+  machine opinions). Needs `cross_context` / `model_triage` in the image
+  package's compact `item_core` projection.
+- **Model opinion filter** on the image queue, beside the adjudicator one:
+  `model_opinions` (ANY of the chosen categories, `not_screened` included,
+  empty = off) with `model_opinion_counts` facets, in the local and shared
+  queues (`queue_fields.model_opinion_*`). The image package stores the
+  categories in `image_queue.model_opinion`; `image_import --model-opinions`
+  reads `<root>/.analysis_runs/model_opinions.jsonl`, replaces `model_triage`
+  in the stored details of the current runs' items and re-projects them. A
+  populated store is altered only by that action, never on open.
+- `extraction/xml_html.py`: the JATS article type above the title
+  (corrections and retractions marked) and the reference list, anchored
+  `ref-N`, at the end of the article HTML.
+
 ## [1.102.0] — 2026-11-17 — severity ladder 1-7 (ladder version 4)
 
 MINOR: a severity-ladder change, so reviews across this boundary are not

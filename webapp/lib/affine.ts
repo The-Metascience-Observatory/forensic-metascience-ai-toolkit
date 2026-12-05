@@ -105,9 +105,10 @@ export function describeTransform(ms: Record<string, unknown>): string | null {
   return parts.length ? parts.join(", ") : "translation only";
 }
 
-/** The comparator's views, in toolbar order; `video` only when one is rendered. */
+/** The comparator's live canvas views, in toolbar order; `video` only when one
+ *  is rendered. "blink" is drawn only as the GIF's frames, never offered live. */
 export function viewModes(hasVideo: boolean): View[] {
-  const base: View[] = ["side", "blink", "overlay"];
+  const base: View[] = ["side", "overlay"];
   return hasVideo ? [...base, "video"] : base;
 }
 

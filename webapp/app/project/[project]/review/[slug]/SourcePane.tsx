@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { HtmlArticlePane } from "./HtmlArticlePane";
 import { PdfPane } from "@/app/components/pdf/PdfPane";
 import { PdfZoomControls } from "./PdfZoomControls";
-import { SpreadsheetPane } from "./SpreadsheetPane";
+import { SpreadsheetPane, type ArticleToggle, type SheetLayerSource } from "./SpreadsheetPane";
 import type { OtherBox } from "@/app/components/pdf/paintHits";
 import { jumpable, xmlCells } from "@/lib/targets";
 import {
@@ -27,7 +27,7 @@ const NO_OTHER: OtherBox[] = [];
 
 
 export function SourcePane({ project, slug, dir, article, issue, locator, extras,
-  surface, canSwitch, onSurface, focusTargetId, jumpNonce = 0, otherBoxes = NO_OTHER }: {
+  surface, canSwitch, onSurface, focusTargetId, jumpNonce = 0, otherBoxes = NO_OTHER, sheetLayers, articleToggle }: {
   project: string;
   slug: string;
   dir: string;
@@ -45,6 +45,10 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
   jumpNonce?: number;
   /** Other findings' boxes on the article PDF, shown dimmer behind this one's. */
   otherBoxes?: OtherBox[];
+  /** Findings drawn as coloured layers on a whole spreadsheet. */
+  sheetLayers?: SheetLayerSource[];
+  /** The spreadsheet's "view PDF / view article" switch (the article in a pane on the right). */
+  articleToggle?: ArticleToggle;
 }) {
   const mode = article?.mode || "none";
   const doiUrl = article?.doi_url as string | null;
@@ -303,6 +307,9 @@ export function SourcePane({ project, slug, dir, article, issue, locator, extras
             artefact={sheetArt}
             label={issue ? `F${issue.priority}` : ""}
             jumpNonce={jumpNonce}
+            issueId={issue?.id}
+            layerSources={sheetLayers}
+            articleToggle={articleToggle}
           />
         )}
         {surface === "sheet" && sheetArt && !sheetArt.found && (

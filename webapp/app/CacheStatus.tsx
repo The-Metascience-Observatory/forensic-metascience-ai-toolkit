@@ -78,11 +78,12 @@ export function CacheStatus(){
  {state.synced_at && ` · synced ${new Date(state.synced_at).toLocaleTimeString()}`}
  {state.file_monitor_error && ' · local files checked periodically'}
  {state.warmup_error && ' · project summary computed on demand'}
- {!!state.pending_writes && ` · ${state.pending_writes} decision(s) pending sync`}{isAdmin && <>{' '}<a href="/files">Local files</a></>}</span>;
+ {!!state.pending_writes && ` · ${state.pending_writes} decision(s) pending sync`}</span>;
 }
-export function ReviewJudgments({reviews}:{reviews?: Judgments}){
+export function ReviewJudgments({reviews,small=false}:{reviews?: Judgments; small?: boolean}){
  if(!reviews?.reviewers?.length)return null;
- return <div style={{fontSize:12}}>{reviews.conflict&&<strong>Reviewers disagree — all judgments retained.</strong>}
- {reviews.reviewers.map(r=><p key={r.reviewer}>{r.reviewer}: {r.decision} · {r.at}{r.pending?' · pending sync':''}{r.note?` — ${r.note}`:''}</p>)}
- <details><summary>Decision history ({reviews.history?.length || 0})</summary>{reviews.history?.map(r=><p key={r.event_id}>{r.at} · {r.reviewer} · {r.decision} · {r.note}</p>)}</details></div>;
+ const line=small?{margin:'0 0 2px'}:undefined;
+ return <div style={small?{fontSize:11,color:'var(--muted)',margin:'0 0 6px'}:{fontSize:12}}>{reviews.conflict&&<strong>Reviewers disagree — all judgments retained.</strong>}
+ {reviews.reviewers.map(r=><p key={r.reviewer} style={line}>{r.reviewer}: {r.decision} · {r.at}{r.pending?' · pending sync':''}{r.note?` — ${r.note}`:''}</p>)}
+ <details><summary>Decision history ({reviews.history?.length || 0})</summary>{reviews.history?.map(r=><p key={r.event_id} style={line}>{r.at} · {r.reviewer} · {r.decision} · {r.note}</p>)}</details></div>;
 }

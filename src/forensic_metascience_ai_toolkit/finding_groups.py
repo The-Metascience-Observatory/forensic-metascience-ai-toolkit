@@ -38,13 +38,18 @@ def _norm_table(text: Any) -> str | None:
     return " ".join(m.group(1).lower().split()) if m else s.lower()
 
 
-def tool_family(issue: dict) -> str | None:
+def tool_family(issue: dict, families: dict | None = None) -> str | None:
+    """`families` is `tool_specs.family_of()` when the caller already has it:
+    building it costs ~25 ms, and `group_issues` used to pay that once per
+    finding (7 s for a paper with 300 copy/paste groups)."""
     tool = issue.get("tool")
     if not tool or issue.get("tool_source") in (None, "not_recorded"):
         return None
     try:
-        from .tool_specs import family_of
-        return family_of().get(str(tool), str(tool))
+        if families is None:
+            from .tool_specs import family_of
+            families = family_of()
+        return families.get(str(tool), str(tool))
     except Exception:  # noqa: BLE001
         return str(tool)
 
@@ -94,8 +99,15 @@ def group_issues(issues: list[dict]) -> list[list[dict]]:
     entries: list[list[dict]] = []
     by_table: dict[tuple, list[dict]] = {}
     by_pages: dict[str, list[tuple[int, int, dict]]] = {}
+    families = None
+    if any(i.get("kind") == "numeric" and i.get("tool") for i in issues):
+        try:
+            from .tool_specs import family_of
+            families = family_of()
+        except Exception:  # noqa: BLE001 - tool_family falls back per finding
+            families = None
     for issue in issues:
-        family = tool_family(issue) if issue.get("kind") == "numeric" else None
+        family = tool_family(issue, families) if issue.get("kind") == "numeric" else None
         table = table_of(issue) if family else None
         pages = pages_of(issue) if family and not table else []
         if table:
@@ -126,7 +138,9 @@ def group_issues(issues: list[dict]) -> list[list[dict]]:
                 for m in members:
                     m["group"] = meta
             entries.append(members)
+    # `list_rank` (optional, set by workbench.copy_issues) keeps a producer's
+    # own order among equal severities; absent, it is 0 and order is by id.
     for entry in entries:
-        entry.sort(key=lambda m: (-_sev(m), str(m.get("id"))))
-    entries.sort(key=lambda e: (-max(_sev(m) for m in e), str(e[0].get("id"))))
+        entry.sort(key=lambda m: (-_sev(m), m.get("list_rank", 0), str(m.get("id"))))
+    entries.sort(key=lambda e: (-max(_sev(m) for m in e), e[0].get("list_rank", 0), str(e[0].get("id"))))
     return entries

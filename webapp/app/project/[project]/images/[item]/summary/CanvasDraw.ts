@@ -15,7 +15,7 @@ export function drawBox(ctx: CanvasRenderingContext2D, box: DrawnBox, scale: num
   ctx.strokeStyle = "#111"; ctx.lineWidth = 6 * px; ctx.stroke();
   ctx.strokeStyle = box.color; ctx.lineWidth = 3.5 * px; ctx.stroke();
   ctx.setLineDash([]);
-  drawFlipArrow(ctx, box.points, box.color, box.flipDirection, scale);
+  drawFlipArrow(ctx, box.markerFrame ?? box.points, box.color, box.flipDirection, scale);
   if (box.regionLabel && box.points.length) {
     const anchor = box.points.reduce((best, p) => p[1] < best[1] ? p : best);
     ctx.font = `bold ${22 * px}px sans-serif`;

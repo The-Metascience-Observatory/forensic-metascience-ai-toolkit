@@ -12,7 +12,7 @@ import { citationParts, displayFirstAuthor, doiLink, pubpeerSearchLink }
 import { caughtUpHref, reviewHref, type NavRef } from "@/lib/nav";
 import { primaryJumpTarget, surfaceOf, type Target } from "@/lib/targets";
 import {
-  availableViews, BESIDE_PDF_KEY, besidePdf, canToggle, defaultView,
+  availableViews, BESIDE_PDF_KEY, BESIDE_XML_KEY, besidePdf, canToggle, defaultView,
   extraPdfArtefact, findingAnchors, parseStoredView, sheetArtefact, VIEW_KEY, type Surface,
 } from "@/lib/sourceView";
 import { DraftPane } from "./DraftPane";
@@ -36,6 +36,7 @@ import { usePaperReview } from "./usePaperReview";
 import { useReviewKeys } from "./useReviewKeys";
 import { useRepo } from "@/lib/useRepo";
 import { usePublisher } from "@/lib/usePublisher";
+import { AddDataToWebsite } from "./AddDataToWebsite";
 import { useDrafts, type DraftKind, type DraftsView } from "@/lib/useDrafts";
 
 // The findings/source split is a standing preference (localStorage), unlike
@@ -76,6 +77,8 @@ export function Reviewer({ project, slug, dir }: {
   const [markOpen, setMarkOpen] = useState<"email" | "pubpeer" | null>(null);
   // "Mark email sent" / "Mark PubPeer done" record into the optional findings publisher.
   const publisher = usePublisher();
+  // "Add to website" for a copy/paste paper (AddDataToWebsite), open or not.
+  const [dataWebsiteOpen, setDataWebsiteOpen] = useState(false);
   const toggleMark = (m: "email" | "pubpeer") => setMarkOpen((o) => (o === m ? null : m));
   const [draftMounted, setDraftMounted] = useState<Record<DraftKind, boolean>>({ email: false, pubpeer: false });
   const paneRowRef = useRef<HTMLDivElement>(null);
@@ -88,6 +91,18 @@ export function Reviewer({ project, slug, dir }: {
   useEffect(() => {
     try { setPdfHidden(window.localStorage.getItem(BESIDE_PDF_KEY) === "hidden"); } catch { /* fine */ }
   }, []);
+  /** The article (XML) beside a spreadsheet finding when the paper has no
+   *  PDF: off until the reviewer opens it (a standing preference). */
+  const [xmlBesideShown, setXmlBesideShown] = useState(false);
+  useEffect(() => {
+    try { setXmlBesideShown(window.localStorage.getItem(BESIDE_XML_KEY) === "shown"); } catch { /* fine */ }
+  }, []);
+  const toggleXmlBeside = () => {
+    setXmlBesideShown((s) => {
+      try { window.localStorage.setItem(BESIDE_XML_KEY, s ? "hidden" : "shown"); } catch { /* fine */ }
+      return !s;
+    });
+  };
   const togglePdfBeside = () => {
     setPdfHidden((h) => {
       try { window.localStorage.setItem(BESIDE_PDF_KEY, h ? "shown" : "hidden"); } catch { /* fine */ }
@@ -96,6 +111,8 @@ export function Reviewer({ project, slug, dir }: {
   };
   const { data, err, issues, review, at, setAt, hasMore, loadMore, loadingMore, grouped, onGrouped,
           detailError, save } = usePaperReview({ project, slug, dir, run, focusFinding, folder });
+  // A copy/paste paper gets "Add to website…" (AddDataToWebsite).
+  const copyPaper = issues.some((i: Issue) => i.producer === "copy_paste");
 
   // A fresh page read (same keys as the paper fetch in `usePaperReview`)
   // starts with no jump and on the reviewer's own surface.
@@ -160,7 +177,12 @@ export function Reviewer({ project, slug, dir }: {
    * yanked the pane back to the PDF. The surface is now the reviewer's to
    * pick; moving to a new finding returns to it rather than overriding it.
    */
-  const jumpPrimary = useCallback((issueId: string | undefined) => {
+  // The last automatic jump (finding, target, view): a background refresh of the
+  // findings (every 30 s, and on window focus, e.g. after a screenshot tool) makes
+  // a new jumpPrimary and re-runs the effect below; repeating the same jump would
+  // scroll the reader's spreadsheet or PDF back to the finding.
+  const lastAutoJump = useRef("");
+  const jumpPrimary = useCallback((issueId: string | undefined, auto = false) => {
     const issue = issueId ? issues.find((i: any) => i.id === issueId) : null;
     const article = data?.article;
     const available = availableViews(
@@ -171,6 +193,9 @@ export function Reviewer({ project, slug, dir }: {
     const targets = issueId ? locById.get(issueId)?.targets : undefined;
     const pref = defaultView(available, viewPref, findingAnchors(targets));
     const t = primaryJumpTarget(targets, pref === "none" ? null : pref);
+    const key = `${issueId ?? ""}|${t ? t.id : ""}|${pref}`;
+    if (auto && key === lastAutoJump.current) return;
+    lastAutoJump.current = key;
     setFocusTargetId(t ? t.id : null); setJumpSeq((n) => n + 1);
     setForceSurface(null);
   }, [locById, issues, data, viewPref]);
@@ -178,7 +203,7 @@ export function Reviewer({ project, slug, dir }: {
   const currentId = issues[at]?.id as string | undefined;
 
   useEffect(() => {
-    jumpPrimary(currentId);
+    jumpPrimary(currentId, true);
   }, [currentId, jumpPrimary]);
   // Every other finding's located figure on the PDF, drawn dimmer behind the
   // open finding's (the PDF pane's ▦ button hides them).
@@ -187,6 +212,23 @@ export function Reviewer({ project, slug, dir }: {
       boxes.map(([x0, y0, x1, y1]) => ({ page, x0, y0, x1, y1, label: `F${iss.priority ?? ""}`,
                                          severity: iss.severity as string | undefined })))),
   [issues, currentId, locById]);
+
+  // Every finding's spreadsheets become tabs above the grid. The copy/paste
+  // groups Sonnet called concerning, and the findings the reviewer marked
+  // correct (minor or significant issue), are each drawn in their own colour
+  // on the whole sheet, whichever finding is open.
+  const sheetLayers = useMemo(() => {
+    const confirmed = new Set(Object.entries(review?.issues || {})
+      .filter(([, r]) => ["correct_minor", "correct_significant"].includes(
+        String((r as { decision?: string })?.decision || "")))
+      .map(([id]) => id));
+    return issues
+      .filter((iss: Issue) => !!sheetArtefact(iss))
+      .map((iss: Issue) => ({ id: iss.id as string, label: `F${iss.priority ?? ""}`,
+                              title: iss.title as string | undefined, artefacts: iss.artefacts,
+                              concerning: confirmed.has(iss.id as string)
+                                || (iss.extras as Record<string, unknown> | undefined)?.model_verdict === "concerning" }));
+  }, [issues, review]);
 
   const goPaper = useCallback((next: NavRef | null | "caught-up") => {
     if (next === "caught-up") {
@@ -225,10 +267,23 @@ export function Reviewer({ project, slug, dir }: {
     (loc?.targets || []).some((t: any) => t.kind === "xml_cell"),
     pdfHidden,
   );
-  // With the PDF beside, the middle pane keeps the cell view; a jump to a PDF
-  // target lands in the PDF pane instead.
-  const surface: Surface = beside.shown && beside.main
-    ? (forceSurface && forceSurface !== "pdf" ? forceSurface : beside.main)
+  // No PDF: the article's XML (or its HTML / text) can sit beside the sheet.
+  const xmlSide: Surface | null = beside.eligible || !available.includes("sheet") ? null
+    : available.includes("xml") ? "xml" : data.article?.html ? "none" : null;
+  const besideSide: Surface | null = beside.shown ? "pdf" : xmlSide && xmlBesideShown ? xmlSide : null;
+  const besideMain: Surface | null = beside.shown ? beside.main : besideSide ? "sheet" : null;
+  // The "view PDF / view article" switch beside the spreadsheet's download link.
+  const articleToggle = beside.eligible
+    ? { label: beside.shown ? "hide PDF" : "view PDF", shown: beside.shown, onToggle: togglePdfBeside,
+        title: beside.shown ? "Hide the paper's PDF pane" : "Show the paper's PDF in a pane on the right" }
+    : xmlSide
+      ? { label: xmlBesideShown ? "hide article" : "view article", shown: xmlBesideShown, onToggle: toggleXmlBeside,
+          title: xmlBesideShown ? "Hide the article pane" : "Show the paper's article text (XML) in a pane on the right" }
+      : undefined;
+  // With the article beside, the middle pane keeps the cell view; a jump to a
+  // target on the article's surface lands in that pane instead.
+  const surface: Surface = besideSide && besideMain
+    ? (forceSurface && forceSurface !== besideSide ? forceSurface : besideMain)
     : forceSurface ?? defaultView(available, viewPref, findingAnchors(loc?.targets));
   const onSurface = (s: Surface) => {
     setViewPref(s);
@@ -275,7 +330,6 @@ export function Reviewer({ project, slug, dir }: {
     );
   }
   if (reviewedLine) byline.push(reviewedLine);
-
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <header style={{
@@ -301,7 +355,6 @@ export function Reviewer({ project, slug, dir }: {
           </div>
         </div>
         {detailError && <p role="alert">{detailError}</p>}
-        <ReviewJudgments reviews={current?.reviews}/>
         {current?.component_item && <a href={current.producer==="copy_paste" ? `/project/${encodeURIComponent(project)}/copypaste?run=${encodeURIComponent(current.run)}&item=${encodeURIComponent(current.id)}&owner=${encodeURIComponent(current.run)}` : `/project/${encodeURIComponent(project)}/images/${encodeURIComponent(current.id)}?run=${encodeURIComponent(current.run)}`}>Open preserved evidence and adjudication</a>}
         {data.issues?.source?.detail && <p>{data.issues.source.detail}</p>}
         {data.issues?.source?.pipeline && !data.issues.source.pipeline.complete_review && (
@@ -379,10 +432,22 @@ export function Reviewer({ project, slug, dir }: {
                 <MarkEmailSentButton open={markOpen === "email"} onToggle={() => toggleMark("email")} /></span>}
               {repoDir && publisher && <span style={{ gridRow: 2, gridColumn: 2, display: "grid" }}>
                 <MarkPubpeerDoneButton open={markOpen === "pubpeer"} onToggle={() => toggleMark("pubpeer")} /></span>}
+              {publisher && copyPaper && (
+                <button type="button" style={{ gridRow: 4, gridColumn: 1 }} aria-pressed={dataWebsiteOpen}
+                        onClick={() => setDataWebsiteOpen((o) => !o)}
+                        title="Put this paper's copy-paste finding on the Observatory website: a one-line finding, optional text and images.">
+                  Add to website…
+                </button>
+              )}
              </div>
               {writeErr && <p role="alert" style={{ flexBasis: "100%", margin: 0, fontSize: 12, color: "var(--sev-impossible)" }}>{writeErr}</p>}
               {repoDir && publisher && <EmailSentPanel project={project} dir={String(repoDir)} open={markOpen !== null}
                                           mode={markOpen || "email"} onClose={() => setMarkOpen(null)} />}
+              {publisher && copyPaper && dataWebsiteOpen && (
+                <div style={{ flexBasis: "100%", marginTop: 8 }}>
+                  <AddDataToWebsite project={project} dir={String(paper.dir)} onClose={() => setDataWebsiteOpen(false)} />
+                </div>
+              )}
             </div>
             {/* The verdict sits under the actions, above the repo card. */}
             <div className="paper-actions-row" style={{ marginTop: 8 }}>
@@ -410,6 +475,7 @@ export function Reviewer({ project, slug, dir }: {
               </p>
             )}
           </div>
+          <ReviewJudgments reviews={current?.reviews} small/>
           {data.issues?.headline?.statement && (
             <p style={{
               fontSize: 13, margin: "0 0 10px", padding: "8px 10px",
@@ -491,7 +557,7 @@ export function Reviewer({ project, slug, dir }: {
             </SidePane>
           )}
         <section className="split-right">
-          {beside.shown ? (
+          {besideSide ? (
             <div className={`split${pdfSplit.dragging ? " dragging" : ""}`} ref={pdfSplit.containerRef}>
               <section className="split-pane" style={{ width: `${pdfSplit.pct}%` }}>
                 <SourcePane
@@ -503,11 +569,13 @@ export function Reviewer({ project, slug, dir }: {
                   locator={loc}
                   extras={current?.extras}
                   surface={surface}
+                  articleToggle={articleToggle}
                   canSwitch={false}
                   onSurface={onSurface}
                   focusTargetId={focusTargetId}
                   jumpNonce={jumpSeq}
                   otherBoxes={otherBoxes}
+                  sheetLayers={sheetLayers}
                 />
               </section>
               <div {...pdfSplit.separatorProps} />
@@ -520,12 +588,13 @@ export function Reviewer({ project, slug, dir }: {
                   issue={current}
                   locator={loc}
                   extras={current?.extras}
-                  surface="pdf"
+                  surface={besideSide}
                   canSwitch={false}
                   onSurface={onSurface}
                   focusTargetId={focusTargetId}
                   jumpNonce={jumpSeq}
                   otherBoxes={otherBoxes}
+                  sheetLayers={sheetLayers}
                 />
               </section>
             </div>
@@ -539,11 +608,13 @@ export function Reviewer({ project, slug, dir }: {
               locator={loc}
               extras={current?.extras}
               surface={surface}
+              articleToggle={articleToggle}
               canSwitch={canToggle(available) && surface !== "sheet"}
               onSurface={onSurface}
               focusTargetId={focusTargetId}
               jumpNonce={jumpSeq}
               otherBoxes={otherBoxes}
+              sheetLayers={sheetLayers}
             />
           )}
         </section>

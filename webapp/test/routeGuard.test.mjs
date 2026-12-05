@@ -202,7 +202,7 @@ test("every route handler is classified; an unlisted one is admin-only", async (
   for (const key of REVIEWER_ROUTES) assert.ok(seen.has(key), `${key} in REVIEWER_ROUTES has a handler`);
   const policy = (method, path) => policyFor(new Request(`http://127.0.0.1:3101${path}`, { method }));
   assert.equal(policy("POST", "/api/upload").admin, true, "a route nobody listed is admin-only");
-  assert.equal(policy("POST", "/api/sheet").admin, true, "so is a new method on a listed path");
+  assert.equal(policy("DELETE", "/api/sheet").admin, true, "so is a new method on a listed path");
   assert.equal(policy("GET", "/api/sheet").admin, false);
   assert.equal(policy("HEAD", "/api/media").admin, false);
   assert.equal(policy("GET", "/api/drafts").admin, false);

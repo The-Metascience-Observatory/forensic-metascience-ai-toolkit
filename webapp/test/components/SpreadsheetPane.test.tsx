@@ -50,3 +50,44 @@ test("a copy/paste preview marks skipped rows and colours each copy by its role"
   expect(document.querySelectorAll("td.hit.hit-b")).toHaveLength(1);
   expect(document.querySelectorAll("td.hit.hit-edit")).toHaveLength(1);
 });
+
+test("a 'view article' switch sits right of the download link", async () => {
+  stub();
+  const onToggle = vi.fn();
+  render(<SpreadsheetPane project="p" slug="s" dir="d" label="F1" artefact={art as never}
+                          articleToggle={{ label: "view article", title: "t", shown: false, onToggle }} />);
+  const button = await screen.findByRole("button", { name: "view article" });
+  const download = screen.getByRole("link", { name: "download" });
+  expect(download.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(button);
+  expect(onToggle).toHaveBeenCalledOnce();
+});
+
+test("a copy/paste sheet offers 'download with highlighting', which posts the view's layers", async () => {
+  const calls: { url: string; body: any }[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
+    if (url === "/api/sheet/xlsx") {
+      return new Response(new Blob(["xlsx"]), { headers: {
+        "content-disposition": "attachment; filename=\"x (highlighted).xlsx\"; filename*=UTF-8''x%20(highlighted).xlsx" } });
+    }
+    return Response.json({ sheets: ["S"], sheet: "S", column_labels: ["A"], rows: [["1"], ["1"]],
+      highlights: [{ r: 0, c: 0, k: "a", g: 0 }, { r: 1, c: 0, k: "b", g: 0 }] });
+  }));
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() }));
+  const cells = [{ sheet: "S", row: 1, col: 0, role: "a" }, { sheet: "S", row: 2, col: 0, role: "b" }];
+  const cp = { ...art, sheet: "S", cells };
+  render(<SpreadsheetPane project="p" slug="s" dir="d" label="CP-1" artefact={cp as never} issueId="CP-1"
+                          layerSources={[{ id: "CP-1", label: "CP-1", concerning: true, artefacts: [cp] }]} />);
+  const button = await screen.findByRole("button", { name: "download with highlighting" });
+  expect(screen.queryByRole("link", { name: "download" })).toBeNull();
+  expect(screen.getByRole("link", { name: "original" })).toBeTruthy();
+  fireEvent.click(button);
+  await waitFor(() => expect(calls.some((c) => c.url === "/api/sheet/xlsx")).toBe(true));
+  const sent = calls.find((c) => c.url === "/api/sheet/xlsx")!.body;
+  expect(sent.f).toBe("supplementary/x.xlsx");
+  expect(sent.layers).toEqual([{ g: 0, color: 0, label: "CP-1" }]);
+  expect(sent.selected).toBe(0);
+  expect(sent.highlights).toHaveLength(2);
+});

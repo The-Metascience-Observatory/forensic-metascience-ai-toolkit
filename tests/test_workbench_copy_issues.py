@@ -102,6 +102,7 @@ def test_role_grid_windows_rows_and_names_roles(tmp_path):
     kinds = sorted(m["k"] for m in grid["highlights"])
     assert kinds == ["a"] * 3 + ["b"] * 3
 
+
 def test_headline_shows_the_innocent_explanation_when_given():
     doc = {"review": {"paper_verdict": "false_positive", "confidence": "high", "summary": "Two exports.",
                       "benign_explanation": "Table S2 is a subset of Table S1.",
@@ -112,6 +113,91 @@ def test_headline_shows_the_innocent_explanation_when_given():
     doc["review"]["benign_explanation"] = "  "
     assert "Innocent explanation" not in ci.headline(doc)["statement"]
 
+
+def test_whole_grid_sends_every_row_and_marks_each_layer(tmp_path):
+    from forensic_metascience_ai_toolkit.workbench.copy_issues import whole_grid
+
+    path = tmp_path / "data.csv"
+    path.write_text("\n".join(f"{i},{i * 2},x" for i in range(1, 3001)) + "\n", encoding="utf-8")
+    grid = whole_grid(path, None, [
+        {"row": 10, "col": 0, "row_end": 12, "col_end": 1, "role": "a", "g": 0},
+        {"row": 2900, "col": 1, "role": "b", "g": 1},
+        {"row": 11, "col": 0, "role": "b", "g": 1},
+    ])
+    assert grid["n_rows"] == 3000 and not grid["truncated"]
+    assert grid["rows"][2999] == ["3000", "6000", "x"]
+    assert grid["column_labels"] == ["A", "B", "C"]
+    marks = {(h["r"], h["c"], h["g"]): h["k"] for h in grid["highlights"]}
+    assert len([m for m in marks if m[2] == 0]) == 6
+    assert marks[(2899, 1, 1)] == "b"
+    assert marks[(10, 0, 0)] == "a" and marks[(10, 0, 1)] == "b"  # one cell, two layers
+
+
+def test_a_cut_row_pair_is_rebuilt_from_the_sheet(tmp_path):
+    from forensic_metascience_ai_toolkit.workbench.copy_issues import group_cells, match_rows, whole_grid
+
+    # The detector keeps 100 cells per group; the first 100 were all row 19 (PMC9857437.1).
+    g = {"kind": "row_pair", "lists_truncated": {"cells": 6},
+         "rows": [{"file": "f.csv", "sheet": "f", "row": 2}, {"file": "f.csv", "sheet": "f", "row": 4}],
+         "cells": [{"file": "f.csv", "sheet": "f", "row": 2, "col": 0}, {"file": "f.csv", "sheet": "f", "row": 2, "col": 1}]}
+    assert match_rows(g) == [2, 4]
+    assert sorted((c["row"], c["col"], c["role"]) for c in group_cells(g)) == [
+        (2, 0, "a"), (2, 1, "a"), (4, 0, "b"), (4, 1, "b")]
+    path = tmp_path / "f.csv"
+    path.write_text("h1,h2,h3,h4\n0.4158,0.0184,x,7.25\n1,2,3,4\n0.4158,0.0184,x,7.26\n", encoding="utf-8")
+    marks = {(h["r"] + 1, h["c"], h["k"]) for h in whole_grid(path, None, [{"g": 0, "match_rows": [2, 4]}])["highlights"]}
+    assert marks == {(2, 0, "a"), (2, 1, "a"), (4, 0, "b"), (4, 1, "b")}  # not the text, not 7.25 vs 7.26
+
+
+def test_highlighted_xlsx_carries_the_views_colours_onto_every_sheet(tmp_path):
+    import base64
+    import io
+
+    import openpyxl
+
+    from forensic_metascience_ai_toolkit.workbench.copy_issues import highlighted_xlsx, sheet_fill
+
+    src = openpyxl.Workbook()
+    src.active.title = "S1"
+    for row in ([1, 2, "=A1+B1"], [3, 4, 5], [1, 2, 9]):
+        src.active.append(row)
+    src.create_sheet("S2").append([7, 8])
+    path = tmp_path / "data.xlsx"
+    src.save(path)
+    out = highlighted_xlsx(path, [
+        {"sheet": "S1", "row": 1, "col": 0, "col_end": 1, "role": "a", "g": 0},
+        {"sheet": "S1", "row": 3, "col": 0, "role": "b", "g": 0},
+        {"sheet": "S1", "row": 3, "col": 1, "role": "edit", "g": 0},
+        {"sheet": "S2", "row": 1, "col": 1, "role": "b", "g": 1},
+    ], layers=[{"g": 0, "color": 0, "label": "CP-1"}, {"g": 1, "color": 1, "label": "CP-2"}],
+        selected=0, name="Original data.xlsx")
+    assert out["filename"] == "Original data (highlighted).xlsx"
+    book = openpyxl.load_workbook(io.BytesIO(base64.b64decode(out["data"])))
+    s1, s2 = book["S1"], book["S2"]
+    rgb = lambda c: c.fill.start_color.rgb[-6:]  # noqa: E731
+    assert rgb(s1["A1"]) == sheet_fill(0, "a") and rgb(s1["A3"]) == sheet_fill(0, "b")
+    assert rgb(s1["B3"]) == sheet_fill(0, "edit") and s1["C1"].fill.fill_type is None
+    assert rgb(s2["B1"]) == sheet_fill(1, "b") and s2["A1"].fill.fill_type is None
+    assert s1["C1"].value == "=A1+B1"  # formulas kept
+    assert s1["A1"].border.top.style == "thick" and s2["B1"].border.top.style is None
+    assert "Highlight key" in book.sheetnames
+    assert sheet_fill(0, "a") != sheet_fill(0, "b") and sheet_fill(-1, "edit2") != sheet_fill(-1, "edit")
+
+
+def test_highlighted_xlsx_turns_a_csv_into_a_workbook(tmp_path):
+    import base64
+    import io
+
+    import openpyxl
+
+    from forensic_metascience_ai_toolkit.workbench.copy_issues import highlighted_xlsx
+
+    path = tmp_path / "t.csv"
+    path.write_text("a,b\n1.5,2\n1.5,2\n", encoding="utf-8")
+    out = highlighted_xlsx(path, [{"row": 2, "col": 0, "role": "a", "g": 0}, {"row": 3, "col": 0, "role": "b", "g": 0}])
+    ws = openpyxl.load_workbook(io.BytesIO(base64.b64decode(out["data"]))).worksheets[0]
+    assert ws["A2"].value == 1.5 and ws["B2"].value == 2 and ws["A1"].value == "a"
+    assert ws["A2"].fill.fill_type == "solid" and ws["B2"].fill.fill_type is None
 
 def _raws(groups):
     return [{"item_uid": f"copy:p:{g['id']}", "record": {"group": g, "input_files": [

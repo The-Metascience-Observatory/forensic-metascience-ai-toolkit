@@ -1022,7 +1022,12 @@ package is found beside this checkout, the "add to website", "Mark email sent"
 and "Mark PubPeer done" buttons appear and a draft marked sent is recorded
 there; elsewhere they are hidden and their routes answer 404.
 `draft_batch.emailed` reads the same marks only when `findings_publisher` is
-importable.
+importable. Copy/paste papers have their own "Add to website…"
+(`webapp/app/api/copypaste/website`, `findings_publisher.data_finding`: text
+plus any number of images), and both it and the image export send a
+"show on the website from" date (`display_from`, a week ahead by default) that
+the website honours; see `webapp/README.md` "Website publishing" and the
+website repo's `AGENTS.md`.
 
 ## Publication embargo marker
 

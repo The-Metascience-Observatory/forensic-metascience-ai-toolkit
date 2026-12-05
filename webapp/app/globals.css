@@ -218,9 +218,11 @@ table.sheet td { border: 1px solid var(--line); padding: 2px 6px; white-space: n
 table.sheet td.rowhead { color: var(--muted); background: var(--hover); text-align: right; }
 table.sheet td.hit { background: rgba(224, 176, 74, 0.35); outline: 1px solid var(--sev-suspicious); }
 /* Copy/paste roles: first copy, second copy, second copy with an edited digit. */
-table.sheet td.hit-a, table.sheet td.hit-v { background: rgba(240, 205, 60, 0.38); }
-table.sheet td.hit-b { background: rgba(240, 140, 50, 0.40); }
-table.sheet td.hit-edit { background: rgba(80, 150, 240, 0.40); outline: 1px solid rgb(60, 120, 220); }
+table.sheet td.hit-a, table.sheet td.hit-v { background: rgba(120, 175, 240, 0.30); }
+table.sheet td.hit-b { background: rgba(60, 130, 230, 0.45); }
+/* Warm colours only for values that differ in their digits (one: orange; two or more: red-pink). */
+table.sheet td.hit-edit, table.sheet td.hit-edit_a { background: rgba(255, 165, 50, 0.60); outline: 1px solid rgb(205, 95, 40); }
+table.sheet td.hit-edit2, table.sheet td.hit-edit2_a { background: rgba(235, 55, 95, 0.55); outline: 1px solid rgb(205, 95, 40); }
 table.sheet tr.gap td { background: var(--hover); font-style: italic; text-align: left; padding: 1px 6px; }
 .theme-toggle {
   display: inline-flex;
@@ -774,3 +776,8 @@ button.edge-strong { border-color: var(--edge-strong); }
 }
 .pdf-highlighting .textLayer.pdf-text-layer :is(span, br) { cursor: text; }
 .pdf-highlighting .textLayer.pdf-text-layer ::selection { background: rgba(255, 221, 0, 0.55); }
+/* The whole-sheet copy/paste grid: header row and row numbers stay in view. */
+table.sheet-whole thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); border: 1px solid var(--line); font-weight: 600; }
+table.sheet-whole td.rowhead { position: sticky; left: 0; z-index: 1; }
+table.sheet-whole thead th:first-child { left: 0; z-index: 3; }
+table.sheet-whole td.pad, table.sheet-whole th.pad, table.sheet-whole tr.pad td { padding: 0; border: 0; }

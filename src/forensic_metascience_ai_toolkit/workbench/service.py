@@ -687,6 +687,12 @@ class Service(ImageServiceMixin):
             resolved=self.artifact(args); p=Path(resolved['path']); name=Path(resolved['record']['name']).name
             # Readers choose format from the suffix, while archived filenames are hashes.
             if not resolved.get('sha256'):
+                if args.get('download'):
+                    from .copy_issues import highlighted_xlsx
+                    return highlighted_xlsx(p,args.get('highlights') or [],args.get('layers'),args.get('selected'),args.get('name') or name)
+                if args.get('whole'):
+                    from .copy_issues import whole_grid
+                    return whole_grid(p,args.get('sheet') or None,args.get('highlights') or [])
                 return read_sheet(p,args.get('sheet') or None,args.get('highlights') or [])
             dest=self.catalog.path.parent/'derived'/resolved['sha256']/name
             dest.parent.mkdir(parents=True,exist_ok=True)
@@ -698,6 +704,14 @@ class Service(ImageServiceMixin):
                     temp.replace(dest)
                 finally: temp.unlink(missing_ok=True)
             highlights=args.get('highlights') or []
+            if args.get('download'):
+                # The whole-sheet view's highlighting, written into the workbook.
+                from .copy_issues import highlighted_xlsx
+                return highlighted_xlsx(dest,highlights,args.get('layers'),args.get('selected'),args.get('name') or name)
+            if args.get('whole'):
+                # Copy/paste review: the whole sheet, every layer's cells marked.
+                from .copy_issues import whole_grid
+                return whole_grid(dest,args.get('sheet') or None,highlights)
             if highlights and any(isinstance(h,dict) and h.get('role') for h in highlights):
                 # Copy/paste evidence: matched rows (plus neighbours) wherever
                 # they sit in the sheet, with original row numbers and roles.

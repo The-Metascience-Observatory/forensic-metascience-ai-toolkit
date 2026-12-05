@@ -51,6 +51,7 @@ export const RULES: readonly Rule[] = [
   { path: "/api/images/reference", method: "POST", admin: true, why: "writes metadata beside papers" },
   { path: "/api/stats", method: "POST", admin: true, why: "runs the CLI over a corpus" },
   { path: "/api/images/website", method: "POST", admin: true, why: "writes the website checkout" },
+  { path: "/api/copypaste/website", method: "POST", admin: true, why: "writes the website checkout" },
   { path: "/api/images/sync", method: "POST", admin: true, why: "pulls shared records" },
   { path: "/api/admin/", method: "GET", prefix: true, admin: true, why: "users and project sources" },
   { path: "/api/admin/", method: "POST", prefix: true, admin: true, why: "users and project sources" },
@@ -68,12 +69,16 @@ export const REVIEWER_ROUTES: ReadonlySet<string> = new Set([
   "GET /api/workbench", "POST /api/workbench",
   "GET /api/findings", "GET /api/paper", "GET /api/runs", "GET /api/stats",
   "GET /api/media", "GET /api/sheet",
+  // The whole-sheet copy/paste view: a read, sent as POST for its long cell list.
+  "POST /api/sheet",
+  // The same sheet as an .xlsx with the view's highlighting: also a read.
+  "POST /api/sheet/xlsx",
   "POST /api/review", "POST /api/viewed",
   "GET /api/images", "POST /api/images",
   "GET /api/images/bulk", "POST /api/images/bulk",
   "GET /api/images/missed", "POST /api/images/missed",
   "GET /api/images/summary", "GET /api/images/text-regions", "POST /api/images/viewed",
-  "GET /api/images/website",
+  "GET /api/images/website", "GET /api/copypaste/website",
   // The reproduction repository: read and edit the README, commit and push it
   // (the push route itself asks for an admin once the repository is public).
   "GET /api/repo", "GET /api/repo/figure", "POST /api/repo/readme", "POST /api/repo/push",

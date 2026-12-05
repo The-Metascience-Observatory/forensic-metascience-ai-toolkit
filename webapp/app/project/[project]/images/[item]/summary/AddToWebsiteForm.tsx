@@ -135,7 +135,7 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
     <div style={box}>
       <span>{done.replaced ? "Replaced the website entry" : "Added to the website as"} <b>{done.id}</b>
         {cardTitle(done.websiteProject) ? <> on the card <b>{cardTitle(done.websiteProject)}</b></> : null}. The figure is in the
-        website's image store and the site snapshot in <code>{done.website}</code> is rewritten. Nothing is public until the
+        website&apos;s image store and the site snapshot in <code>{done.website}</code> is rewritten. Nothing is public until the
         website is committed and deployed.</span>
       {done.snapshotError && <span role="alert" style={{ color: "var(--sev-impossible)" }}>{done.snapshotError}</span>}
       {done.embargoOverridden && <span role="status">The selection embargo was overridden for this finding; recorded in <code>EMBARGO_OVERRIDES.jsonl</code> beside <code>{done.embargoOverridden}</code>.</span>}

@@ -40,20 +40,24 @@ def node_binary() -> str:
 
 
 def stack_jobs(root: Path, pytest_args: list[str], node: str) -> list[tuple[str, list[str], Path]]:
-    web = root / "webapp"
+    from .webapp_location import webapp_root
+
+    web = webapp_root(root)
     jobs = [
         ("python", [sys.executable, "-m", "pytest", *pytest_args], root),
-        (
-            "typescript",
-            [node, "node_modules/typescript/bin/tsc", "--noEmit", "--incremental", "false"],
-            web,
-        ),
         (
             "lint-inert",
             [sys.executable, "-m", "forensic_metascience_ai_toolkit.cli", "lint-inert", "--certain-only"],
             root,
         ),
     ]
+    if web is None:  # the webapp is its own repository; main() says it was skipped
+        return jobs
+    jobs.insert(1, (
+        "typescript",
+        [node, "node_modules/typescript/bin/tsc", "--noEmit", "--incremental", "false"],
+        web,
+    ))
     # These existing scripts require a running server/database and named corpora.
     live_scripts = {
         "browser.mjs",
@@ -166,6 +170,14 @@ def main(pytest_args: list[str]) -> int:
     print(f"Parallel local stack; logs: {log_dir}", flush=True)
     print("Live database/server browser checks and paid evals remain explicit opt-ins.", flush=True)
     start = time.monotonic()
+    from .webapp_location import WEBAPP_REPO, webapp_root
+
+    web = webapp_root(root)
+    if web is None:
+        print(f"Web checks SKIPPED: no review-webapp checkout found (looked for {root / 'webapp'} "
+              f"and {root.parent / WEBAPP_REPO}; METASCIENCE_WEBAPP_ROOT names one).", flush=True)
+    else:
+        print(f"Web checks run in {web}", flush=True)
     results = run_jobs(stack_jobs(root, pytest_args, node), log_dir, env)
     summary = dict(seconds=round(time.monotonic() - start, 3), checks=results)
     (log_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")

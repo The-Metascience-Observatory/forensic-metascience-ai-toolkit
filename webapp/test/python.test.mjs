@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pyModuleJson } from "../lib/python.ts";
+import { pyModuleJson, repoRoot } from "../lib/python.ts";
 
 // The bridge needs the toolkit interpreter (`metascience python`); where it is
 // absent (CI, a machine without the toolkit) the test is skipped, not passed.
@@ -26,7 +26,7 @@ test.skipIf(!interpreter)("python bridge: async, JSON, timeout and deduplication
     process.env.PYTHONPATH = scratch;
     // The inherited path must survive too: this module exists only there.
     const found = await pyModuleJson("checkout_probe", []);
-    const repo = path.resolve(process.cwd(), "..");
+    const repo = repoRoot();
     const toolkit = "forensic_metascience_ai_toolkit";
     assert.equal(found[toolkit], path.join(repo, "src", toolkit, "__init__.py"));
     // The image package and the copy-paste detector are their own repositories,

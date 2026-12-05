@@ -1633,7 +1633,15 @@ def default_index_path() -> Path:
     env = (os.environ.get("METASCIENCE_INDEX") or "").strip()
     if env:
         return Path(env)
-    return Path(__file__).resolve().parents[2] / "webapp" / "data" / "index.json"
+    from .webapp_location import webapp_root
+
+    web = webapp_root()
+    if web:
+        return web / "data" / "index.json"
+    # No webapp checkout on this machine: beside the workbench's local cache.
+    from .workbench.common import cache_path
+
+    return cache_path().parent / "index.json"
 
 
 def _apply_project_totals(proj: dict, papers: list[dict]) -> None:

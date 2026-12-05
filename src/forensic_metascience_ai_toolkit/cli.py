@@ -1143,16 +1143,20 @@ def draft_cmd(
 def gen_webapp_constants_cmd():
     """Regenerate the checked-in ladder artifacts from the Python sources.
 
-    Writes BOTH `webapp/lib/constants.gen.ts` (typed, for the Next.js app)
-    and `docs/severity_ladder.json` (for everything else). Both are CHECKED
-    IN -- the webapp must work on a checkout with no Python -- and
+    Writes `docs/severity_ladder.json` and, when a review-webapp checkout is
+    found (`webapp_location.webapp_root`), its `lib/constants.gen.ts` (typed,
+    for the Next.js app). Both are CHECKED IN where they live -- the webapp
+    must work on a checkout with no Python -- and
     tests/test_webapp_constants.py regenerates and byte-compares each, so
     forgetting to run this fails the suite instead of shipping a divergent
     ladder.
     """
-    from forensic_metascience_ai_toolkit.webapp_constants import write
+    from forensic_metascience_ai_toolkit.webapp_constants import target_path, write
     for path in write():
         console.print(f"wrote {path}")
+    if target_path() is None:
+        console.print("no review-webapp checkout found: its constants.gen.ts was NOT written "
+                      "(set METASCIENCE_WEBAPP_ROOT to name one)")
 
 
 def _db_setup_walkthrough(url: Optional[str], yes: bool) -> bool:
@@ -3054,9 +3058,10 @@ def main():
 def webapp_index_cmd(
     corpus: Optional[list[Path]] = typer.Argument(
         None, help="One or more corpus roots (a project each)"),
-    output: Path = typer.Option(
-        Path("webapp/data/index.json"), "--output", "-o",
-        help="Where to write the index the workbench reads"),
+    output: Optional[Path] = typer.Option(
+        None, "--output", "-o",
+        help="Where to write the index the workbench reads "
+             "(default: the webapp checkout's data/index.json, else the local data folder)"),
     limit: Optional[int] = typer.Option(
         None, "--limit", help="Stop after this many papers per corpus (for a smoke test)"),
     projects_root: Optional[Path] = typer.Option(
@@ -3077,8 +3082,10 @@ def webapp_index_cmd(
     the answer discarded, and some have been reviewed three times across a
     version boundary that makes the three incomparable.
     """
-    from .webapp_index import scan_corpus, scan_projects, sort_papers
+    from .webapp_index import default_index_path, scan_corpus, scan_projects, sort_papers
 
+    if output is None:
+        output = default_index_path()
     if projects_root is not None:
         from .atomicio import file_lock, atomic_write_text
         with file_lock(output.with_suffix(".lock")):

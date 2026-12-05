@@ -3,6 +3,7 @@ import "server-only";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Readable } from "node:stream";
 import { pythonBin, pythonEnv, repoRoot } from "./python.ts";
+import { toolkitTooOld } from "./toolkitRoot.ts";
 import { indexPath } from "./settings.ts";
 
 type Pending = {
@@ -66,6 +67,10 @@ export function frameLines(
 
 function start(runtime: Runtime) {
   if (runtime.child && !runtime.child.killed) return runtime.child;
+  // An older toolkit answers some requests differently and others not at
+  // all; refuse in words before the first request rather than fail oddly.
+  const tooOld = toolkitTooOld();
+  if (tooOld) throw new Error(tooOld);
   const child = spawn(
     pythonBin(),
     [

@@ -181,13 +181,14 @@ def test_stack_dispatches_without_nesting_pytest(monkeypatch):
     assert calls == [["-n", "12", "-q"]]
 
 
-def test_stack_runs_vitest_once_and_browser_scripts_singly(tmp_path):
+def test_stack_runs_vitest_once_and_browser_scripts_singly(tmp_path, monkeypatch):
     """The webapp's offline tests are Vitest files, not node scripts: one
     `web-unit` lane runs them (a `.test.mjs` file fed to plain node fails with
     "Vitest failed to find the current suite"), the lint is its own lane, and
     only the real browser scripts run one by one -- never the helpers they
     import or the live-server scripts."""
     from forensic_metascience_ai_toolkit.test_stack import stack_jobs
+    monkeypatch.delenv("METASCIENCE_WEBAPP_ROOT", raising=False)  # this tree's webapp, not a configured one
     test = tmp_path / "webapp" / "test"
     test.mkdir(parents=True)
     for name in ("decisions.test.mjs", "reactGlobals.mjs", "swrGlobals.mjs", "run-scripts.mjs",

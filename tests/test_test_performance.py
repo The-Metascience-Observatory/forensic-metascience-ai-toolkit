@@ -87,7 +87,8 @@ sys.exit(int(sys.argv[3]))
     )
 
 
-def test_stack_includes_both_python_roots_and_no_live_services(tmp_path):
+def test_stack_includes_both_python_roots_and_no_live_services(tmp_path, monkeypatch):
+    monkeypatch.delenv("METASCIENCE_WEBAPP_ROOT", raising=False)  # this tree's webapp, not a configured one
     tests = tmp_path / "webapp/test"
     tests.mkdir(parents=True)
     for name in [

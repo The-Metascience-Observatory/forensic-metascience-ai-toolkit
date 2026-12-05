@@ -132,8 +132,13 @@ def _root(repo_root: Path | None = None) -> Path:
     return repo_root or Path(__file__).resolve().parents[2]
 
 
-def target_path(repo_root: Path | None = None) -> Path:
-    return _root(repo_root) / "webapp" / "lib" / "constants.gen.ts"
+def target_path(repo_root: Path | None = None) -> Path | None:
+    """The webapp's checked-in constants file, or None on a machine with no
+    webapp checkout (the webapp is its own repository, `webapp_location`)."""
+    from .webapp_location import webapp_root
+
+    web = webapp_root(repo_root)
+    return web / "lib" / "constants.gen.ts" if web else None
 
 
 def ladder_json_path(repo_root: Path | None = None) -> Path:
@@ -141,12 +146,15 @@ def ladder_json_path(repo_root: Path | None = None) -> Path:
 
 
 def write(repo_root: Path | None = None) -> list[Path]:
-    """Write BOTH artifacts and return their paths, in render order."""
+    """Write the artifacts and return their paths, in render order: the
+    webapp's TypeScript file when a webapp checkout is found, and the JSON."""
     written = []
     for path, text in (
         (target_path(repo_root), render()),
         (ladder_json_path(repo_root), render_ladder_json()),
     ):
+        if path is None:  # no webapp checkout here: only the JSON is ours
+            continue
         path.write_text(text, encoding="utf-8")
         written.append(path)
     return written

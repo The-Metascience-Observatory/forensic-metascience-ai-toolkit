@@ -9,6 +9,24 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-12-05 — the toolkit and the review webapp find each other by lookup
+
+Preparation for moving the webapp to its own repository
+(`metascience-observatory-review-platform`); nothing has moved yet.
+
+- **`webapp_location.webapp_root()`**: `METASCIENCE_WEBAPP_ROOT`, else `<repo>/webapp`, else the
+  sibling checkout, else `None`. The generated TypeScript constants, the legacy index snapshot's
+  default path, `metascience-test --stack` and the inertness scan ask it instead of assuming
+  `webapp/` inside this repository.
+- **A machine with no webapp checkout is a normal install.** `--stack` runs the Python lanes and
+  prints that the web checks were skipped; `gen-webapp-constants` writes the JSON ladder and says
+  the TypeScript file was not written; the constants drift tests and the write-only-key pin are
+  skipped by name; `webapp-index` writes beside the workbench's local cache.
+- **Webapp** (`lib/toolkitRoot.ts`): the toolkit is `METASCIENCE_TOOLKIT_ROOT`, else the parent
+  folder, else the sibling `forensic-metascience-ai-toolkit`; none found is an error naming where
+  it looked. The workbench service refuses to start against a toolkit older than
+  `TOOLKIT_MIN_VERSION`, in words. The webapp's own suite now holds the constants drift guard too.
+
 ## [Unreleased] — 2026-12-04 — a rotated match outlines the same overlap on A and B
 
 - **Image item comparator, PDF pane and summary figure** (`imagePdfBoxes.rotatedMatchRegions`):

@@ -606,7 +606,17 @@ class TestTheWriteOnlyRatchet:
     MAX_WRITE_ONLY = 34
 
     def test_write_only_keys_have_not_multiplied(self):
+        import pytest
+
         from forensic_metascience_ai_toolkit.inertness import scan
+        from forensic_metascience_ai_toolkit.webapp_location import webapp_root
+
+        # The pin counts keys nobody reads, and the review webapp is one of
+        # the readers. It is its own repository (2026-12-05): without its
+        # checkout the keys it reads would all count, so the number means
+        # nothing here and the test says so instead of failing or passing.
+        if webapp_root() is None:
+            pytest.skip("no review-webapp checkout on this machine: its readers cannot be counted")
 
         n = scan(only=["write_only_key"])["n"]
         assert n <= self.MAX_WRITE_ONLY, (

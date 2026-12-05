@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { asDirectory, defaultDirectory, settingsPath, type Reviewer } from "./directory.ts";
 import { windowsAbsToWsl, wslAbsToWindows } from "./rel.ts";
+import { toolkitRoot } from "./toolkitRoot.ts";
 
 /**
  * A papers root Greg types as `C:\Users\...` while the webapp runs in WSL
@@ -28,8 +29,13 @@ export function hostPath(p: string): string {
   return s;
 }
 
-export const DEFAULT_PAPERS_ROOT =
-  path.resolve(process.cwd(), "..", "..", "agent_for_forensic_metascience_papers");
+/** Beside the toolkit checkout, wherever this webapp sits (it used to be
+ *  two folders up from here, when the webapp was inside the toolkit). */
+export const DEFAULT_PAPERS_ROOT = (() => {
+  let toolkit: string;
+  try { toolkit = toolkitRoot(); } catch { toolkit = path.resolve(process.cwd(), ".."); }
+  return path.resolve(toolkit, "..", "agent_for_forensic_metascience_papers");
+})();
 
 export const DEFAULT_REVIEWERS = ["Dan Elton"];
 

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadSettings } from "./settings.ts";
+import { toolkitRoot } from "./toolkitRoot.ts";
 
 /** The interpreter the `metascience` console script points at.
  *
@@ -81,13 +82,11 @@ export function pythonBin(): string {
   return process.platform === "win32" ? "python" : "python3";
 }
 
-/** The toolkit checkout the bridge runs against. `METASCIENCE_TOOLKIT_ROOT`
- * names it explicitly (a hosted deployment, a worktree, a webapp started
- * from elsewhere); otherwise it is the parent of this webapp folder, which
- * is how the checkout is laid out. */
+/** The toolkit checkout the bridge runs against (`toolkitRoot`):
+ * `METASCIENCE_TOOLKIT_ROOT`, else the parent folder while this webapp sits
+ * inside the toolkit, else the sibling checkout. */
 export function repoRoot(): string {
-  const configured = process.env.METASCIENCE_TOOLKIT_ROOT;
-  return configured ? path.resolve(configured) : path.resolve(process.cwd(), "..");
+  return toolkitRoot();
 }
 
 /** The toolkit's own source roots come from THIS checkout, whatever an
@@ -111,6 +110,9 @@ export function pythonEnv(extra: string[] = []): NodeJS.ProcessEnv {
       process.env.PYTHONPATH,
     ].filter(Boolean).join(path.delimiter),
     PYTHONUNBUFFERED: "1",
+    // Python finds this webapp's files (the index snapshot) here, wherever
+    // the two checkouts sit (`webapp_location.webapp_root`).
+    METASCIENCE_WEBAPP_ROOT: process.env.METASCIENCE_WEBAPP_ROOT || process.cwd(),
   };
 }
 

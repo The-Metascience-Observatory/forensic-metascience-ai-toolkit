@@ -18,7 +18,10 @@ vi.mock("@/app/images/useInfiniteFeed", () => ({
     return { feed, error: null, loading: false, facetsLoading: false, loadMore: () => undefined, refresh: () => undefined };
   },
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+// One router and one set of search params for every render, as Next gives:
+// fresh objects each render re-run the filter restore forever (the test hung).
+const nav = vi.hoisted(() => ({ router: { push: () => undefined, replace: () => undefined }, params: new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useRouter: () => nav.router, useSearchParams: () => nav.params }));
 vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 vi.mock("@/app/RunSelector", () => ({ RunSelector: () => null }));
 vi.mock("@/app/images/HoverPreview", () => ({ HoverPreview: () => null }));

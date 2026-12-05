@@ -65,8 +65,25 @@ export const RNG_COLS: DecisionColumns = [
   ],
 ];
 
+/** Data-reuse detector (`reuse_track`): numbers identical in two papers with
+ *  no shared author. */
+export const REUSE_COLS: DecisionColumns = [
+  [
+    ["true_issue", "True issue — same numbers presented as different data"],
+    ["undisclosed_reuse", "Undisclosed reuse (questionable, may be honest)"],
+    ["unsure", "Unsure"],
+  ],
+  [
+    ["quoted_with_credit", "Quoted / adapted with credit"],
+    ["shared_public_data", "Same public dataset described the same way"],
+    ["publisher_error", "Publisher / production error"],
+    ["artefact", "Not data (map, logo, template) / false positive"],
+  ],
+];
+
 export const COLS_BY_PRODUCER: Record<string, DecisionColumns> = {
   rng_track: RNG_COLS,
+  reuse_track: REUSE_COLS,
 };
 
 export function columnKeys(cols: DecisionColumns): string[] {

@@ -153,6 +153,15 @@ export const IMAGE_DECISIONS = ["false_positive", "false_positive_other", "false
 export const RNG_DECISIONS = ["true_issue", "disclosed_simulation", "random_algorithm", "artefact", "unsure"] as const;
 
 export const DECISIONS_BY_PRODUCER: Record<string, readonly string[]> = {
+  "reuse_track": [
+    "true_issue",
+    "undisclosed_reuse",
+    "quoted_with_credit",
+    "shared_public_data",
+    "publisher_error",
+    "artefact",
+    "unsure"
+  ],
   "rng_track": [
     "true_issue",
     "disclosed_simulation",
@@ -176,6 +185,7 @@ export const DISPLAY_NAMES: Record<string, string> = {
   "legacy_sweep": "Serial-pipeline sweep (converted)",
   "raw_data": "Raw data (copy-paste detector)",
   "raw_data_track": "Raw data (copy-paste detector)",
+  "reuse_track": "Data-reuse detector (rngdetect)",
   "rng_track": "Seeded-RNG detector (rngdetect)",
   "science_agent": "Scientific proofreading agent",
   "science_error": "Scientific proofreading agent",

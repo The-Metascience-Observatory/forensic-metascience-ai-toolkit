@@ -26,6 +26,7 @@ _EXTRA = {
     # Producer AND run kind of the separately distributed rngdetect exporter;
     # it is not a module of this pipeline.
     "rng_track": "Seeded-RNG detector (rngdetect)",
+    "reuse_track": "Data-reuse detector (rngdetect)",
     # The producer `migrate-v2` stamped on rows converted from the serial
     # pipeline's findings.json (the archived fixtures and old corpora).
     "legacy_sweep": "Serial-pipeline sweep (converted)",

@@ -14,13 +14,17 @@ through the tunnel may not):
    fetched here (a GET, nothing else) to check the address is really on it:
    a model without that check fills in plausible addresses from memory;
 3. the draft -- by a model (Opus by default) from the paper's metadata,
-   findings, triage note and reproduction repository README.
+   findings, triage note and reproduction repository README; for a paper
+   with an imported copy-paste run and no findings.v2.json problems, from
+   the copy-paste groups its model review judged concerning
+   (`copy_payload`) and the reviewer's `REVIEW_NOTE.md`.
 
 Each model call goes to the Anthropic API when a key is found
 (`ANTHROPIC_API_KEY`, else the file named by `FMS_ANTHROPIC_ENV`, default
 `~/.config/ber/anthropic.env`). If there is no key, or the API call fails
 (credit exhausted, rate or usage limit, outage), the same call runs through
-the `claude -p` CLI on the machine's Claude Code login instead.
+the `claude -p` CLI on the machine's Claude Code login instead. The
+reviewer's Settings can pin either one (`--backend api` / `--backend cli`).
 
 Progress is written to `<paper>/drafts/job-<kind>.json`, the result to
 `<paper>/drafts/<kind>-<stamp>.json`. NOTHING IS SENT OR POSTED: the
@@ -120,6 +124,7 @@ _LOOKUP_TIMEOUT_S = 900
 _DRAFT_TIMEOUT_S = 420
 _README_CHARS = 14_000
 _FINDINGS_CHARS = 16_000
+_COPY_CHARS = 48_000  # copy-paste groups with their table context
 STEPS = {"email": ("authors", "contacts", "draft"), "pubpeer": ("authors", "draft")}
 
 ADDRESS = re.compile(r"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
@@ -221,6 +226,20 @@ def opening_text(paper_dir: Path, chars: int = _OPENING_CHARS) -> str:
     return " ".join(text.split())[:chars]
 
 
+def draft_paper_text(paper_dir: Path, copy: bool) -> tuple[str, bool]:
+    """(text, is_article) for the draft prompt. A copy-paste draft gets the
+    sections its reviewer read (methods and every caption, which say what the
+    flagged sheets are); without XML, or for an image draft, the opening."""
+    if copy:
+        xml_file = _xml_path(paper_dir)
+        if xml_file is not None:
+            from .paper_article import article_markdown
+            text, _ = article_markdown(xml_file)
+            if text.strip():
+                return text, True
+    return opening_text(paper_dir), False
+
+
 def paper_facts(paper_dir: Path) -> dict:
     """Title, DOI, journal, ISSNs, publisher, authors, the handling editor
     the XML names, and the addresses it marks as corresponding."""
@@ -235,6 +254,9 @@ def paper_facts(paper_dir: Path) -> dict:
         "volume": str(meta.get("volume") or ""), "pages": str(meta.get("pages") or "").replace("-", "\u2013"),
         "xml_emails": [], "corresponding": [],
     }
+    # The title is plain text everywhere (subject, prompt); its italics and
+    # sub/superscripts are kept only in `title_html`, for the citation.
+    facts["title"], facts["title_html"] = title_markup(str(facts["title"]))
     xml_file = _xml_path(paper_dir)
     if xml_file is None:
         # A paper with only a PDF (most image-screen papers): the addresses
@@ -247,7 +269,7 @@ def paper_facts(paper_dir: Path) -> dict:
         facts["journal"] = _strip(m.group(1)) if m else ""
     if not facts["title"]:
         m = re.search(r"<article-title>(.*?)</article-title>", xml, re.S)
-        facts["title"] = _strip(m.group(1)) if m else ""
+        facts["title"], facts["title_html"] = title_markup(m.group(1), xml=True) if m else ("", "")
     if not facts["doi"]:
         m = re.search(r'<article-id pub-id-type="doi">(.*?)</article-id>', xml)
         facts["doi"] = _strip(m.group(1)) if m else ""
@@ -285,6 +307,32 @@ def paper_facts(paper_dir: Path) -> dict:
     return facts
 
 
+#: Title markup kept in the HTML citation (italic species names, H<sub>2</sub>O).
+_TITLE_TAG = re.compile(r"<(/?)(i|em|italic|sup|sub)\s*>", re.I)
+
+
+def title_markup(raw: str, xml: bool = False) -> tuple[str, str]:
+    """A title as (plain text, HTML). Italic, superscript and subscript tags
+    (`<i>`, `<em>`, JATS `<italic>`, `<sup>`, `<sub>`) are dropped from the
+    plain text and kept in the HTML; everything else is text there, escaped.
+    For an XML title, other tags (`<xref>` ...) are removed first."""
+    raw = re.sub(r"\s+", " ", raw or "").strip()
+    if xml:
+        raw = re.sub(r"<(?!/?(?:i|em|italic|sup|sub)\s*>)[^>]+>", "", raw, flags=re.I)
+    plain, rich, pos = [], [], 0
+    for m in _TITLE_TAG.finditer(raw):
+        text = html.unescape(raw[pos:m.start()])
+        plain.append(text)
+        rich.append(html.escape(text, quote=False))
+        name = m.group(2).lower()
+        rich.append(f"<{m.group(1)}{'i' if name in ('em', 'italic') else name}>")
+        pos = m.end()
+    text = html.unescape(raw[pos:])
+    plain.append(text)
+    rich.append(html.escape(text, quote=False))
+    return re.sub(r"\s+", " ", "".join(plain)).strip(), "".join(rich).strip()
+
+
 def citation(facts: dict) -> dict:
     """The email's fixed opening sentence, as plain text and as HTML:
     'I am writing about "Title", Journal 13, 3853 (2022), doi:10.x/y.'
@@ -299,7 +347,8 @@ def citation(facts: dict) -> dict:
     plain = f'I am writing about "{title}"' + (f", {tail}" if tail else "") + (f", doi:{doi}" if doi else "") + "."
     e = html.escape
     url = f"https://doi.org/{doi}" if doi else ""
-    t_html = f'<a href="{e(url)}">{e(title)}</a>' if url else e(title)
+    title_html = facts.get("title_html") or e(title)
+    t_html = f'<a href="{e(url)}">{title_html}</a>' if url else title_html
     j_html = " ".join(x for x in [f"<i>{e(journal)}</i>" if journal else "", f"<b>{e(str(vol))}</b>" if vol else ""] if x)
     tail_html = ", ".join(x for x in [j_html, e(str(pages))] if x) + (f" ({e(str(year))})" if year else "")
     rich = f'I am writing about "{t_html}"' \
@@ -347,18 +396,19 @@ ATTACH_CLOSING = ("I am attaching a .zip file with code to reproduce these findi
 
 
 def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = "",
-                  image: bool = False) -> str:
+                  image: bool = False, copy: bool = False) -> str:
     """The fixed end of every email, after the model's text: where the code
     is, the plan to post, the sign-off and the sender's footer. The sign-off
     is `sign` (the "Name in emails" setting) when set, else the sender's
     first name. The code is attached as a .zip (`ATTACH_CLOSING`), with or
     without a known repository; a repository URL is never written into the
-    email."""
+    email. An image email offers the annotated figure; a copy-paste email
+    adds nothing (its cells are in the reviewer's screenshot)."""
     first = " ".join(sign.split()) or ((who or "").split() or ["[Your name]"])[0]
     parts = []
     if image:
         parts.append(IMAGE_CLOSING)
-    else:
+    elif not copy:  # a copy-paste email shows its cells in a screenshot
         parts.append(ATTACH_CLOSING)
     parts.append(CLOSING_PLAN)
     parts.append("\n".join(["Best regards,", f"-- {first}", *footer_lines]))
@@ -538,8 +588,8 @@ def _run_api(client, prompt: str, system: str, model: str, web: bool, schema: di
 
 
 def _run_model(prompt: str, system: str, model: str, tools: str, schema: dict,
-               timeout_s: int, budget_usd: float, run_cli=None, api=None, api_only: bool = False
-               ) -> tuple[dict | None, str | None, str]:
+               timeout_s: int, budget_usd: float, run_cli=None, api=None, api_only: bool = False,
+               cli_only: bool = False) -> tuple[dict | None, str | None, str]:
     """The API first, the `claude -p` CLI when the API is not there or fails.
     Returns `(out, error, via)`; `via` says which ran, and why the CLI did.
     A test that hands in `run_cli` alone never reaches the API.
@@ -547,7 +597,13 @@ def _run_model(prompt: str, system: str, model: str, tools: str, schema: dict,
     `api_only` (automatic drafts: `draft_batch`, the screen's auto-draft) never
     falls back: no key or an API failure is the error, and the CLI is not run.
     A safety mechanism, Dan 2026-11-20: unattended drafting must not spend the
-    Claude Code subscription."""
+    Claude Code subscription.
+
+    `cli_only` (the reviewer's "Claude Code CLI" drafting setting) never
+    touches the API: the call goes straight to `claude -p`."""
+    if cli_only and not api_only:
+        out, err = _run_claude(prompt, system, model, tools, schema, timeout_s, budget_usd, run_cli)
+        return out, err, "claude CLI (setting)"
     client = api if api is not None else (None if run_cli and not api_only else _api_client())
     why = "no API key" if client is None else ""
     if client is not None:
@@ -778,7 +834,8 @@ def store_contacts(contacts_file: Path, key: str, entry: dict) -> None:
 
 
 def find_contacts(facts: dict, contacts_file: Path, model: str = LOOKUP_MODEL,
-                  run_cli=None, fetch=None, api=None, api_only: bool = False) -> tuple[list[dict], str]:
+                  run_cli=None, fetch=None, api=None, api_only: bool = False,
+                  cli_only: bool = False) -> tuple[list[dict], str]:
     """The journal's contacts (cached) plus the article's handling editor.
     Returns `(contacts, note)`; raises nothing."""
     key = journal_key(facts)
@@ -791,7 +848,7 @@ def find_contacts(facts: dict, contacts_file: Path, model: str = LOOKUP_MODEL,
     if want_journal or want_editor:
         out, err, via = _run_model(_lookup_prompt(facts, want_journal), _LOOKUP_SYSTEM, model,
                                    "WebSearch,WebFetch", _CONTACT_SCHEMA, _LOOKUP_TIMEOUT_S, 3.0,
-                                   run_cli, api, api_only)
+                                   run_cli, api, api_only, cli_only)
         if err:
             return journal_rows, (note + "; " if note else "") + f"lookup failed via {via}: {err}"
         rows = check_contacts([c for c in out.get("contacts") or [] if isinstance(c, dict)], fetch)
@@ -975,10 +1032,96 @@ Rules, non-negotiable:
 }
 
 
-def system_prompt(kind: str, image: bool = False) -> str:
+# Copy-paste findings in supplementary data (repeated or near-repeated
+# values): told with their numbers, no code, and a request for raw data.
+_COPY_RULES = """The text is about values that appear to be copied within the
+article's supplementary data, given as COPY-PASTE FINDINGS: groups of cells
+with their file, sheet, cell addresses and values, the reviewer's notes, and
+a verdict: "concerning" (the main finding) or "unclear" (secondary).
+Style (Dan's edits, 2026-12-03): describe blocks, not cells; the reader sees
+the cells in a screenshot.
+- The main finding: say what repeats and where: the file (its exact name in
+  parentheses, e.g. "the reference-gene Ct table (Table S2.xlsx, Sheet1)"),
+  the rows of each copy and what each is headed in the table, in quotes
+  (e.g. the block headed "Raw data for the Cold stress" (rows 17-20) and the
+  block headed "Raw data for the Salt stress" (rows 24-27)).
+- Give the counts only: how many values were compared, how many match
+  exactly and to how many decimal places, and how many differ and how (e.g.
+  "The other five differ in a single digit"). Do NOT list the values, the
+  matching cells or example pairs.
+- Right after the counts, put this line on its own, for the reviewer to
+  replace with a screenshot: "[Screenshot: the matching blocks, with the
+  cells that differ highlighted]". In the sentence before it, say the cells
+  that differ are highlighted.
+- Then one plain sentence on what the paper says the copies are (e.g. "The
+  paper describes "Cold stress" and "Salt stress" as separate stress
+  treatments."), from the paper text or the labels. Do not argue what would
+  or would not be expected. When the paper text or notes give an innocent
+  explanation (a shared control, the same data shown twice), say so.
+- When the same pattern also appears in other sheets or files, say so in one
+  sentence, naming them, without cells (e.g. "The same duplications appear
+  on the cold- and salt-stress sheets as well; Sheet1 appears to compile
+  data from those sheets.").
+- Groups marked "unclear", and further concerning groups beyond the main
+  one, get one short paragraph at the end of the description: how many other
+  sets of duplicated numbers there are and where (file, sheet, rows), then
+  "The significance of these duplications is unclear but I thought them
+  worth mentioning." Leave this paragraph out when there are none.
+- Leave out groups the reviewer judged benign.
+- Name figures and tables by their labels only, never with page numbers.
+- Hedge as a reviewer would ("appear to", "apparently"). Describe the
+  observation, never intent. Banned words: fabricated, fabrication, fraud,
+  fraudulent, manipulated, manipulation, misconduct, fake.
+- No code, and nothing about how it was found: no detector, software, AI,
+  scores, screening or review process.
+- The reviewer's note (REVIEWER NOTE) is the reviewed account: follow it
+  where it differs from the model review or the detector's fields."""
+
+_COPY_SYSTEM = {
+    "email": """You draft one short email from a research-integrity
+reviewer to a journal's editors, with the article's authors in copy, about
+values that appear to be copied in the article's supplementary data.
+Rules, non-negotiable:
+- Very concise: 120-220 words in the body. No filler, no flattery, no
+  background on the reviewer's project.
+- After the greeting, the first paragraph is the OPENING SENTENCE given,
+  word for word and on its own. Do not name the article again after it.
+- Then the description of the repeated values (rules below), then this
+  request as the last paragraph: "I ask the editors to assess this matter,
+  and the authors to clarify how these values were obtained and to share
+  the original raw data behind the results described in their paper."
+- Greet the editors and the authors in ONE greeting line with "Dear" said
+  once. Name an editor only when TO gives a person; an office or mailbox
+  (Editorial Support, Editorial Office) is "<Journal> editors". Name the
+  corresponding authors when known, e.g. "Dear PeerJ editors and authors
+  Fenglan Zhang and Xiumei Huang,"; otherwise "Dear PeerJ editors and
+  authors,".
+- Write NO closing, no "Best regards" and no signature: a fixed closing is
+  added after your text.
+- Plain text, no markdown.
+- The subject: "Question about source data for Table S2 in \"<full article
+  title>\"", naming the table(s) or figure(s) concerned. No accusations.
+""" + _COPY_RULES,
+    "pubpeer": """You draft one short PubPeer comment for a
+research-integrity reviewer about values that appear to be copied in the
+article's supplementary data. PubPeer readers know the article (the comment
+is posted on its page), so do not restate its title or DOI.
+Rules, non-negotiable:
+- 80-180 words. No greeting, no sign-off. Lead with the observation; then
+  the evidence with its counts; then a one-line invitation to the authors
+  to clarify how these values were obtained and to share the original raw
+  data.
+- PubPeer markdown is fine: short paragraphs or a short bullet list. The
+  subject field is unused: return an empty string for it.
+""" + _COPY_RULES,
+}
+
+
+def system_prompt(kind: str, image: bool = False, copy: bool = False) -> str:
     """The drafter's system prompt: the image prompts for an image finding,
-    else the source-data (RNG) ones."""
-    return (_IMAGE_SYSTEM if image else _SYSTEM)[kind]
+    the copy-paste ones for copied supplementary values, else the
+    source-data (RNG) ones."""
+    return (_IMAGE_SYSTEM if image else _COPY_SYSTEM if copy else _SYSTEM)[kind]
 
 
 _DRAFT_SCHEMA = {
@@ -995,7 +1138,8 @@ def _clip(text: str, n: int) -> str:
 def draft_prompt(kind: str, facts: dict, to: list[dict], cc: list[str], who: str,
                  findings: dict | None, triage: str, readme: str, repo_url: str,
                  scripts: dict[str, str] | None = None, supplementary: list[str] | None = None,
-                 image: dict | None = None, opening: str = "") -> str:
+                 image: dict | None = None, opening: str = "", copy: dict | None = None,
+                 opening_is_article: bool = False) -> str:
     parts = [
         "Draft the email." if kind == "email" else "Draft the PubPeer comment.",
         "",
@@ -1011,7 +1155,7 @@ def draft_prompt(kind: str, facts: dict, to: list[dict], cc: list[str], who: str
             + (f"; corresponding: {', '.join(facts.get('corresponding') or [])}" if facts.get("corresponding") else ""),
             f"OPENING SENTENCE (verbatim, its own paragraph after the greeting): {citation(facts).get('plain', '')}",
         ]
-    elif not image:  # an image comment mentions no code
+    elif not (image or copy):  # an image or copy-paste comment mentions no code
         parts.append(f"REPRODUCTION REPOSITORY: {repo_url}" if repo_url
                      else "REPRODUCTION REPOSITORY: none -- say the code is available on request")
     if supplementary:
@@ -1022,15 +1166,191 @@ def draft_prompt(kind: str, facts: dict, to: list[dict], cc: list[str], who: str
         parts += ["", "REPOSITORY README", _clip(readme.strip(), _README_CHARS)]
     for name, text in (scripts or {}).items():
         parts += ["", f"REPRODUCTION SCRIPT {name}", text]
-    if image and opening:
-        parts += ["", "PAPER TEXT (its opening, for what the groups and conditions are; not to be summarised)",
-                  opening]
+    if copy and copy.get("note"):
+        parts += ["", "REVIEWER NOTE (the reviewed account)", _clip(copy["note"].strip(), 8000)]
+    if (image or copy) and opening:
+        label = ("PAPER TEXT (title, abstract, methods, every figure / table / supplementary caption and "
+                 "data availability: for what the sheets, groups and conditions are; not to be summarised)"
+                 if opening_is_article else
+                 "PAPER TEXT (its opening, for what the groups and conditions are; not to be summarised)")
+        parts += ["", label, opening]
     if image:
         parts += ["", "IMAGE FINDING (the duplication a person reviewed; the text is about this)",
                   _clip(json.dumps(image, indent=1, ensure_ascii=False, default=str), _FINDINGS_CHARS)]
+    if copy:
+        parts += ["", "COPY-PASTE FINDINGS (concerning groups first, then unclear ones; cells as file :: sheet!cell = value [column])",
+                  _clip(json.dumps({k: v for k, v in copy.items() if k != "note"}, indent=1,
+                                   ensure_ascii=False, default=str), _COPY_CHARS)]
     if findings and findings.get("findings"):
         parts += ["", "FINDINGS (structured)", _clip(json.dumps(findings, indent=1, default=str), _FINDINGS_CHARS)]
     return "\n".join(parts)
+
+
+COPY_REVIEW_FILE = "copy_review.json"  # the model review an import writes (workbench.copy_issues)
+COPY_NOTE_FILE = "REVIEW_NOTE.md"      # a person's note on the copy-paste finding
+_COPY_CELLS = 40
+
+
+def _archived_copy_run(paper_dir: Path, run_id: str) -> tuple[dict | None, Path | None]:
+    """The imported copy-paste run from the project's `.analysis_runs` archive,
+    and the project root that holds it."""
+    if not re.fullmatch(r"[\w.-]{1,80}", run_id or ""):
+        return None, None
+    for root in (paper_dir.parent, paper_dir.parent.parent):
+        doc = _read_json(root / ".analysis_runs" / "runs" / f"{run_id}.json")
+        if isinstance(doc, dict):
+            return doc, root
+    return None, None
+
+
+def _display_file(name) -> str:
+    """`x.zip.contents/Raw data/Table S2.xlsx` -> `Table S2.xlsx (in x.zip, folder Raw data)`:
+    the importer's unpacking path is not a name the authors know."""
+    name = str(name or "")
+    if ".zip.contents/" not in name:
+        return Path(name).name or name
+    archive, inner = name.split(".zip.contents/", 1)
+    folder = str(Path(inner).parent)
+    return (f"{Path(inner).name} (in {Path(archive).name}.zip"
+            + (f", folder {folder})" if folder not in ("", ".") else ")"))
+
+
+def _copy_cell(c: dict) -> str:
+    v = c.get("value")
+    where = f"{Path(str(c.get('file') or '').split('.zip.contents/')[-1]).name} :: {c.get('sheet')}!{c.get('cell')}"
+    return f"{where} = {v!r}" + (f"  [{c.get('column')}]" if c.get("column") else "")
+
+
+def _copy_group(g: dict) -> dict:
+    """A detector group cut down for the drafter: its fields and cells."""
+    out = {k: v for k, v in g.items()
+           if not isinstance(v, (list, dict)) and k not in ("id", "severity", "adjusted_score")}
+    for key in ("cells_a", "cells_b", "cells", "rows"):
+        cells = [c for c in g.get(key) or [] if isinstance(c, dict)]
+        if cells:
+            out[key] = [_copy_cell(c) for c in cells[:_COPY_CELLS]]
+            if len(cells) > _COPY_CELLS:
+                out[key].append(f"... {len(cells) - _COPY_CELLS} more")
+    for key in ("start_a", "start_b"):
+        if isinstance(g.get(key), dict):
+            out[key] = _copy_cell(g[key])
+    if isinstance(g.get("pairs"), list):
+        out["pairs"] = [f"{p.get('a')} = {p.get('value_a')!r} vs {p.get('b')} = {p.get('value_b')!r} ({p.get('match')})"
+                        for p in g["pairs"][:_COPY_CELLS] if isinstance(p, dict)]
+    return out
+
+
+_CONTEXT_ABOVE, _CONTEXT_ROWS, _CONTEXT_COLS = 4, 16, 14
+
+
+def _sheet_rows(path: Path, sheet, wanted: set[int]) -> dict[int, list[str]]:
+    """The given 1-based rows of one sheet (xlsx) or file (csv/tsv), as text."""
+    import csv
+    out: dict[int, list[str]] = {}
+    if not wanted:
+        return out
+    head = path.read_bytes()[:4]
+    try:
+        if head.startswith(b"PK"):
+            import openpyxl
+            # A handle, not the path: archived objects are named by hash, with
+            # no .xlsx extension, which openpyxl refuses by name.
+            handle = path.open("rb")
+            book = openpyxl.load_workbook(handle, read_only=True, data_only=True)
+            try:
+                ws = book[sheet] if sheet in book.sheetnames else book.worksheets[0]
+                for n, row in enumerate(ws.iter_rows(values_only=True), 1):
+                    if n > max(wanted):
+                        break
+                    if n in wanted:
+                        out[n] = ["" if v is None else str(v) for v in row[:_CONTEXT_COLS]]
+            finally:
+                book.close()
+                handle.close()
+        else:
+            text = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+            delim = "\t" if text and text[0].count("\t") > text[0].count(",") else ","
+            for n, row in enumerate(csv.reader(text, delimiter=delim), 1):
+                if n > max(wanted):
+                    break
+                if n in wanted:
+                    out[n] = row[:_CONTEXT_COLS]
+    except Exception:  # noqa: BLE001 -- context is a help, never a reason to fail the draft
+        return {}
+    return out
+
+
+def _copy_context(root: Path, run: dict, item: dict, g: dict) -> dict:
+    """For each copy in a group, the rows just above it and its own rows (first
+    columns only): the block's title, header and row labels, which the detector
+    fields do not carry."""
+    names = {f.get("name"): str(f.get("path") or "") for f in item.get("input_files") or [] if isinstance(f, dict)}
+    out = {}
+    for side, key in (("first copy", "cells_a"), ("second copy", "cells_b"), ("cells", "cells"), ("rows", "rows")):
+        cells = [c for c in g.get(key) or [] if isinstance(c, dict) and isinstance(c.get("row"), int)]
+        if not cells or (key in ("cells", "rows") and out):
+            continue
+        ref = names.get(cells[0].get("file"), "")
+        aid = ref.rsplit("/", 1)[-1] if ref.startswith("__runs/") else ""
+        art = (run.get("artifacts") or {}).get(aid) or {}
+        sha = str(art.get("sha256") or "")
+        path = root / ".analysis_runs" / "objects" / sha[:2] / sha
+        if not re.fullmatch(r"[0-9a-f]{64}", sha) or not path.is_file():
+            continue
+        rows = sorted({c["row"] for c in cells})
+        top = rows[0]
+        wanted = set(range(max(1, top - _CONTEXT_ABOVE), top)) | set(rows[:_CONTEXT_ROWS - _CONTEXT_ABOVE])
+        got = _sheet_rows(path, cells[0].get("sheet"), wanted)
+        if got:
+            out[side] = [f"row {n}: " + " | ".join(v for v in got[n]).rstrip(" |") for n in sorted(got)]
+    return out
+
+
+def copy_payload(paper_dir: Path, exclude: list[str] | None = None) -> dict | None:
+    """The copy-paste findings to draft from, or None.
+
+    Read from the paper's model review (`copy_review.json`) and its imported
+    detector run: the groups the review judged concerning, then the unclear
+    ones (marked by `verdict`, drafted as secondary),
+    minus those a reviewer ruled out (`exclude` holds item ids such as
+    `copy:<paper>:<hash>` or detector group ids). A person's note
+    (`REVIEW_NOTE.md`) rides along as the reviewed account."""
+    review_doc = _read_json(paper_dir / COPY_REVIEW_FILE)
+    note_file = paper_dir / COPY_NOTE_FILE
+    note = note_file.read_text(encoding="utf-8", errors="replace") if note_file.is_file() else ""
+    review = review_doc.get("review") if isinstance(review_doc, dict) else None
+    if not isinstance(review, dict):
+        return {"note": note, "groups": []} if note.strip() else None
+    verdicts = {str(g.get("id")): g for g in review.get("groups") or [] if isinstance(g, dict)}
+    # Concerning groups are the finding; unclear ones ride along as secondary.
+    wanted = [i for i, g in verdicts.items() if g.get("verdict") == "concerning"] \
+        + [i for i, g in verdicts.items() if g.get("verdict") == "unclear"]
+    run, root = _archived_copy_run(paper_dir, str(review_doc.get("detector_run") or ""))
+    items = [it for it in (run or {}).get("items") or [] if isinstance(it, dict)]
+    out = set(exclude or [])
+    groups, files = [], []
+    for gid in wanted:
+        item = next((it for it in items if it.get("source_id") == gid), None)
+        if gid in out or (item and item.get("id") in out):
+            continue
+        g = (item or {}).get("group")
+        entry = {"id": gid, "verdict": verdicts[gid].get("verdict"),
+                 "review": verdicts[gid].get("reason", "")}
+        if isinstance(g, dict):
+            entry["detector"] = _copy_group(g)
+            context = _copy_context(root, run or {}, item or {}, g) if root else {}
+            if context:
+                entry["table_context (rows above each copy and its own rows, first columns)"] = context
+            for key in ("cells_a", "cells_b", "cells", "rows"):
+                for c in g.get(key) or []:
+                    name = _display_file(c.get("file")) if isinstance(c, dict) and c.get("file") else ""
+                    if name and name not in files:
+                        files.append(name)
+        groups.append(entry)
+    if not groups and not note.strip():
+        return None
+    return {"review_summary": review.get("summary", ""), "groups": groups,
+            "files": files, "detector_run": review_doc.get("detector_run"), "note": note}
 
 
 def _repo_dir(paper_dir: Path) -> Path | None:
@@ -1083,10 +1403,10 @@ def job_file(paper_dir: Path, kind: str) -> Path:
 
 
 class Job:
-    def __init__(self, paper_dir: Path, kind: str):
+    def __init__(self, paper_dir: Path, kind: str, steps: tuple[str, ...] | None = None):
         self.file = job_file(paper_dir, kind)
         self.state = {"kind": kind, "state": "running", "pid": os.getpid(), "started_at": _iso(_now()),
-                      "steps": [{"name": s, "status": "pending", "detail": ""} for s in STEPS[kind]]}
+                      "steps": [{"name": s, "status": "pending", "detail": ""} for s in steps or STEPS[kind]]}
 
     def step(self, name: str, status: str, detail: str = "") -> None:
         for s in self.state["steps"]:
@@ -1122,18 +1442,23 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         exclude: list[str] | None = None, footer: dict | None = None, sign: str = "",
         draft_model: str = DRAFT_MODEL,
         lookup_model: str = LOOKUP_MODEL, run_cli=None, fetch=None, image: dict | None = None,
-        api=None, api_only: bool = False) -> dict:
+        api=None, api_only: bool = False, cli_only: bool = False, addresses_only: bool = False) -> dict:
     """The whole workflow. Returns `{ok, path, draft}` or `{ok: False, error}`;
-    never raises, never sends or posts."""
+    never raises, never sends or posts. With `addresses_only` ("Get emails",
+    email only) the addresses are looked up as for a draft, but the body is
+    only the citation line built from the paper's metadata: no model writes
+    anything."""
     paper_dir = Path(paper_dir)
     if kind not in KINDS:
         return {"ok": False, "error": f"unknown draft kind {kind!r}"}
     if not paper_dir.is_dir():
         return {"ok": False, "error": f"no paper folder {paper_dir}"}
+    if addresses_only and kind != "email":
+        return {"ok": False, "error": "only an email's addresses can be looked up without drafting"}
     other = running_job(paper_dir, kind)
     if other:
         return {"ok": False, "error": f"this {kind} draft is already being made (pid {other.get('pid')})"}
-    job = Job(paper_dir, kind)
+    job = Job(paper_dir, kind, ("authors", "contacts") if addresses_only else None)
 
     def refuse(msg: str) -> dict:
         # The pane polls the job file, so a refusal is written there too.
@@ -1154,8 +1479,12 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
             return refuse("this paper has only partial-pipeline runs and no triage note "
                           "or repository README to draft from")
     findings = _excluding(findings, exclude or [])
-    if not (image or (findings and findings.get("findings")) or triage.strip() or readme.strip()):
-        return refuse("nothing to draft from: no findings.v2.json problems, "
+    # Copy-paste findings (an imported copy-paste run and its review) are the
+    # source when the paper has no reviewed findings.v2.json problems.
+    copy = None if image or (findings and findings.get("findings")) else copy_payload(paper_dir, exclude)
+    if not (addresses_only or image or copy or (findings and findings.get("findings"))
+            or triage.strip() or readme.strip()):
+        return refuse("nothing to draft from: no findings.v2.json problems, copy-paste review, "
                       "triage note or repository README")
     job.step("authors", "running")
     try:
@@ -1167,20 +1496,42 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         if kind == "email":
             job.step("contacts", "running", "looking up the journal's editors (web search)")
             contacts_file = Path(contacts_dir or paper_dir.parent) / CONTACTS_FILE
-            to, note = find_contacts(facts, contacts_file, lookup_model, run_cli, fetch, api, api_only)
+            to, note = find_contacts(facts, contacts_file, lookup_model, run_cli, fetch, api, api_only, cli_only)
             verified = sum(1 for c in to if c["verified"])
             job.step("contacts", "done" if to else "warning",
                      f"{len(to)} contact(s), {verified} verified on their source page" + (f" -- {note}" if note else ""))
 
+        if addresses_only:
+            # "Get emails" (Dan, 2026-12-04): the addresses and the
+            # "I am writing about ..." line, rich text from the metadata.
+            cite = citation(facts)
+            draft = {
+                "kind": kind, "created_at": _iso(_now()), "who": who, "model": "none", "via": "no drafting",
+                "paper": {k: facts.get(k) for k in ("title", "doi", "journal", "handling_editor")},
+                "to": [{**c, "selected": c["verified"]} for c in to],
+                "cc": [{"email": a, "selected": True, "corresponding": a in (facts.get("corresponding") or [])}
+                       for a in cc],
+                "subject": subject_line("", facts), "body": cite.get("plain", ""), "citation": cite,
+                "repo_url": "", "repo_visibility": "", "contacts_note": note, "sent": None,
+                "addresses_only": True,
+                **({"image_item": str(image.get("item_id") or "")} if image else {}),
+            }
+            path = paper_dir / DRAFTS_DIRNAME / f"{kind}-{_now().strftime('%Y%m%d-%H%M%S')}.json"
+            _write_json(path, draft)
+            job.finish("done", result=path.name)
+            return {"ok": True, "path": str(path), "draft": draft}
+
         job.step("draft", "running", f"drafting with {draft_model}")
         # The repository is linked whatever its visibility: the pane warns
         # while it is private, since recipients cannot open it until then.
+        paper_text, is_article = draft_paper_text(paper_dir, bool(copy)) if (image or copy) else ("", False)
         prompt = draft_prompt(kind, facts, [c for c in to if c["verified"]] or to, cc, who,
-                              findings, "" if image else triage, "" if image else readme, repo_url,
-                              {} if image else _repo_scripts(paper_dir), _supplementary_files(paper_dir), image,
-                              opening_text(paper_dir) if image else "")
-        out, err, via = _run_model(prompt, system_prompt(kind, bool(image)), draft_model, "", _DRAFT_SCHEMA,
-                                   _DRAFT_TIMEOUT_S, 3.0, run_cli, api, api_only)
+                              findings, "" if (image or copy) else triage, "" if (image or copy) else readme,
+                              repo_url, {} if (image or copy) else _repo_scripts(paper_dir),
+                              (copy or {}).get("files") or _supplementary_files(paper_dir), image,
+                              paper_text, copy, opening_is_article=is_article)
+        out, err, via = _run_model(prompt, system_prompt(kind, bool(image), bool(copy)), draft_model, "",
+                                   _DRAFT_SCHEMA, _DRAFT_TIMEOUT_S, 3.0, run_cli, api, api_only, cli_only)
         if err:
             err = f"{err} (via {via})"
             job.step("draft", "error", err)
@@ -1193,7 +1544,8 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         body = str(out.get("body") or "").strip()
         if kind == "email":
             body = add_seed42_note(place_citation(strip_closing(body), cite.get("plain", ""))) + "\n\n" \
-                + email_closing("" if image else repo_url, who, foot_plain, sign, image=bool(image))
+                + email_closing("" if (image or copy) else repo_url, who, foot_plain, sign,
+                                image=bool(image), copy=bool(copy))
         draft = {
             "kind": kind, "created_at": _iso(_now()), "who": who, "model": draft_model, "via": via,
             "paper": {k: facts.get(k) for k in ("title", "doi", "journal", "handling_editor")},
@@ -1207,6 +1559,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
             "repo_url": repo_url, "repo_visibility": repo_visibility,
             "contacts_note": note, "sent": None,
             **({"image_item": str(image.get("item_id") or "")} if image else {}),
+            **({"copy_run": str(copy.get("detector_run") or "")} if copy else {}),
         }
         path = paper_dir / DRAFTS_DIRNAME / f"{kind}-{stamp}.json"
         _write_json(path, draft)
@@ -1274,6 +1627,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--image-finding", default="", help="JSON file: the image duplication to draft about")
     ap.add_argument("--api-only", action="store_true",
                     help="use only the Anthropic API: no claude CLI fallback (automatic drafts)")
+    ap.add_argument("--backend", choices=("auto", "api", "cli"), default="auto",
+                    help="auto: the API, the claude CLI when it fails; api: the API only; "
+                         "cli: the claude CLI only (the reviewer's Settings choice)")
+    ap.add_argument("--addresses-only", action="store_true",
+                    help="email only: look up the addresses and write the citation line, no drafting")
     ap.add_argument("--blank", action="store_true",
                     help="write an empty PubPeer draft to fill in by hand (no model call), and exit")
     a = ap.parse_args(argv)
@@ -1296,7 +1654,8 @@ def main(argv: list[str] | None = None) -> int:
     rec = run(a.paper_dir, a.kind, split(a.authors) or None, a.who, a.repo_url, a.repo_visibility,
               a.contacts_dir, split(a.exclude), footer, sign=a.sign, draft_model=a.model,
               lookup_model=a.lookup_model, image=image if isinstance(image, dict) else None,
-              api_only=a.api_only)
+              addresses_only=a.addresses_only,
+              api_only=a.api_only or a.backend == "api", cli_only=a.backend == "cli" and not a.api_only)
     print(json.dumps({k: v for k, v in rec.items() if k != "draft"}, default=str))
     return 0 if rec.get("ok") else 2
 

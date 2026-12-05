@@ -7,6 +7,7 @@ import { citationLine, displayFirstAuthor } from "@/lib/citation";
 import { sev9Color, sev9Label } from "@/lib/constants.gen";
 import { sev9Of } from "@/lib/projectTableSort";
 import type { Paper } from "@/lib/types/catalog";
+import { renderInlineMarkup, stripInlineMarkup } from "@/lib/inlineMarkup";
 import {
   compactRunAt,
   cycleSort,
@@ -280,8 +281,8 @@ export function ProjectTable({
             : undefined;
           return (
             <tr key={p.dir}>
-              <td className="title-col" title={p.title || folder}>
-                <a href={href}>{p.title || folder}</a>
+              <td className="title-col" title={stripInlineMarkup(p.title) || folder}>
+                <a href={href}>{p.title ? renderInlineMarkup(p.title) : folder}</a>
               </td>
               <td style={{ whiteSpace: "normal" }} title={p.authors || undefined}>
                 {first || "—"}
@@ -459,7 +460,7 @@ export function ProjectTable({
                 <a
                   className="review-go-link"
                   href={href}
-                  aria-label={`Review ${p.title || p.paper_id}`}
+                  aria-label={`Review ${stripInlineMarkup(p.title) || p.paper_id}`}
                   title="Review this paper"
                 >
                   <svg

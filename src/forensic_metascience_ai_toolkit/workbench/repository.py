@@ -65,13 +65,14 @@ _local_metadata_cache: dict = {}
 
 #: A reviewer's verdict on the paper as a whole, stored as the decision of
 #: its `__paper__` event (and as `extra.verdict`): the data appear different
-#: from what the paper states / unsure / not an issue. Paper events join no
+#: from what the paper states / a minor issue (`correct_minor`) / unsure /
+#: not an issue. Paper events join no
 #: finding, so publication never reads them.
-PAPER_VERDICTS = ('true_issue', 'unsure', 'false_positive')
+PAPER_VERDICTS = ('true_issue', 'correct_minor', 'unsure', 'false_positive')
 
 
 _REVIEW_STATUS_RANK = {'unreviewed': 0, 'in_progress': 1, 'complete': 2}
-_VERDICT_RANK = {'false_positive': 1, 'unsure': 2, 'true_issue': 3}
+_VERDICT_RANK = {'false_positive': 1, 'unsure': 2, 'correct_minor': 3, 'true_issue': 4}
 
 
 def _viewed_rank(r):
@@ -98,11 +99,11 @@ def _pubpeer_rank(r):
 
 def _review_rank(r):
     """The "Reviewed?" column as a number: unreviewed < in progress <
-    complete, then by verdict (none < false positive < unsure < true issue
-    < reviewers disagree) -- the order the cell reads in."""
+    complete, then by verdict (none < false positive < unsure < minor issue <
+    true issue < reviewers disagree) -- the order the cell reads in."""
     rv = r.get('review') or {}
     status = rv.get('paper_status') or ('in_progress' if rv.get('reviewed') else 'unreviewed')
-    verdict = 4 if rv.get('verdict_conflict') else _VERDICT_RANK.get(rv.get('verdict'), 0)
+    verdict = 5 if rv.get('verdict_conflict') else _VERDICT_RANK.get(rv.get('verdict'), 0)
     return _REVIEW_STATUS_RANK.get(status, 1) * 10 + verdict
 
 

@@ -133,6 +133,7 @@
               "text_track",
               "raw_data_track",
               "rng_track",
+              "reuse_track",
               "harness",
               "fast_screen",
               "legacy_sweep",

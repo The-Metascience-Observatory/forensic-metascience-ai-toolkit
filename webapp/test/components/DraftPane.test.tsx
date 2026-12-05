@@ -49,12 +49,14 @@ test("opening the pane with no draft starts one, with the ruled-out findings nam
   expect(screen.getByText(/takes a few minutes/)).toBeTruthy();
 });
 
-test("a failed job says why and is not restarted on its own", async () => {
-  const calls = stubFetch(() => ({}));
-  render(<Harness start={view([], { email: { kind: "email", state: "error", error: "claude exited 1", steps: [] } })} />);
-  expect(screen.getByText("claude exited 1")).toBeTruthy();
+test("a job that failed before the pane opened is retried once; a new failure says why and is not retried", async () => {
+  const failed = (error: string) => view([], { email: { kind: "email", state: "error", error, steps: [] } });
+  const calls = stubFetch(() => failed("claude exited 1"));
+  render(<Harness start={failed("nothing to draft from")} />);
+  await waitFor(() => expect(calls.length).toBe(1));
+  expect(await screen.findByText("claude exited 1")).toBeTruthy();
   await new Promise((r) => setTimeout(r, 20));
-  expect(calls.length).toBe(0);
+  expect(calls.length).toBe(1);
 });
 
 test("unverified addresses start unticked; the mail links follow the ticks", () => {

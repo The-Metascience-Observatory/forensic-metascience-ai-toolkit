@@ -74,6 +74,24 @@ export function pubpeerSearchLink(
   };
 }
 
+/** The PMC article page, for a paper with no DOI (some journals never
+ *  register one). Takes a PMCID ("PMC7644453", "PMC7644453.1") or a folder
+ *  named after one ("pmc7644453"); null for anything else. */
+export function pmcLink(id: string | null | undefined): { href: string; label: string } | null {
+  const m = /^pmc(\d+)(?:\.\d+)?$/i.exec(String(id ?? "").trim());
+  if (!m) return null;
+  return { href: `https://pmc.ncbi.nlm.nih.gov/articles/PMC${m[1]}/`, label: `PMC${m[1]}` };
+}
+
+/** PubPeer search by TITLE: the fallback for a paper with no DOI. Looser
+ *  than the DOI search (other papers can share words of the title), so the
+ *  label says what it searched. */
+export function pubpeerTitleSearchLink(title: string | null | undefined): { href: string; label: string } | null {
+  const t = String(title ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  if (t.length < 12) return null;
+  return { href: `https://pubpeer.com/search?q=${encodeURIComponent(`"${t}"`)}`, label: "PubPeer search (title)" };
+}
+
 /** A recorded publication URL takes precedence over the DOI search fallback. */
 export function pubpeerLink(
   doi: string | null | undefined,

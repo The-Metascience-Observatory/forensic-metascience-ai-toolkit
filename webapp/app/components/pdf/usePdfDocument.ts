@@ -14,11 +14,16 @@ import type { PdfLocator } from "./paintHits";
  *  `refitNonce` re-render every page at the host's current width; why the
  *  re-fit is a gesture and not a ResizeObserver is on the `refitNonce` prop
  *  in `PdfPane`. */
-export function usePdfDocument({ url, zoom, refitNonce, locator, host: hostRef, pages: pagesRef,
+export function usePdfDocument({ url, zoom, refitNonce, rotation = 0, locator, host: hostRef, pages: pagesRef,
   findOpenRef, findInput, matchAtRef, runSearch, closeFind }: {
   url: string;
   zoom: number;
   refitNonce: number;
+  /** Clockwise quarter turns in degrees (0, 90, 180, 270). Each page element
+   *  (canvas, boxes, text layer) is drawn unrotated and turned as one with a
+   *  CSS transform inside a frame of the turned size, so boxes stay in PDF
+   *  points and every painter is unchanged. Fit-to-width fits the turned page. */
+  rotation?: number;
   locator: PdfLocator | null;
   host: RefObject<HTMLDivElement | null>;
   pages: RefObject<PageSlot[]>;
@@ -81,6 +86,7 @@ export function usePdfDocument({ url, zoom, refitNonce, locator, host: hostRef, 
     setReady(false); setTextReady(false); setNPages(0); closeFind();
     if (!pdfDocument || !hostEl) return;
     const pdf = pdfDocument;
+    const rot = ((Math.round(rotation / 90) * 90) % 360 + 360) % 360;
     const slots: PageSlot[] = [];
     let pumping = false;
     let firstPage = 0;
@@ -107,12 +113,27 @@ export function usePdfDocument({ url, zoom, refitNonce, locator, host: hostRef, 
         const page = await pdf.getPage(n + 1);
         if (gone) return;
         const unscaled = page.getViewport({ scale: 1 });
-        const scale = width / unscaled.width * zoom;
+        const turned = rot === 90 || rot === 270;
+        const scale = width / (turned ? unscaled.height : unscaled.width) * zoom;
         const viewport = page.getViewport({ scale });
         const wrap = document.createElement("div");
         wrap.dataset.page = String(n + 1);
-        Object.assign(wrap.style, { position: "relative", margin: "0 0 12px",
+        Object.assign(wrap.style, { position: "relative", margin: rot ? "0" : "0 0 12px",
           width: `${viewport.width}px`, height: `${viewport.height}px` });
+        // Turned: the frame takes the turned size in the scroll flow; the page
+        // inside turns about its top-left corner and is shifted back into it.
+        let frame: HTMLElement = wrap;
+        if (rot) {
+          const w = viewport.width, h = viewport.height;
+          frame = document.createElement("div");
+          Object.assign(frame.style, { position: "relative", margin: "0 0 12px", overflow: "hidden",
+            width: `${turned ? h : w}px`, height: `${turned ? w : h}px` });
+          Object.assign(wrap.style, { position: "absolute", left: "0", top: "0", transformOrigin: "0 0",
+            transform: rot === 90 ? `translateX(${h}px) rotate(90deg)`
+              : rot === 180 ? `translate(${w}px, ${h}px) rotate(180deg)`
+              : `translateY(${w}px) rotate(270deg)` });
+          frame.appendChild(wrap);
+        }
         wrap.style.setProperty("--scale-factor", String(scale));
         const cv = document.createElement("canvas");
         cv.width = 0; cv.height = 0;
@@ -120,7 +141,7 @@ export function usePdfDocument({ url, zoom, refitNonce, locator, host: hostRef, 
         const overlay = document.createElement("div"); overlay.className = "pdf-overlay";
         const search = document.createElement("div"); search.className = "pdf-overlay pdf-search-overlay";
         const textDiv = document.createElement("div"); textDiv.className = "textLayer pdf-text-layer";
-        wrap.append(cv, overlay, search, textDiv); hostEl.appendChild(wrap);
+        wrap.append(cv, overlay, search, textDiv); hostEl.appendChild(frame);
         canvases.set(n, cv); textDivs.set(n, textDiv);
         slots.push({ wrap, overlay, search, unscaledW: unscaled.width, unscaledH: unscaled.height,
           vw: viewport.width, vh: viewport.height, haystack: "", runs: [], textLayer: null });
@@ -198,7 +219,7 @@ export function usePdfDocument({ url, zoom, refitNonce, locator, host: hostRef, 
       canvases.forEach((cv) => { cv.width = 0; cv.height = 0; });
       hostEl.innerHTML = ""; pagesRef.current = [];
     };
-  }, [pdfDocument, zoom, refitNonce, closeFind, runSearch, hostRef, pagesRef, findOpenRef, findInput, matchAtRef]);
+  }, [pdfDocument, zoom, refitNonce, rotation, closeFind, runSearch, hostRef, pagesRef, findOpenRef, findInput, matchAtRef]);
 
   return { err, nPages, ready, textReady, layout };
 }

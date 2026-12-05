@@ -124,6 +124,21 @@ class TestCitation:
         assert D.citation({"title": "T"})["plain"] == 'I am writing about "T".'
         assert D.citation({}) == {}
 
+    def test_title_italics_kept_in_html_only(self, tmp_path):
+        assert D.title_markup("Stress in <i>Cynanchum thesioides</i> &amp; H<sub>2</sub>O") == (
+            "Stress in Cynanchum thesioides & H2O",
+            "Stress in <i>Cynanchum thesioides</i> &amp; H<sub>2</sub>O")
+        assert D.title_markup('A <italic>B</italic><xref ref-type="fn">1</xref> <bold>c</bold> &lt;d', xml=True) == (
+            "A B1 c <d", "A <i>B</i>1 c &lt;d"), "JATS italic kept; other tags dropped; text escaped"
+        p = _paper(tmp_path)
+        meta = json.loads((p / "metadata.json").read_text())
+        (p / "metadata.json").write_text(json.dumps({**meta, "title": "WRKY in <i>C. thesioides</i>"}))
+        f = D.paper_facts(p)
+        c = D.citation(f)
+        assert f["title"] == "WRKY in C. thesioides"
+        assert c["plain"].startswith('I am writing about "WRKY in C. thesioides", ')
+        assert '">WRKY in <i>C. thesioides</i></a>"' in c["html"]
+
     def test_the_sentence_is_put_after_the_greeting_when_missing(self):
         s = 'I am writing about "T", J 1, 2 (2020), doi:10.1/x.'
         body = "Dear Editors,\n\nDear authors,\n\nI am writing about T in J.\n\nIn Figure 5 ..."
@@ -555,3 +570,137 @@ def test_seed42_note_replaces_the_earlier_wording():
     body = "The values match draws after np.random.seed(42). Seed 42 is a standard seed value used in Python codes. Next."
     out = D.add_seed42_note(body)
     assert "standard seed value" not in out and out.count(D.SEED42_NOTE) == 1
+
+
+# ------------------------------------------------- copy-paste findings
+
+
+def _copy_paper(tmp_path):
+    """A paper with an imported copy-paste run (archive + model review) and no
+    findings.v2.json: the case the "Draft email" button refused before."""
+    import hashlib
+    import openpyxl
+
+    proj = tmp_path / "proj"
+    paper = proj / "PMC1.1"
+    paper.mkdir(parents=True)
+    (paper / "10.1234--x.xml").write_text(XML)
+    book = openpyxl.Workbook()
+    ws = book.active
+    ws.title = "Sheet1"
+    for title in ("Raw data for the Cold stress", "Raw data for the Salt stress"):
+        ws.append([title])
+        ws.append(["Gene", "0h", "12h"])
+        ws.append(["ACT7", 13.5498, 13.5089 if "Cold" in title else 13.0089])
+        ws.append([])
+    src = tmp_path / "s2.xlsx"
+    book.save(src)
+    data = src.read_bytes()
+    sha = hashlib.sha256(data).hexdigest()
+    obj = proj / ".analysis_runs" / "objects" / sha[:2] / sha
+    obj.parent.mkdir(parents=True)
+    obj.write_bytes(data)
+    fname = "x.zip.contents/Raw data/Table S2.xlsx"
+    cell = lambda r, c, v: {"file": fname, "sheet": "Sheet1", "cell": f"{'ABC'[c]}{r}", "row": r, "col": c,
+                            "value": v, "column": "0h"}
+    group = {"kind": "aligned_block", "axis": "rows", "offset": 4, "n_identical": 1, "n_round_delta": 1,
+             "cells_a": [cell(3, 1, 13.5498), cell(3, 2, 13.5089)],
+             "cells_b": [cell(7, 1, 13.5498), cell(7, 2, 13.0089)], "id": "CP-aaa"}
+    benign = {"kind": "repeated_value", "value": 1.0, "cells": [cell(3, 1, 1.0)], "id": "CP-bbb"}
+    run = {"id": "cp_run1", "artifacts": {"source-0": {"sha256": sha, "size": len(data), "role": "input_file"}},
+           "items": [{"id": "copy:PMC1.1:111", "source_id": "CP-aaa", "group": group,
+                      "input_files": [{"name": fname, "path": "__runs/cp_run1/source-0"}]},
+                     {"id": "copy:PMC1.1:222", "source_id": "CP-bbb", "group": benign,
+                      "input_files": [{"name": fname, "path": "__runs/cp_run1/source-0"}]}]}
+    (proj / ".analysis_runs" / "runs").mkdir(parents=True)
+    (proj / ".analysis_runs" / "runs" / "cp_run1.json").write_text(json.dumps(run))
+    (paper / "copy_review.json").write_text(json.dumps({"detector_run": "cp_run1", "review": {
+        "paper_verdict": "worth_investigating", "summary": "Salt block copies the cold block.",
+        "groups": [{"id": "CP-ccc", "verdict": "unclear", "reason": "a short repeat"},
+                   {"id": "CP-aaa", "verdict": "concerning", "reason": "one digit edited"},
+                   {"id": "CP-bbb", "verdict": "benign", "reason": "a ceiling value"}]}}))
+    return paper
+
+
+def test_copy_payload_takes_concerning_groups_with_their_table_titles(tmp_path):
+    paper = _copy_paper(tmp_path)
+    c = D.copy_payload(paper)
+    assert [(g["id"], g["verdict"]) for g in c["groups"]] == [("CP-aaa", "concerning"), ("CP-ccc", "unclear")], \
+        "concerning first, unclear as secondary, benign left out"
+    assert c["files"] == ["Table S2.xlsx (in x.zip, folder Raw data)"]
+    ctx = c["groups"][0]["table_context (rows above each copy and its own rows, first columns)"]
+    assert any("Raw data for the Cold stress" in line for line in ctx["first copy"])
+    assert any("Raw data for the Salt stress" in line for line in ctx["second copy"])
+    assert "Table S2.xlsx :: Sheet1!C7 = 13.0089" in c["groups"][0]["detector"]["cells_b"][1]
+    assert [g["id"] for g in D.copy_payload(paper, ["copy:PMC1.1:111"])["groups"]] == ["CP-ccc"], \
+        "a ruled-out item is left out"
+    assert D.copy_payload(paper, ["copy:PMC1.1:111", "CP-ccc"]) is None, "nothing left to draft from"
+
+
+def test_copy_paste_paper_is_drafted_with_its_own_rules(tmp_path):
+    paper = _copy_paper(tmp_path)
+    cli = FakeCli()
+    rec = D.run(paper, "email", who="Dan", run_cli=cli, fetch=fetch)
+    assert rec["ok"], rec
+    draft_call = cli.calls[-1]
+    assert "COPY-PASTE FINDINGS" in draft_call["prompt"] and "Raw data for the Salt stress" in draft_call["prompt"]
+    system = draft_call["argv"][draft_call["argv"].index("--append-system-prompt") + 1]
+    assert "appear to be copied" in system and "REPRODUCTION SCRIPT" not in draft_call["prompt"]
+    assert "[Screenshot:" in system and "significance of these duplications is unclear" in system
+    assert "instrument output" not in system and "behind the results described in their paper" in system
+    body = rec["draft"]["body"]
+    assert "cell-by-cell" not in body and D.ATTACH_CLOSING not in body and D.CLOSING_PLAN in body
+    assert rec["draft"]["copy_run"] == "cp_run1"
+
+
+def test_cli_backend_never_touches_the_api(tmp_path):
+    class Boom:
+        def __getattr__(self, name):
+            raise AssertionError("the API was used")
+    cli = FakeCli()
+    out, err, via = D._run_model("p", "s", "sonnet", "", D._DRAFT_SCHEMA, 10, 1.0, run_cli=cli,
+                                 api=Boom(), cli_only=True)
+    assert err is None and via == "claude CLI (setting)" and len(cli.calls) == 1
+
+
+def test_backend_flag_reaches_run(tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(D, "run", lambda *a, **k: seen.update(k) or {"ok": True})
+    D.main([str(tmp_path), "--backend", "cli"])
+    assert seen["cli_only"] and not seen["api_only"]
+    D.main([str(tmp_path), "--backend", "api"])
+    assert seen["api_only"] and not seen["cli_only"]
+    D.main([str(tmp_path)])
+    assert not seen["api_only"] and not seen["cli_only"]
+
+
+_JATS = """<?xml version="1.0"?>
+<article><front><journal-meta><journal-title>J</journal-title></journal-meta><article-meta>
+<title-group><article-title>WRKY genes under stress</article-title></title-group>
+<abstract><p>qPCR of 19 genes under cold and salt.</p></abstract></article-meta></front>
+<body><sec sec-type="intro"><title>Introduction</title><p>""" + "Background. " * 900 + """</p></sec>
+<sec sec-type="materials|methods"><title>Methods</title><p>Cold and salt treatments were run separately in triplicate.</p></sec>
+<table-wrap id="t2"><label>Table S2</label><caption><p>Ct values of reference genes per stress.</p></caption></table-wrap>
+</body><back><sec sec-type="data-availability"><title>Data availability</title><p>Raw Ct data are in Table S2.</p></sec></back></article>"""
+
+
+def test_copy_paste_draft_reads_methods_and_captions(tmp_path):
+    paper = tmp_path / "PMC1.1"
+    paper.mkdir()
+    (paper / "PMC1.1.xml").write_text(_JATS)
+    text, is_article = D.draft_paper_text(paper, copy=True)
+    assert is_article
+    assert "Cold and salt treatments were run separately" in text  # past the 8,000-char opening
+    assert "**Table S2**" in text and "Raw Ct data are in Table S2" in text
+    assert "Background." not in text
+    opening, flag = D.draft_paper_text(paper, copy=False)  # image drafts keep the opening
+    assert not flag and "Background." in opening
+    prompt = D.draft_prompt("email", {}, [], [], "me", None, "", "", "", copy={"files": []},
+                                 opening=text, opening_is_article=True)
+    assert "every figure / table / supplementary caption" in prompt and "Table S2" in prompt
+
+
+def test_copy_paste_draft_without_xml_falls_back_to_the_opening(tmp_path):
+    paper = tmp_path / "PMC2.1"
+    paper.mkdir()
+    assert D.draft_paper_text(paper, copy=True) == ("", False)

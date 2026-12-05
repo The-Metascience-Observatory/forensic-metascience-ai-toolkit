@@ -31,8 +31,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** The newest draft of a kind, its job, and the start of a new one. Opening
  *  the pane with no draft and no job starts one: the button that opened it
  *  is the request. Nothing here sends or posts. */
-export function DraftPane({ project, dir, kind, view, exclude, image, onView, onClose }: {
+export function DraftPane({ project, dir, kind, view, exclude, image, addressesOnly = false, onView, onClose }: {
   project: string; dir: string; kind: DraftKind; view: DraftsView | undefined;
+  /** "Get emails": look up the addresses and start the email with the
+   *  citation line only; this pane shows only such emails. */
+  addressesOnly?: boolean;
   /** The image finding to draft about (image review page). */
   image?: Record<string, unknown>;
   /** Findings the reviewer ruled out, kept out of the draft. */
@@ -40,7 +43,8 @@ export function DraftPane({ project, dir, kind, view, exclude, image, onView, on
   onView: (next: DraftsView) => void; onClose: () => void;
 }) {
   const job = view?.jobs[kind] ?? null;
-  const drafts = useMemo(() => (view?.drafts || []).filter((d) => d.kind === kind), [view, kind]);
+  const drafts = useMemo(() => (view?.drafts || []).filter((d) => d.kind === kind && !!d.addresses_only === addressesOnly),
+                         [view, kind, addressesOnly]);
   // A pick from the earlier drafts holds until another job finishes; then
   // the new draft is the one shown.
   const finished = job?.state === "done" ? job.result ?? null : null;
@@ -62,16 +66,19 @@ export function DraftPane({ project, dir, kind, view, exclude, image, onView, on
   const start = async () => {
     setStarting(true); setErr(null);
     try {
-      onView(await postJson<DraftsView>("/api/drafts", { project, dir, kind, exclude, image, reviewer: readReviewer() }));
+      onView(await postJson<DraftsView>("/api/drafts", { project, dir, kind, exclude, image, reviewer: readReviewer(),
+                                                         ...(addressesOnly ? { addressesOnly: true } : {}) }));
       setPick(null);
     } catch (e) { setErr(errorMessage(e)); }
     finally { setStarting(false); }
   };
 
-  // The button that opened an empty pane asked for a draft.
+  // The button that opened an empty pane asked for a draft. A failed job
+  // left from before the pane opened does not block that request (it may
+  // predate a fix); a job that fails after it is shown, not retried.
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!view || autoStarted.current || drafts.length || jobBusy(job) || job?.state === "error") return;
+    if (!view || autoStarted.current || drafts.length || jobBusy(job)) return;
     autoStarted.current = true;
     void Promise.resolve().then(start);
     // `start` is recreated each render; the ref above runs it once.
@@ -82,7 +89,7 @@ export function DraftPane({ project, dir, kind, view, exclude, image, onView, on
   return (
     <div className="readme-pane draft-pane" data-draft-pane={kind}>
       <header className="readme-bar">
-        <strong className="draft-title">{TITLE[kind]}</strong>
+        <strong className="draft-title">{addressesOnly ? "Email addresses" : TITLE[kind]}</strong>
         {drafts.length > 1 && (
           <select aria-label="Earlier drafts" value={shown?.name ?? ""} onChange={(e) => setPick({ name: e.target.value, after: finished })}>
             {drafts.map((d, i) => (
@@ -92,10 +99,17 @@ export function DraftPane({ project, dir, kind, view, exclude, image, onView, on
             ))}
           </select>
         )}
-        <button disabled={running} onClick={start}
-                title="Make a new draft from the paper, its findings, triage note and repository README, with the model chosen in Settings">
-          {running ? "Drafting…" : drafts.length ? "Draft again" : "Draft"}
-        </button>
+        {addressesOnly ? (
+          <button disabled={running} onClick={start}
+                  title="Look up the authors' and the journal editors' addresses again. Nothing is drafted.">
+            {running ? "Getting emails…" : "Get emails again"}
+          </button>
+        ) : (
+          <button disabled={running} onClick={start}
+                  title="Make a new draft from the paper, its findings, triage note and repository README, with the model chosen in Settings">
+            {running ? "Drafting…" : drafts.length ? "Draft again" : "Draft"}
+          </button>
+        )}
         {kind === "pubpeer" && (
           <button disabled={running} onClick={writeBlank} data-write-blank
                   title="Start an empty comment and write it yourself (no AI drafting)">

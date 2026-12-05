@@ -15,7 +15,7 @@ export type DrawnRegion = { page: number; bbox: [number, number, number, number]
 const NO_OTHER: OtherBox[] = [];
 
 export function PdfPane({ url, locator, label, severity, focusTargetId,
-  zoom = 1, refitNonce = 0, imageBoxes = [], otherBoxes = NO_OTHER, onDrawRegion = null,
+  zoom = 1, refitNonce = 0, rotation = 0, imageBoxes = [], otherBoxes = NO_OTHER, onDrawRegion = null,
   highlighting = false, clearHighlightsNonce = 0, onHighlightCount }: {
   url: string;
   /** While true, selecting text paints it as a highlight (kept per PDF in this browser). */
@@ -36,6 +36,8 @@ export function PdfPane({ url, locator, label, severity, focusTargetId,
   focusTargetId?: string | null;
   /** 1 = fit the pane width, which is what this pane always used to do. */
   zoom?: number;
+  /** Clockwise degrees, a multiple of 90 (see `usePdfDocument`). */
+  rotation?: number;
   /**
    * Bump to re-render at the pane's CURRENT width. Driven only by the fit
    * button, i.e. by a human.
@@ -102,7 +104,7 @@ export function PdfPane({ url, locator, label, severity, focusTargetId,
   }, []);
 
   const { err, nPages, ready, textReady, layout } = usePdfDocument({
-    url, zoom, refitNonce, locator, host, pages,
+    url, zoom, refitNonce, rotation, locator, host, pages,
     findOpenRef, findInput, matchAtRef, runSearch, closeFind,
   });
 

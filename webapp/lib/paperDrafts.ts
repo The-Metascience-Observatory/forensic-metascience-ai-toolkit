@@ -17,7 +17,7 @@ export const DRAFTS_DIR = "drafts";
 export const KINDS = ["email", "pubpeer"] as const;
 export type DraftKind = (typeof KINDS)[number];
 export const isKind = (k: unknown): k is DraftKind => KINDS.includes(k as DraftKind);
-import { isModel, type DraftModel } from "./draftModel.ts";
+import { isBackend, isModel, type DraftBackend, type DraftModel } from "./draftModel.ts";
 export { MODELS, isModel, type DraftModel } from "./draftModel.ts";
 
 /** A job that has not written its first progress in this long never started. */
@@ -66,6 +66,8 @@ export interface Draft {
   repo_url: string;
   repo_visibility: string;
   contacts_note: string;
+  /** "Get emails": addresses and the citation line only, nothing drafted. */
+  addresses_only?: boolean;
   /** The email's fixed opening sentence, plain and formatted (email only). */
   citation?: { plain?: string; html?: string };
   /** The sender's footer under their name, plain and formatted line for line. */
@@ -138,8 +140,12 @@ export interface JobOptions {
   repoVisibility: string;
   contactsDir: string;
   exclude: string[];
+  /** "Get emails": look up the addresses, write the citation line, no drafting (email only). */
+  addressesOnly?: boolean;
   /** The drafting model (the user's setting); without one, `drafts.py`'s default. */
   model?: DraftModel;
+  /** How model calls are made (the user's setting); without one, API then CLI. */
+  backend?: DraftBackend;
   /** An image finding to draft about (the image review page): written to a
    *  file in the paper's drafts folder and passed as `--image-finding`. */
   image?: Record<string, unknown>;
@@ -165,7 +171,9 @@ export function jobArgv(paperAbs: string, o: JobOptions): string[] {
     "--footer", JSON.stringify(o.footer && o.footer.plain.length === o.footer.html.length
       ? { plain: o.footer.plain.slice(0, 12), html: o.footer.html.slice(0, 12) } : { plain: [], html: [] }),
     ...(isModel(o.model) ? ["--model", o.model] : []),
+    ...(isBackend(o.backend) && o.backend !== "auto" ? ["--backend", o.backend] : []),
     ...(o.image ? ["--image-finding", imageFile(paperAbs, o.kind)] : []),
+    ...(o.addressesOnly && o.kind === "email" ? ["--addresses-only"] : []),
   ];
 }
 
@@ -187,7 +195,7 @@ export type Spawner = (argv: string[], logFile: string) => number | undefined;
 export async function startJob(paperAbs: string, o: JobOptions, launch: Spawner): Promise<DraftJob> {
   const current = await readJob(paperAbs, o.kind);
   if (busy(current)) throw new Error(o.kind === "email" ? "An email is already being drafted for this paper" : "A PubPeer comment is already being drafted for this paper");
-  const steps = (o.kind === "email" ? ["authors", "contacts", "draft"] : ["authors", "draft"])
+  const steps = (o.addressesOnly ? ["authors", "contacts"] : o.kind === "email" ? ["authors", "contacts", "draft"] : ["authors", "draft"])
     .map((name) => ({ name, status: "pending" as const, detail: "" }));
   // Written before the process exists, so a poll never reads the last job's
   // result as this one's; the job then writes its own progress over it.

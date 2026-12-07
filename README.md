@@ -177,7 +177,7 @@ code and, for agents, its prompt); each tool family is a folder in
 
 Here are the main modules: 
 
-- **Tools agent** (58 tools are callable by the tool expert; no internet, no
+- **Tools agent** (59 tools are callable by the tool expert; no internet, no
   code): reads the paper, types every table cell, and checks each statistic
   with the matching tool.
 - **Scientific proofreading agent** (internet on, sandboxed Python): patient

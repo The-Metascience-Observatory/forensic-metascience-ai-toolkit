@@ -32,6 +32,7 @@ from .chi_squared import (
 
 # SD checks (including GRIMMER)
 from .sd_checks import (
+    check_sd_min_max,
     check_sd_range,
     grimmer_test,
 )
@@ -179,6 +180,7 @@ __all__ = [
     "recalc_chi_squared",
     # SD checks
     "check_sd_range",
+    "check_sd_min_max",
     "grimmer_test",
     # Summation
     "check_summation",

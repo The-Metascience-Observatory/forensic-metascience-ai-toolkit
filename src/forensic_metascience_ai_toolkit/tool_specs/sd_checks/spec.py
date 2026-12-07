@@ -1,4 +1,4 @@
-"""The `sd_checks` tool family: check_sd_range, grimmer_check.
+"""The `sd_checks` tool family: check_sd_range, check_sd_min_max, grimmer_check.
 
 Each ToolSpec below was moved verbatim from registry.py (Phase 3a of the
 modular refactor). Its MCP description and integrity card live in
@@ -16,7 +16,7 @@ from ...registry import (
     Param,
     ToolSpec,
 )
-from ...tools.sd_checks import check_sd_range, grimmer_test
+from ...tools.sd_checks import check_sd_min_max, check_sd_range, grimmer_test
 from .. import descriptions
 
 DESCRIPTIONS = descriptions(__file__)
@@ -51,6 +51,37 @@ SPECS = (
         # CLI and never by the agent.
         stages=frozenset({STAGE1}),
         legacy_verb="sd-range",
+    ),
+    ToolSpec(
+        name="check_sd_min_max",
+        fn=check_sd_min_max,
+        description=DESCRIPTIONS["check_sd_min_max"],
+        params=(
+            Param("mean", float, REQUIRED),
+            Param("sd", float, REQUIRED),
+            Param("min_val", float, REQUIRED),
+            Param("max_val", float, REQUIRED),
+            Param("n", int, None),
+            Param("decimals", int, None,
+                  help="Printed decimals of mean, read from the literal."),
+            Param("decimals_sd", int, None,
+                  help="Printed decimals of sd, read from the literal."),
+            Param("extremes_source", str, "assumed", guard=True,
+                  help="observed | stated | logically_necessary | assumed. `observed` "
+                       "ONLY when the paper prints min_val/max_val as the sample's own "
+                       "minimum and maximum (a Min/Max column); it is what enables the "
+                       "SD floor. A scale or range enables only the ceiling."),
+            Param("n_source", str, "assumed", guard=True,
+                  help="stated | assumed. `stated` when n is the N the paper prints for "
+                       "this row or its table; a floor violation on an assumed n caps "
+                       "at highly_suspicious."),
+        ),
+        # Added 2026-12-06. A summary-statistics row with Min and Max carries
+        # a hard SD FLOOR (one observation at each extreme) that no other tool
+        # checks: `check_sd_range` and SPRITE only bound the SD from above or
+        # search integer scales. Found on TWI (JPE 2022) Table A15, where SD
+        # 250.76 sits under a floor of 360.8 for N = 11,536.
+        stages=frozenset({STAGE1}),
     ),
     ToolSpec(
         name="grimmer_check",

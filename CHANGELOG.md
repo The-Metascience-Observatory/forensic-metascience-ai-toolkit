@@ -9,6 +9,31 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-12-06 — an SD floor from a printed Min and Max; SPRITE finds large samples
+
+A new tool and a changed search: MINOR at the next release (results can change).
+
+- **`check_sd_min_max`** (sd_checks family, tools agent): for a row printing Mean, SD, Min, Max
+  and N. When the min and max are values that occur in the sample (`extremes_source: observed`),
+  one observation at each forces SD ≥ √([(min−m)² + (max−m)² + (2m−min−max)²/(n−2)]/n); the
+  result also gives `n_needed`, the smallest N at which the printed SD is possible. For any true
+  bounds it applies the Bhatia–Davis ceiling SD² ≤ (max−m)(m−min)·n/(n−1). `impossible` needs
+  observed extremes and a stated N; otherwise capped at `highly_suspicious`. Found on TWI (JPE
+  2022) Table A15, "Value of contracts": SD 250.76 under a floor of 360.8 for N = 11,536
+  (needs N ≥ 23,884). No false flag on 20,000 random honest samples. Step 3 guidance tells the
+  agent to run it on every such row.
+- **SPRITE's search** (`_adjust_toward_sd`): steps sized to close the gap in the sum of squares
+  (updated in O(1), not by recomputing the SD), an integer target of the right parity, a match
+  judged against the round-half window instead of Python's half-to-even `round`, directed moves
+  and random kicks when stalled, a budget of max(max_iterations, 50 n), and restarts spread over
+  every feasible total. Value frequencies list only the values used on a scale wider than 100.
+  600 real integer samples: 600 reconstructed (was 547), 10 s (was 103 s); the integer rows of
+  TWI Tables 1 and A15 (N ≈ 11,500) now reconstruct (four of five were `search_exhausted`). The
+  analytic screen is unchanged, but `sprite_r_differential.json` must be re-run (needs R with
+  rsprite2 and scrutiny) before its source-hash pin passes again.
+- `test_pipeline_parity`'s 1.85.1 scope test captures the current tree without tools registered
+  after its oracle (`_NEW_SINCE_ORACLES`).
+
 ## [Unreleased] — 2026-12-05 — the toolkit and the review webapp find each other by lookup
 
 Preparation for moving the webapp to its own repository

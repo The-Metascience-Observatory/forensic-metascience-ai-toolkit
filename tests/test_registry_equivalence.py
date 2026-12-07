@@ -174,6 +174,10 @@ CASES: dict[str, list[dict]] = {
                            {"observed": [[5, 12], [7, 8]], "reported_p": 0.71,
                             "decimals_p": 2, "p_relation": "="}],
     "check_sd_range": [{"sd": 2.0, "min_val": 1, "max_val": 7}],
+    "check_sd_min_max": [{"mean": 18.26, "sd": 250.76, "min_val": 0, "max_val": 38771,
+                          "n": 11536, "decimals": 2, "decimals_sd": 2,
+                          "extremes_source": "observed", "n_source": "stated"},
+                         {"mean": 0.1, "sd": 0.3, "min_val": 0, "max_val": 1}],
     "check_summation": [{"values": [50.0, 49.0], "expected_sum": 100.0}],
     # Guards set and left at default, plus the two refusals: a denominator
     # whose own rounding interval spans zero, and a reproducible ratio.

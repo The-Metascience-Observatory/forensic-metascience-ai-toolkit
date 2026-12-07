@@ -37,11 +37,11 @@ checked against the init event's `apiKeySource` and recorded as stage-meta
 or the API backend misses a Claude path. On the CLI `--backend` is REQUIRED for `analyze`/`run`/`batch` (a
 pipeline file's `backend:` also counts; `METASCIENCE_LLM_CLI` does not;
 `image_detect`/`raw_data_only` call no model and need none):
-`cli._require_backend`, `PipelineConfig.uses_llm`. The stdio MCP server exposes **62 of 64 registered tools** (the two
+`cli._require_backend`, `PipelineConfig.uses_llm`. The stdio MCP server exposes **63 of 65 registered tools** (the two
 withheld are the CLI-only `analyze_paper_images` and `detect_tortured_phrases`, see
 below; the two `r_*_ground_truth` tools shell to R and ARE exposed; the rest
 are pure Python). Registry roles
-gate access: 58 tools are callable by the TOOL_AGENT, 17 by the SCIENCE_AGENT,
+gate access: 59 tools are callable by the TOOL_AGENT, 17 by the SCIENCE_AGENT,
 42 by the ADJUDICATOR; 2 are CLI-only by design and are **not** listed on the
 MCP server. Every tool runs from the command line as `metascience tool run
 <tool> --json '{...}'`; the hand-written per-tool verbs were removed in 1.95.0. Analysis (v1.0.0, `mode="parallel"`; see

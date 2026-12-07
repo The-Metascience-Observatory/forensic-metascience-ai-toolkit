@@ -186,6 +186,18 @@ metascience tool run check_sd_range --json '{"sd": 2.6, "min_val": 1, "max_val":
 ```
 Max sample SD ≈ (range/2)·√(n/(n−1)); larger is impossible.
 
+## SD floor and ceiling from a Min/Max row
+MCP: `check_sd_min_max` · CLI:
+```bash
+metascience tool run check_sd_min_max --json '{"mean": 18.26, "sd": 250.76, "min_val": 0, "max_val": 38771, "n": 11536, "decimals": 2, "decimals_sd": 2, "extremes_source": "observed", "n_source": "stated"}'
+```
+For a summary-statistics row with Mean, SD, Min, Max and N. When the min and
+max are values that occur in the sample (`extremes_source: observed`), one
+observation at each forces SD ≥ √([(min−m)² + (max−m)² + (2m−min−max)²/(n−2)]/n).
+The example (TWI, JPE 2022, Table A15) has a floor of 360.8 and would need
+N ≥ 23,884. For any true bounds, SD² ≤ (max−m)(m−min)·n/(n−1) (Bhatia–Davis).
+Not for weighted statistics.
+
 ## SD/SE confusion
 MCP: `check_sd_or_se` · CLI:
 ```bash

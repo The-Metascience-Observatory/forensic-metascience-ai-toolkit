@@ -1,7 +1,7 @@
 """
 Standard Deviation Checks
 
-SD range check and GRIMMER test for verifying SD plausibility.
+SD range check, SD floor/ceiling from a min/max row, and GRIMMER test for verifying SD plausibility.
 """
 
 import math
@@ -167,6 +167,260 @@ def check_sd_range(
         f"Reported SD = {sd}."
     )
 
+    return result
+
+
+#: Who says the min and max of `check_sd_min_max` are what they are. Only
+#: `observed` -- the paper prints the SAMPLE's smallest and largest value, as a
+#: Min/Max column of a summary-statistics table does -- says both values occur,
+#: and the SD FLOOR needs exactly that. A scale's end points, a percentage's
+#: [0, 100] and a range we supplied bound the data without saying anyone sits
+#: on them, so they support only the ceiling.
+_EXTREMES_SOURCES = ("observed", "stated", "logically_necessary", "assumed")
+_N_SOURCES = ("stated", "assumed")
+
+
+def _sd_floor_ss(m: float, lo: float, hi: float, n: int) -> float:
+    """Smallest sum of squared deviations about `m` for `n` values whose
+    minimum is `lo` and maximum `hi`, both attained.
+
+    One value sits at each extreme; the remaining n - 2 share the mean that
+    makes the total n*m, which is the least dispersed way to fill them:
+        SS = (lo - m)^2 + (hi - m)^2 + (2m - lo - hi)^2 / (n - 2).
+    Requires n >= 3 and m in the attainable window (see `_mean_window`).
+    """
+    return (lo - m) ** 2 + (hi - m) ** 2 + (2 * m - lo - hi) ** 2 / (n - 2)
+
+
+def _mean_window(lo: float, hi: float, n: int) -> tuple[float, float]:
+    """The means n values can have when `lo` and `hi` are both among them."""
+    return lo + (hi - lo) / n, hi - (hi - lo) / n
+
+
+def _clip(x: float, a: float, b: float) -> float:
+    return a if x < a else b if x > b else x
+
+
+def check_sd_min_max(
+    mean: float,
+    sd: float,
+    min_val: float,
+    max_val: float,
+    n: Optional[int] = None,
+    decimals: Optional[int] = None,
+    decimals_sd: Optional[int] = None,
+    extremes_source: str = "assumed",
+    n_source: str = "assumed",
+) -> dict:
+    """Check a summary-statistics row (mean, SD, min, max, N) for an SD that is
+    too SMALL or too LARGE for the other four numbers.
+
+    FLOOR (needs the min and max to be observed values). If the smallest value
+    is `min_val` and the largest `max_val`, at least one observation sits at
+    each, and those two alone contribute (min - mean)^2 + (max - mean)^2 to the
+    sum of squares. The other n - 2 are least dispersed when they all share one
+    value, which gives the floor
+        SD_min = sqrt( [(min-m)^2 + (max-m)^2 + (2m-min-max)^2/(n-2)] / n ).
+    A row reporting mean 18.26, SD 250.76, min 0, max 38,771 for N = 11,536 has
+    SD_min = 360.8: one observation of 38,771 alone forces more dispersion than
+    the printed SD allows. The floor FALLS as n grows, so it is computed at the
+    largest n the row allows; a smaller true n (missing values) only raises it.
+    `n_needed` reports the smallest n at which the printed SD becomes possible.
+
+    CEILING (any true bounds). For data in [min, max] with mean m the variance
+    cannot exceed (max - m)(m - min) (Bhatia-Davis), which uses the mean and is
+    tighter than `check_sd_range`'s half-range ceiling whenever the mean is off
+    centre.
+
+    Both are judged at the printed precision's most favourable end: the mean
+    anywhere in its rounding interval, the SD at the top (floor) or bottom
+    (ceiling) of its own, the floor with the population divisor n and the
+    ceiling with the sample divisor n - 1. Data are not assumed to be integers.
+
+    Args:
+        mean, sd, min_val, max_val: the row as printed.
+        n: observations behind the row. For the floor it may be an upper bound.
+        decimals, decimals_sd: printed decimals of mean and sd; inferred from
+            the values when omitted (which errs wide).
+        extremes_source: `observed` if the paper prints min_val/max_val as the
+            sample's own minimum and maximum (a Min/Max column); `stated` if it
+            gives them as the variable's range or scale; `logically_necessary`
+            if they follow from the quantity (a share lies in [0, 1]);
+            `assumed` if we supplied them. Only `observed` enables the floor.
+        n_source: `stated` if n is the N the paper prints for this row (or for
+            a table whose rows share one sample); `assumed` otherwise.
+
+    Severity: a floor violation is `impossible` only with observed extremes and
+    a stated n, otherwise at most `highly_suspicious`; with n unknown the floor
+    gives `n_needed` and no verdict. A ceiling violation is `impossible` on
+    observed, stated or logically necessary bounds with a stated (or no) n,
+    `highly_suspicious` on assumed bounds. Weighted statistics are out of
+    scope: a weight can make an extreme observation count for almost nothing.
+    """
+    from .severity import refuse_if_nonfinite
+
+    guard = refuse_if_nonfinite(mean=mean, sd=sd, min_val=min_val, max_val=max_val, n=n)
+    if guard is not None:
+        return guard
+    if extremes_source not in _EXTREMES_SOURCES:
+        return {"error": f"extremes_source must be one of {_EXTREMES_SOURCES}, "
+                         f"got {extremes_source!r}", "severity": "indeterminate"}
+    if n_source not in _N_SOURCES:
+        return {"error": f"n_source must be one of {_N_SOURCES}, got {n_source!r}",
+                "severity": "indeterminate"}
+    lo, hi = float(min_val), float(max_val)
+    if hi < lo:
+        return {"error": f"max_val ({max_val}) < min_val ({min_val})",
+                "severity": "indeterminate"}
+    if sd < 0:
+        return {"error": f"SD cannot be negative (got {sd})", "severity": "impossible"}
+    if n is not None and n < 1:
+        return {"error": f"n must be at least 1 (got {n})", "severity": "indeterminate"}
+
+    dm = _rounding.decimals_of_value(mean) if decimals is None else decimals
+    ds = _rounding.decimals_of_value(sd) if decimals_sd is None else decimals_sd
+    hm = _rounding.half_width(dm or 0)
+    hs = _rounding.half_width(ds or 0)
+    eps = _rounding.EPSILON * max(1.0, abs(hi), abs(lo), abs(mean))
+    m_lo, m_hi = mean - hm, mean + hm
+    sd_top, sd_bottom = sd + hs, max(0.0, sd - hs)
+    observed = extremes_source == "observed"
+    hard_bounds = extremes_source in ("observed", "stated", "logically_necessary")
+    n_stated = n_source == "stated"
+
+    result: dict = {
+        "reported_mean": mean, "reported_sd": sd, "min_val": lo, "max_val": hi,
+        "n": n, "decimals": dm, "decimals_sd": ds,
+        "extremes_source": extremes_source, "n_source": n_source,
+    }
+    problems: list[tuple[str, str]] = []  # (severity, sentence)
+
+    # --- the mean itself must lie where the bounds allow it ------------------
+    if m_hi < lo - eps or m_lo > hi + eps:
+        sev = "impossible" if hard_bounds else "highly_suspicious"
+        problems.append((sev, f"the mean {mean} lies outside [{min_val}, {max_val}]"))
+
+    # --- FLOOR -----------------------------------------------------------------
+    floor = None
+    if observed and hi > lo and not problems:
+        def floor_at(k: int):
+            """(population-divisor floor, mean used) at k observations, or
+            (None, None) when no mean in the printed window is attainable."""
+            if k < 2:
+                return None, None
+            if k == 2:
+                mid = (lo + hi) / 2
+                if not (m_lo - eps <= mid <= m_hi + eps):
+                    return None, None
+                return (hi - lo) / 2, mid
+            a, b = _mean_window(lo, hi, k)
+            a, b = max(a, m_lo), min(b, m_hi)
+            if a > b + eps:
+                return None, None
+            # The floor is a convex quadratic in m, least at the midpoint of
+            # [lo, hi]; take the attainable printed mean closest to it.
+            m = _clip((lo + hi) / 2, a, max(a, b))
+            return math.sqrt(_sd_floor_ss(m, lo, hi, k) / k), m
+
+        def possible(k: int) -> bool:
+            f, _ = floor_at(k)
+            return f is not None and f <= sd_top + eps
+
+        # Smallest n for which the row is possible. The floor falls and the
+        # attainable means widen as n grows, so `possible` is monotone.
+        top = 2
+        while not possible(top) and top < 10 ** 15:
+            top *= 2
+        if possible(top):
+            bot = max(2, top // 2)
+            while bot < top:
+                mid = (bot + top) // 2
+                if possible(mid):
+                    top = mid
+                else:
+                    bot = mid + 1
+            n_needed = top
+        else:
+            n_needed = None
+        result["n_needed"] = n_needed
+        if n is not None:
+            f, m_used = floor_at(n)
+            if f is None:
+                # No printed mean is attainable with both extremes present.
+                a, b = _mean_window(lo, hi, n) if n >= 3 else ((lo + hi) / 2,) * 2
+                sev = "impossible" if n_stated else "highly_suspicious"
+                problems.append((sev, (
+                    f"with {n} observations including {min_val} and {max_val} the mean "
+                    f"must lie in [{a:.6g}, {b:.6g}], and {mean} does not")))
+            else:
+                floor = f
+                result["sd_floor"] = f
+                result["sd_floor_sample"] = f * math.sqrt(n / (n - 1)) if n > 1 else None
+                result["floor_mean_used"] = m_used
+                if f > sd_top + eps:
+                    sev = "impossible" if n_stated else "highly_suspicious"
+                    problems.append((sev, (
+                        f"an SD of {sd} is below the floor {f:.6g} that one observation at "
+                        f"{min_val} and one at {max_val} force on {n} values with mean "
+                        f"{mean}; the row needs at least {n_needed} observations"
+                        if n_needed else
+                        f"an SD of {sd} is below the floor {f:.6g} for any n")))
+    elif not observed:
+        result["floor_skipped"] = (
+            "the SD floor needs min_val and max_val to be values that OCCUR in the "
+            "sample (extremes_source='observed'); a scale or assumed range does not say so")
+
+    # --- CEILING (Bhatia-Davis) ------------------------------------------------
+    a, b = max(m_lo, lo), min(m_hi, hi)
+    if a <= b + eps:
+        m = _clip((lo + hi) / 2, a, max(a, b))
+        var_pop = max(0.0, (hi - m) * (m - lo))
+        k = n if (n is not None and n >= 2) else 2  # n unknown: n = 2 is the supremum
+        ceiling = math.sqrt(var_pop * k / (k - 1))
+        result["sd_ceiling"] = ceiling
+        result["ceiling_mean_used"] = m
+        if sd_bottom > ceiling + eps:
+            sev = ("impossible" if hard_bounds and (n is None or n_stated)
+                   else "highly_suspicious")
+            problems.append((sev, (
+                f"an SD of {sd} exceeds the ceiling {ceiling:.6g} for values in "
+                f"[{min_val}, {max_val}] with mean {mean}")))
+
+    order = ("impossible", "highly_suspicious", "suspicious", "indeterminate", "consistent")
+    if problems:
+        severity = min((s for s, _ in problems), key=order.index)
+        result["consistent"] = False
+        result["explanation"] = "; ".join(t for _, t in problems) + "."
+    elif observed and n is None and floor is None and hi > lo:
+        severity = "indeterminate"
+        result["consistent"] = None
+        nn = result.get("n_needed")
+        result["explanation"] = (
+            "n not given: no verdict on the floor. "
+            + (f"The printed SD needs at least {nn} observations." if nn else ""))
+    else:
+        severity = "consistent"
+        result["consistent"] = True
+        parts = []
+        if floor is not None:
+            parts.append(f"SD {sd} is above the floor {floor:.6g}")
+        if "sd_ceiling" in result:
+            parts.append(f"below the ceiling {result['sd_ceiling']:.6g}")
+        result["explanation"] = (" and ".join(parts) or "no bound applies") + "."
+    if not hard_bounds and any(s == "highly_suspicious" for s, _ in problems):
+        result["explanation"] += (
+            " The bounds are `assumed` -- ours, not the paper's -- so this is capped at "
+            "highly_suspicious.")
+    if observed and not n_stated and n is not None and problems:
+        result["explanation"] += (
+            " n is `assumed`, so a floor violation is capped at highly_suspicious; "
+            "pass n_source='stated' with the N the paper prints for this row.")
+    result["severity"] = severity
+    result["methodology"] = (
+        "Floor: one observation at each printed extreme, the other n-2 at their common "
+        "mean; population divisor; mean anywhere in its rounding interval; SD at the top "
+        "of its own. Ceiling: Bhatia-Davis variance <= (max-mean)(mean-min), sample "
+        "divisor, SD at the bottom of its interval.")
     return result
 
 

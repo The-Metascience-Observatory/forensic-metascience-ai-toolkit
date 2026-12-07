@@ -31,6 +31,7 @@ table1_baseline:
   - check_variance_dispersion
   - check_sd_or_se
   - check_sd_range
+  - check_sd_min_max
 effect_sizes:
   - effect_size_from_f
   - check_effect_plausibility

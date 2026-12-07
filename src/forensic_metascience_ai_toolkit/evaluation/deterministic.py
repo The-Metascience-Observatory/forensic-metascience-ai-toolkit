@@ -300,7 +300,7 @@ _REPRODUCIBLE_TOOLS = frozenset({
     "absence_of_evidence", "bayesian_table1_dispersion", "check_count_percent",
     "check_effect_plausibility", "check_estimate_ci", "check_flow_arithmetic",
     "check_proportion_from_normal", "check_ratio", "check_regression",
-    "check_regression_batch", "check_sd_or_se", "check_sd_range",
+    "check_regression_batch", "check_sd_min_max", "check_sd_or_se", "check_sd_range",
     "check_statistic_bounds", "check_summation", "check_summation_batch",
     "check_variance_dispersion", "csf_test", "debit_check",
     "debit_check_batch", "detect_duplication", "effect_size_from_f",

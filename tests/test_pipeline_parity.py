@@ -96,10 +96,24 @@ _OLD_LADDER_MAX_9 = (
     "P.SCHEMA_DIR = _d\n")
 
 
+#: Tools registered after the newest oracle the scope tests capture against.
+#: A tool joins the tools agent's allowlist, Grok's deny list for the other
+#: roles, and the findings schema's technique enum, all of which the capture
+#: hashes, so a scope test about something else captures the current tree
+#: with them taken out of the registry.
+_NEW_SINCE_ORACLES = ("check_sd_min_max",)
+_WITHOUT_NEW_TOOLS = (
+    "import forensic_metascience_ai_toolkit.tool_specs as TS\n"
+    f"_drop = {set(_NEW_SINCE_ORACLES)!r}\n"
+    "_load = TS.load\n"
+    "TS.load = lambda: tuple(s for s in _load() if s.name not in _drop)\n")
+
+
 def _capture(tmp_path, src_only_pythonpath: bool = False,
              title_bound_90: bool = False,
              old_package_name: bool = False,
-             ladder_max_9: bool = False) -> dict:
+             ladder_max_9: bool = False,
+             without_new_tools: bool = False) -> dict:
     # The image package comes from its own installed checkout.
     from forensic_metascience_ai_toolkit.copypaste_plugin import sibling_source_root
     roots = [ROOT / "src", *filter(None, [sibling_source_root(ROOT / "src")])]
@@ -108,8 +122,11 @@ def _capture(tmp_path, src_only_pythonpath: bool = False,
                                          + [os.environ.get("PYTHONPATH", "")])}
     out = tmp_path / "capture.json"
     script = [str(ROOT / "tests" / "parity_capture.py"), str(out)]
-    if src_only_pythonpath or title_bound_90 or old_package_name or ladder_max_9:
+    if (src_only_pythonpath or title_bound_90 or old_package_name or ladder_max_9
+            or without_new_tools):
         patch = ""
+        if without_new_tools:
+            patch += _WITHOUT_NEW_TOOLS
         if ladder_max_9:
             patch += _OLD_LADDER_MAX_9
         if old_package_name:
@@ -356,7 +373,8 @@ def test_1_85_1_changed_only_the_childrens_pythonpath(tmp_path):
     assert (_mask_system_prompts(_capture(tmp_path, src_only_pythonpath=True,
                                           title_bound_90=True,
                                           old_package_name=True,
-                                          ladder_max_9=True))
+                                          ladder_max_9=True,
+                                          without_new_tools=True))
             == _mask_system_prompts(old))
     for backend in old:
         for k in old[backend]:

@@ -35,7 +35,7 @@ ORDER: tuple[str, ...] = (
     "check_table", "check_effect_plausibility", "paired_d_interval",
     "extract_figures", "absence_of_evidence", "bayesian_table1_dispersion",
     "check_variance_dispersion", "check_estimate_ci", "check_proportion_from_normal",
-    "check_regression", "check_sd_or_se", "check_sd_range",
+    "check_regression", "check_sd_or_se", "check_sd_range", "check_sd_min_max",
     "check_summation", "check_flow_arithmetic", "run_python_script",
     "check_ratio", "check_regression_batch", "check_summation_batch",
     "multiplicity_report", "csf_test", "debit_check",

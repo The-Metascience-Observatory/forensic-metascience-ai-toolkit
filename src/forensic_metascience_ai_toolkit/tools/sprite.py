@@ -543,9 +543,19 @@ def sprite_reconstruct(
 
     successful_samples = []
 
-    for _ in range(num_samples):
-        # Initialize with values that sum to target
-        sample = _initialize_sprite_sample(n, target_sum, scale_min, scale_max)
+    # EVERY TOTAL THE SCREEN LEFT STANDING IS SEARCHED, restarts taken in turn.
+    # Searching only the first one meant a mean whose lowest admissible total
+    # happened to be awkward was reported `search_exhausted` while a neighbour
+    # total worked.
+    #
+    # Large samples get fewer restarts: each restart's budget grows with n
+    # (see `_adjust_toward_sd`), and a dozen reconstructions of 11,000 values
+    # say as much about the shape as a hundred do. Deterministic in n, so the
+    # seed still fixes the result.
+    restarts = min(num_samples, max(5, 200_000 // max(n, 1)))
+    for k in range(restarts):
+        total = admissible_sums[k % len(admissible_sums)]
+        sample = _initialize_sprite_sample(n, total, scale_min, scale_max)
 
         if sample is None:
             continue
@@ -572,21 +582,30 @@ def sprite_reconstruct(
             "inputs": {"mean": mean, "sd": sd, "n": n},
             "severity": "indeterminate",
             "explanation": (
-                f"The stochastic search ran {num_samples} restarts x {max_iterations} iterations "
-                "without matching the reported SD. Absence of a solution here is evidence about "
+                f"The stochastic search ran {restarts} restarts without matching the reported SD. "
+                "Absence of a solution here is evidence about "
                 "the search, not about the data. Cross-check with rsprite2 before drawing any "
                 "conclusion."
             ),
         }
 
-    # Count frequency at each value across all samples
+    # Count frequency at each value across all samples. Every scale value is
+    # listed on a short scale; on a wide one (a count running to 38,771) only
+    # the values some reconstruction uses, or the loop below runs once per
+    # scale point per sample.
+    per_sample = [dict(zip(*(a.tolist() for a in np.unique(s, return_counts=True))))
+                  for s in successful_samples]
+    if scale_max - scale_min <= 100:
+        keys = range(scale_min, scale_max + 1)
+    else:
+        keys = sorted({v for c in per_sample for v in c} | {scale_min, scale_max})
     value_counts = {}
-    for val in range(scale_min, scale_max + 1):
-        counts = [np.sum(s == val) for s in successful_samples]
+    for val in keys:
+        counts = [c.get(val, 0) for c in per_sample]
         value_counts[val] = {
-            "mean_count": np.mean(counts),
-            "min_count": np.min(counts),
-            "max_count": np.max(counts),
+            "mean_count": float(np.mean(counts)),
+            "min_count": int(min(counts)),
+            "max_count": int(max(counts)),
         }
 
     # Check for unusual patterns
@@ -669,51 +688,129 @@ def _adjust_toward_sd(
     max_iterations: int,
     rng: random.Random,
 ) -> np.ndarray | None:
-    """Hill-climb a sample toward the target SD, preserving its sum exactly.
+    """Move a sample toward the target SD, preserving its sum exactly.
 
-    Each move increments one element and decrements another (so the total, and
-    therefore the mean, is invariant) and is ACCEPTED only if it reduces the
-    distance to the target SD; otherwise it is reverted. The previous
-    implementation applied moves unconditionally and could pick an index pair
-    that moved variance the wrong way, so it random-walked instead of
-    converging.
+    Each move adds d to one element and takes d from another, so the total (and
+    the mean) never changes, and is ACCEPTED only if it brings the sum of
+    squares Q closer to its target. For a fixed total S the SD is a function of
+    Q alone, var = (Q - S^2/n)/(n - 1), so the search works on Q, an integer
+    updated in O(1) per move: dQ = 2d(x_i - x_j) + 2d^2.
 
-    Returns the sample once its SD rounds to the target at the reported
-    precision, or None if the search stalls.
+    WHAT CHANGED, 2026-12-06, and why. The previous version moved one unit at a
+    time and recomputed the SD over the whole sample on every step, inside a
+    budget of 10,000 steps. On 11,536 plants with SD 0.73 on 1-4 it never got
+    there and returned None, so `sprite_reconstruct` reported
+    `search_exhausted` on rows that are perfectly feasible (TWI, JPE 2022,
+    Table A15). Now:
+      * the step d is the one that lands Q nearest its target (capped at a
+        random size, so restarts still differ), not always 1;
+      * the target is an INTEGER Q of the right parity inside the window the
+        printed SD allows, so the search can hit it exactly;
+      * a match is judged against the rounding window (`rounding.window`,
+        round-half-up), not by Python's `round`, which rounds half to even and
+        disagreed with the analytic screen on ties;
+      * the budget grows with n: max(max_iterations, 50 n) moves.
+
+    Returns the sample once its SD lies in the printed SD's rounding window, or
+    None if the search stalls.
     """
-    target_round = round(target_sd, decimals_sd)
-    current_sd = float(np.std(sample, ddof=1))
-    if round(current_sd, decimals_sd) == target_round:
-        return sample
+    n = len(sample)
+    if n < 2:
+        return None
+    x = [int(v) for v in sample]
+    total = sum(x)
+    q = sum(v * v for v in x)
+    base = total * total / n
+    sd_lo, sd_hi = rounding.window(target_sd, decimals_sd, "round_half")
+    sd_lo = max(0.0, sd_lo)
 
+    def hit(qv: int) -> bool:
+        sd_now = math.sqrt(max(0.0, (qv - base) / (n - 1)))
+        return sd_lo - 1e-12 <= sd_now < sd_hi
+
+    if hit(q):
+        return np.array(x)
+    # Integer targets of the right parity inside the window; aim at the one
+    # nearest the printed SD.
+    q_lo = base + (n - 1) * sd_lo ** 2
+    q_hi = base + (n - 1) * sd_hi ** 2
+    targets = [t for t in range(math.ceil(q_lo - 1e-9), math.floor(q_hi + 1e-9) + 1)
+               if t % 2 == total % 2 and hit(t)]
+    if not targets:
+        return None
+    q_centre = base + (n - 1) * target_sd ** 2
+    q_target = min(targets, key=lambda t: abs(t - q_centre))
+
+    span = max(1, scale_max - scale_min)
+    budget = max(max_iterations, 50 * n)
+    stall_limit = 400 + 4 * n
     stalled = 0
-    for _ in range(max_iterations):
-        up_candidates = np.where(sample < scale_max)[0]
-        down_candidates = np.where(sample > scale_min)[0]
-        if len(up_candidates) == 0 or len(down_candidates) == 0:
-            return None
-
-        i = int(rng.choice(up_candidates))
-        j = int(rng.choice(down_candidates))
-        if i == j:
-            continue
-
-        sample[i] += 1
-        sample[j] -= 1
-        new_sd = float(np.std(sample, ddof=1))
-
-        if round(new_sd, decimals_sd) == target_round:
-            return sample
-
-        if abs(new_sd - target_sd) < abs(current_sd - target_sd):
-            current_sd = new_sd
-            stalled = 0
+    # Two ways out of a dead end, both used only once random pairs stop
+    # helping. A DIRECTED move pairs the extremes (smallest with largest to
+    # shrink Q, the largest below the top with the smallest above the bottom
+    # to grow it): when a near-constant sample has three stragglers among
+    # 5,000, a random pair finds them too rarely. A KICK is a random move the
+    # objective did not ask for, which lets a small sample leave a local
+    # minimum no single pair move improves.
+    kicks = 60
+    for _ in range(budget):
+        directed = stalled > 0 and stalled % 50 == 0
+        if directed:
+            gap = q_target - q
+            if gap < 0:
+                i = min(range(n), key=x.__getitem__)
+                j = max(range(n), key=x.__getitem__)
+            else:
+                below = [k for k in range(n) if x[k] < scale_max]
+                above = [k for k in range(n) if x[k] > scale_min]
+                if not below or not above:
+                    return None
+                i = max(below, key=x.__getitem__)
+                j = min(above, key=x.__getitem__)
         else:
-            # revert
-            sample[i] -= 1
-            sample[j] += 1
+            i = rng.randrange(n)
+            j = rng.randrange(n)
+        if i == j:
             stalled += 1
-            if stalled > 400:  # local optimum: let the caller restart
+            continue
+        gap = q_target - q
+        diff = x[i] - x[j]
+        # Solve 2d^2 + 2d*diff = gap for the step closest to zero.
+        disc = diff * diff + 2 * gap
+        if disc >= 0:
+            root = math.sqrt(disc)
+            d1, d2 = (-diff + root) / 2, (-diff - root) / 2
+            d = d1 if abs(d1) <= abs(d2) else d2
+        else:
+            d = -diff / 2          # as close as this pair can get
+        cap = span if directed else rng.randint(1, span)
+        d = max(-cap, min(cap, int(round(d))))
+        d = max(scale_min - x[i], x[j] - scale_max, min(scale_max - x[i], x[j] - scale_min, d))
+        new_q = q + 2 * d * diff + 2 * d * d
+        if d != 0 and abs(new_q - q_target) < abs(q - q_target):
+            x[i] += d
+            x[j] -= d
+            q = new_q
+            stalled = 0
+            if hit(q):
+                return np.array(x)
+            continue
+        stalled += 1
+        if stalled > stall_limit:
+            if not kicks:
                 return None
+            kicks -= 1
+            stalled = 0
+            for _k in range(1 + n // 50):
+                i, j = rng.randrange(n), rng.randrange(n)
+                d = rng.choice((-1, 1)) * rng.randint(1, max(1, span // 4))
+                d = max(scale_min - x[i], x[j] - scale_max,
+                        min(scale_max - x[i], x[j] - scale_min, d))
+                if i != j and d:
+                    q += 2 * d * (x[i] - x[j]) + 2 * d * d
+                    x[i] += d
+                    x[j] -= d
+            if hit(q):
+                return np.array(x)
 
     return None

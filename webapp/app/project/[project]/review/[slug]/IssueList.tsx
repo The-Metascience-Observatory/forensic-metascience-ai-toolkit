@@ -1,5 +1,6 @@
 "use client";
 
+import { WriteLock } from "@/app/components/WriteLock";
 import type { Issue, IssueGroup, IssueReview, ReviewState } from "@/lib/types/review";
 import { Fragment, useEffect, useState, useRef, type ReactNode } from "react";
 
@@ -141,12 +142,15 @@ function Stepper({ jumps, focusKey, onJump }: {
 }
 
 export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump,
-  focusTargetId, preferredSurface, source, grouped, onGrouped, figureTool, groupFigureTool }: {
+  focusTargetId, preferredSurface, source, grouped, onGrouped, figureTool, groupFigureTool, readOnly = false }: {
   issues: Issue[];
   at: number;
   review: ReviewState | null;
   onFocus: (i: number) => void;
   onSave: (patch: Record<string, unknown>) => void;
+  /** A view-only account: the decision ticks show what was recorded and
+   *  cannot be changed. */
+  readOnly?: boolean;
   locById?: Map<string, { targets?: Target[] }>;
   onJump?: (t: Target) => void;
   focusTargetId?: string | null;
@@ -440,6 +444,7 @@ export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump
             )}
             {focused && (
               <div className="finding-flags" onClick={(e) => e.stopPropagation()}>
+               <WriteLock locked={readOnly}>
                 {decisionCols.map((col, ci) => (
                   <div className="finding-flags-col" key={ci}>
                     {col.map(([key, label]) => (
@@ -474,6 +479,7 @@ export function IssueList({ issues, at, review, onFocus, onSave, locById, onJump
                     submitted to editor
                   </label>
                 </div>
+               </WriteLock>
               </div>
             )}
             {focused && saved.decision === "correct" && (

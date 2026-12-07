@@ -9,12 +9,14 @@ import {
 } from "@/lib/draftModel";
 import { MAX_FOOTER_CHARS, footerParts } from "@/lib/emailFooter";
 import { errorMessage, getJson, postJson } from "@/lib/getJson";
+import { useMe } from "@/lib/useMe";
 
 type Profile = { name: string; email_footer: string; draft_model?: DraftModel; draft_backend?: DraftBackend };
 
 /** Each user's own settings: the model that writes their email and PubPeer
  *  drafts, and the footer that email drafts put under their name. */
 export default function SettingsPage() {
+  const { readOnly } = useMe();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [footer, setFooter] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -64,6 +66,14 @@ export default function SettingsPage() {
 
   const preview = footerParts(footer);
   const dirty = profile !== null && footer !== profile.email_footer;
+  // These settings are all about drafting, which a view-only account cannot do.
+  if (readOnly)
+    return (
+      <div className="page" style={{ maxWidth: 760 }}>
+        <h1 style={{ fontSize: 20, margin: "0 0 6px" }}>Settings</h1>
+        <p className="muted">Your account is view-only, so there is nothing to set here.</p>
+      </div>
+    );
   return (
     <div className="page" style={{ maxWidth: 760 }}>
       <h1 style={{ fontSize: 20, margin: "0 0 6px" }}>Settings</h1>

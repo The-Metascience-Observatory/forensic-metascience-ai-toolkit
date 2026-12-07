@@ -15,13 +15,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-export type Role = "reviewer" | "admin";
-export const ROLES: readonly Role[] = ["admin", "reviewer"];
+export type Role = "reviewer" | "admin" | "viewer";
+export const ROLES: readonly Role[] = ["admin", "reviewer", "viewer"];
 
 /** One user: the Cloudflare Access email (the stable key), the display name
  *  the Python service records as `reviewer` (Postgres `users.legacy_name`,
  *  so renaming someone splits their history), the role, and for a reviewer
- *  the project names they may open. An admin's `projects` is ignored. */
+ *  or viewer the project names they may open. An admin's `projects` is
+ *  ignored. A viewer reads what a reviewer reads in those projects and
+ *  changes nothing (`mayWrite`; enforced in `lib/routeGuard.ts`). */
 export interface Reviewer {
   email: string;
   name: string;
@@ -82,7 +84,8 @@ export function asDirectory(v: unknown): Reviewer[] {
     const email = typeof r.email === "string" ? r.email.trim().toLowerCase() : "";
     if (!email || out.some((o) => o.email === email)) continue;
     const name = typeof r.name === "string" && r.name.trim() ? r.name.trim() : email;
-    const role: Role = r.role === "admin" ? "admin" : "reviewer";
+    // An unknown role is a reviewer, as before; "viewer" is never widened.
+    const role: Role = r.role === "admin" ? "admin" : r.role === "viewer" ? "viewer" : "reviewer";
     out.push({ email, name, role, projects: role === "admin" ? [] : projectList(r.projects) });
   }
   return out;
@@ -111,10 +114,16 @@ export function identityFor(email: string, directory: Reviewer[]): Identity | nu
 }
 
 /** Whether this person may open a project. Admins open every project; a
- *  reviewer only the ones assigned to them. (Whether the project exists at
+ *  reviewer or viewer only the ones assigned to them. (Whether the project exists at
  *  all is `lib/projectSources.ts`'s question.) */
 export function mayOpenProject(who: Identity, project: string): boolean {
   return who.role === "admin" || who.projects.includes(project);
+}
+
+/** Whether this person may change anything: record a decision, a note, a
+ *  draft, an email event, a setting. A viewer may not. */
+export function mayWrite(who: Identity): boolean {
+  return who.role !== "viewer";
 }
 
 /** The project a page or API path names, if any: `/project/<name>/…`. */

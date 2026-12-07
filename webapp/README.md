@@ -426,6 +426,13 @@ page warns. A settings file without the array starts from
 `METASCIENCE_ADMIN_EMAIL` (and `METASCIENCE_ADMIN_NAME`) as the one admin,
 else from nobody: no address is written into this public source.
 
+**Three roles.** An `admin` sees every project and the admin pages. A
+`reviewer` sees the projects ticked for them and records decisions there. A
+`viewer` sees the same pages for the projects ticked for them and can change
+nothing: the server refuses each of its writes (`lib/routeGuard.ts`,
+`VIEWER_POSTS` lists the only POSTs it may send, both reads) and the pages
+switch the write controls off.
+
 **Adding a reviewer:** add them on Users (email, display name, role, tick
 their projects), then admit the same email in Cloudflare Access (Zero Trust →
 Access → Applications → this app → its policy → Include). Either step alone

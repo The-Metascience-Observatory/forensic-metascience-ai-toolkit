@@ -19,7 +19,7 @@ vi.mock("../lib/workbench.ts", () => ({
 }));
 
 const HEADER = "x-ms-reviewer-email";
-const WHO = { anonymous: null, reviewer: "rev@example.org", unknown: "stranger@example.org", admin: "dan@example.org" };
+const WHO = { anonymous: null, reviewer: "rev@example.org", unknown: "stranger@example.org", admin: "dan@example.org", viewer: "view@example.org" };
 const before = { ...process.env };
 let scratch, file;
 
@@ -36,7 +36,8 @@ afterAll(() => {
 
 const writeSettings = (extra = {}) => fs.writeFileSync(file, JSON.stringify({ papers_root: scratch, reviewers: [
   { email: "dan@example.org", name: "Dan Elton", role: "admin" },
-  { email: "rev@example.org", name: "Second Reviewer", role: "reviewer", projects: ["alpha"] }], ...extra }));
+  { email: "rev@example.org", name: "Second Reviewer", role: "reviewer", projects: ["alpha"] },
+  { email: "view@example.org", name: "A Viewer", role: "viewer", projects: ["alpha"] }], ...extra }));
 const hosted = (on) => {
   if (on) { process.env.METASCIENCE_ACCESS_TEAM = "unit-test-team"; process.env.METASCIENCE_ACCESS_AUD = "a".repeat(64); }
   else { delete process.env.METASCIENCE_ACCESS_TEAM; delete process.env.METASCIENCE_ACCESS_AUD; }
@@ -44,7 +45,7 @@ const hosted = (on) => {
 
 test("routeGuard matrix: roles and route rules", async () => {
   writeSettings();
-  const { ADMIN_WORKBENCH_METHODS, ADMIN_WORKBENCH_READS, RULES, guard, policyFor } = await import("../lib/routeGuard.ts");
+  const { ADMIN_WORKBENCH_METHODS, ADMIN_WORKBENCH_READS, RULES, VIEWER_POSTS, VIEW_ONLY, guard, policyFor } = await import("../lib/routeGuard.ts");
   const request = (who, rule) => new Request(`http://127.0.0.1:3101${rule.path}`,
     { method: rule.method, headers: who ? { [HEADER]: who } : {} });
   const status = async (who, rule, need) => (await guard(request(who, rule), need))?.status ?? 200;
@@ -56,6 +57,11 @@ test("routeGuard matrix: roles and route rules", async () => {
     { path: "/api/paper", method: "GET" }, { path: "/api/media", method: "GET" },
     { path: "/api/settings", method: "GET" }, { path: "/api/images", method: "GET" },
     { path: "/api/workbench", method: "GET" }, { path: "/api/sheet", method: "GET" },
+    { path: "/api/sheet", method: "POST" }, { path: "/api/sheet/xlsx", method: "POST" },
+    { path: "/api/drafts", method: "GET" }, { path: "/api/drafts", method: "POST" },
+    { path: "/api/drafts/save", method: "POST" }, { path: "/api/email-sent", method: "POST" },
+    { path: "/api/profile", method: "POST" }, { path: "/api/repo/readme", method: "POST" },
+    { path: "/api/workbench", method: "POST" },
   ];
   const rules = RULES.map((r) => (r.prefix ? { ...r, path: `${r.path}users` } : r));
   const admin = rules.filter((r) => r.admin), forbidden = rules.filter((r) => r.forbidden);
@@ -83,7 +89,19 @@ test("routeGuard matrix: roles and route rules", async () => {
     assert.equal(await status(WHO.unknown, rule), 403, `hosted ${rule.method} ${rule.path} unknown email`);
     assert.equal(await status(WHO.admin, rule), rule.forbidden ? 403 : 200, `hosted ${rule.method} ${rule.path} admin`);
     assert.equal(await status(WHO.reviewer, rule), rule.admin || rule.forbidden ? 403 : 200, `hosted ${rule.method} ${rule.path} reviewer`);
+    // A viewer: a reviewer's reads, and no write. The only POSTs it may send
+    // are the two that read a spreadsheet.
+    const viewerMay = !rule.admin && !rule.forbidden
+      && (rule.method === "GET" || VIEWER_POSTS.has(`${rule.method} ${rule.path}`));
+    assert.equal(await status(WHO.viewer, rule), viewerMay ? 200 : 403, `hosted ${rule.method} ${rule.path} viewer`);
   }
+  assert.deepEqual([...VIEWER_POSTS].sort(), ["POST /api/sheet", "POST /api/sheet/xlsx"]);
+  assert.deepEqual(await (await guard(request(WHO.viewer, { path: "/api/review", method: "POST" }))).json(), { error: VIEW_ONLY });
+  assert.equal(await status(WHO.viewer, { path: "/api/paper", method: "GET" }, { project: "alpha" }), 200, "viewer reads an assigned project");
+  assert.equal(await status(WHO.viewer, { path: "/api/paper", method: "GET" }, { project: "beta" }), 403, "viewer is project-scoped");
+  assert.equal(await status(WHO.viewer, { path: "/api/sheet", method: "POST" }, { project: "alpha" }), 200, "the sheet read is a POST");
+  assert.equal(await status(WHO.viewer, { path: "/api/workbench", method: "POST" }, { workbenchMethod: "review", project: "alpha" }), 403);
+  assert.equal(await status(WHO.viewer, { path: "/api/workbench", method: "GET" }, { workbenchMethod: "status" }), 200);
   const wbPost = { path: "/api/workbench", method: "POST" }, wbGet = { path: "/api/workbench", method: "GET" };
   for (const m of ADMIN_WORKBENCH_METHODS) {
     assert.equal(await status(WHO.reviewer, wbPost, { workbenchMethod: m }), 403, `workbench ${m} reviewer`);
@@ -107,11 +125,11 @@ test("routeGuard matrix: roles and route rules", async () => {
     { error: "You do not have access to this project" });
 
   // Exact path and method; HEAD reads as GET; refusal bodies are JSON.
-  assert.deepEqual(policyFor(new Request("http://x/api/reveal/", { method: "POST" })), { admin: true, forbidden: true });
-  assert.deepEqual(policyFor(new Request("http://x/api/reveal", { method: "GET" })), { admin: true, forbidden: false });
-  assert.deepEqual(policyFor(new Request("http://x/api/settings?x=1", { method: "POST" })), { admin: true, forbidden: false });
-  assert.deepEqual(policyFor(new Request("http://x/api/projects", { method: "HEAD" })), { admin: true, forbidden: false });
-  assert.deepEqual(policyFor(new Request("http://x/api/administrator", { method: "GET" })), { admin: true, forbidden: false }, "prefix is a path segment");
+  assert.deepEqual(policyFor(new Request("http://x/api/reveal/", { method: "POST" })), { admin: true, forbidden: true, write: true });
+  assert.deepEqual(policyFor(new Request("http://x/api/reveal", { method: "GET" })), { admin: true, forbidden: false, write: false });
+  assert.deepEqual(policyFor(new Request("http://x/api/settings?x=1", { method: "POST" })), { admin: true, forbidden: false, write: true });
+  assert.deepEqual(policyFor(new Request("http://x/api/projects", { method: "HEAD" })), { admin: true, forbidden: false, write: false });
+  assert.deepEqual(policyFor(new Request("http://x/api/administrator", { method: "GET" })), { admin: true, forbidden: false, write: false }, "prefix is a path segment");
   assert.deepEqual(await (await guard(request(WHO.reviewer, { path: "/api/settings", method: "POST" }))).json(), { error: "Admin only" });
   assert.deepEqual(await (await guard(request(null, paper))).json(), { error: "Sign in through Cloudflare Access" });
   assert.match((await (await guard(request(WHO.unknown, paper))).json()).error, /not set up/);

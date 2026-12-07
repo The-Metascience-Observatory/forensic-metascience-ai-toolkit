@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { getJson, postJson } from "@/lib/getJson";
 
-type Role = "admin" | "reviewer";
+type Role = "admin" | "reviewer" | "viewer";
 type User = { email: string; name: string; role: Role; projects: string[] };
 type Payload = { users: User[]; projects: string[]; me: string | null };
 
@@ -73,6 +73,8 @@ export default function UsersPage() {
       <p className="muted" style={{ maxWidth: 760, marginTop: 0 }}>
         Admins see every project and the admin pages. Reviewers see only the projects ticked for
         them, and can record decisions, mark papers complete and record PubPeer posts there.
+        Viewers see the same pages for the projects ticked for them and cannot change anything: no
+        decisions, verdicts, notes, drafts or email marks.
         Decisions are recorded under the display name, so renaming someone who has already reviewed
         splits their history. Projects come from <Link href="/admin/projects">Projects</Link>.
       </p>
@@ -131,6 +133,7 @@ export default function UsersPage() {
                     onChange={(e) => update(i, { role: e.target.value as Role })}
                   >
                     <option value="reviewer">Reviewer</option>
+                    <option value="viewer">Viewer (view only)</option>
                     <option value="admin">Admin</option>
                   </select>
                 </td>

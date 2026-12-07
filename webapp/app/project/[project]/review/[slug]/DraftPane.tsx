@@ -1,5 +1,6 @@
 "use client";
 
+import { WriteLock } from "@/app/components/WriteLock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mutate } from "swr";
 
@@ -31,11 +32,14 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** The newest draft of a kind, its job, and the start of a new one. Opening
  *  the pane with no draft and no job starts one: the button that opened it
  *  is the request. Nothing here sends or posts. */
-export function DraftPane({ project, dir, kind, view, exclude, image, addressesOnly = false, onView, onClose }: {
+export function DraftPane({ project, dir, kind, view, exclude, image, addressesOnly = false, readOnly = false, onView, onClose }: {
   project: string; dir: string; kind: DraftKind; view: DraftsView | undefined;
   /** "Get emails": look up the addresses and start the email with the
    *  citation line only; this pane shows only such emails. */
   addressesOnly?: boolean;
+  /** A view-only account: shows the drafts there are; starts none, and the
+   *  fields cannot be edited. */
+  readOnly?: boolean;
   /** The image finding to draft about (image review page). */
   image?: Record<string, unknown>;
   /** Findings the reviewer ruled out, kept out of the draft. */
@@ -78,12 +82,12 @@ export function DraftPane({ project, dir, kind, view, exclude, image, addressesO
   // predate a fix); a job that fails after it is shown, not retried.
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!view || autoStarted.current || drafts.length || jobBusy(job)) return;
+    if (readOnly || !view || autoStarted.current || drafts.length || jobBusy(job)) return;
     autoStarted.current = true;
     void Promise.resolve().then(start);
     // `start` is recreated each render; the ref above runs it once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, drafts.length, job]);
+  }, [view, drafts.length, job, readOnly]);
 
   const running = jobBusy(job) || starting;
   return (
@@ -99,7 +103,7 @@ export function DraftPane({ project, dir, kind, view, exclude, image, addressesO
             ))}
           </select>
         )}
-        {addressesOnly ? (
+        {readOnly ? null : addressesOnly ? (
           <button disabled={running} onClick={start}
                   title="Look up the authors' and the journal editors' addresses again. Nothing is drafted.">
             {running ? "Getting emails…" : "Get emails again"}
@@ -110,7 +114,7 @@ export function DraftPane({ project, dir, kind, view, exclude, image, addressesO
             {running ? "Drafting…" : drafts.length ? "Draft again" : "Draft"}
           </button>
         )}
-        {kind === "pubpeer" && (
+        {kind === "pubpeer" && !readOnly && (
           <button disabled={running} onClick={writeBlank} data-write-blank
                   title="Start an empty comment and write it yourself (no AI drafting)">
             Write new
@@ -122,7 +126,7 @@ export function DraftPane({ project, dir, kind, view, exclude, image, addressesO
       {err && <p className="readme-msg" role="alert" style={{ color: "var(--sev-impossible)" }}>{err}</p>}
       {job && (running || job.state === "error") && <JobProgress job={job} />}
       <div className="readme-body">
-        {shown ? <DraftEditor key={shown.name} project={project} dir={dir} draft={shown}
+        {shown ? <DraftEditor key={shown.name} project={project} dir={dir} draft={shown} readOnly={readOnly}
                               onSaved={(d) => view && onView({ ...view, drafts: view.drafts.map((x) => (x.name === d.name ? d : x)) })} />
           : !running && <p className="muted">No draft yet.</p>}
       </div>
@@ -147,8 +151,8 @@ function JobProgress({ job }: { job: DraftJob }) {
   );
 }
 
-function DraftEditor({ project, dir, draft, onSaved }: {
-  project: string; dir: string; draft: Draft; onSaved: (d: Draft) => void;
+function DraftEditor({ project, dir, draft, onSaved, readOnly = false }: {
+  project: string; dir: string; draft: Draft; onSaved: (d: Draft) => void; readOnly?: boolean;
 }) {
   const [to, setTo] = useState<Recipient[]>(() => rows(draft.to));
   // With the optional findings publisher, a sent mark is also recorded there.
@@ -240,6 +244,7 @@ function DraftEditor({ project, dir, draft, onSaved }: {
 
   return (
     <div className="draft-editor">
+     <WriteLock locked={readOnly}>
       {draft.repo_url && draft.repo_visibility !== "PUBLIC" && (
         <p className="draft-note">
           The draft links the reproduction repository, which is {draft.repo_visibility === "PRIVATE" ? "still private" : "not public"}:
@@ -300,6 +305,13 @@ function DraftEditor({ project, dir, draft, onSaved }: {
         {draft.who ? ` for ${draft.who}` : ""} on {draft.created_at.slice(0, 10)}
         {draft.edited ? ` · edited by ${draft.edited.by}` : ""}</p>
       {err && <p role="alert" style={{ color: "var(--sev-impossible)" }}>{err}</p>}
+     </WriteLock>
+      {readOnly ? (
+        <p className="muted draft-small" data-draft-view-only>
+          {draft.sent ? `${email ? "Sent" : "Posted"} by ${draft.sent.by} on ${draft.sent.at.slice(0, 10)}. ` : `Not marked ${email ? "sent" : "posted"}. `}
+          Your account is view-only, so this draft cannot be edited or sent from here.
+        </p>
+      ) : (
       <div className="draft-actions">
         <span className="muted draft-save-status" data-save-status role="status" aria-live="polite">{status}</span>
         {failed === snap && <button disabled={busy} onClick={() => post({})}>Retry save</button>}
@@ -350,6 +362,7 @@ function DraftEditor({ project, dir, draft, onSaved }: {
           </label>
         )}
       </div>
+      )}
       {draft.sent?.db && <SentRecordLine rec={draft.sent.db} />}
     </div>
   );

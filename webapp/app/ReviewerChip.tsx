@@ -66,7 +66,8 @@ export function ReviewerChip() {
   if (hosted) {
     return (
       <span title="Signed in through Cloudflare Access" style={{ fontSize: 12 }}>
-        {name ? `Reviewing as ${name}${role === "admin" ? " · admin" : ""}` : "Signing in…"}
+        {name ? role === "viewer" ? `Viewing as ${name} · view only`
+          : `Reviewing as ${name}${role === "admin" ? " · admin" : ""}` : "Signing in…"}
       </span>
     );
   }

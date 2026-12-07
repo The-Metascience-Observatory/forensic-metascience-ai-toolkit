@@ -9,6 +9,7 @@ import { useInfiniteFeed } from "@/app/images/useInfiniteFeed";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueueFilters } from "./useQueueFilters";
 import { BULK_REASONS, useBulkReview } from "./useBulkReview";
+import { useMe } from "@/lib/useMe";
 import { useQueueKeyboard } from "./QueueKeyboard";
 import { QueueThumbnailCell, type HoverTarget } from "./QueueThumbnail";
 import { modelOpinionOptions, modelOpinionSummary, triageCategoryLabel } from "@/lib/images/crossContext";
@@ -52,6 +53,7 @@ export function ImageQueue({ project, projectName }: {
   const { checked, setChecked, rowKey, selectedRows, allChecked, selectAll, toggleAll,
     saving, bulkMessage, bulkReason, setBulkReason, markFalsePositive, markFilterFalsePositive,
   } = useBulkReview({ project, selection, filter, filterKey, feed, rows, load });
+  const { readOnly } = useMe();
   const nextOffset = feed?.pagination?.next_offset;
   const positionKey = `images.queue.${project}.${selection}`;
   const filterStamp = JSON.stringify(filter);
@@ -294,6 +296,12 @@ export function ImageQueue({ project, projectName }: {
         <button type="button" onClick={() => setF(DEFAULT_FILTER)}>Reset filters</button>
       </fieldset>
 
+      {/* Bulk decisions: not offered to a view-only account. */}
+      {readOnly ? (
+        <div style={{padding:"6px 12px",flexShrink:0,fontSize:12}} data-queue-count>
+          {rows.length} loaded{feed?.pagination ? ` of ${feed.pagination.total} matching` : ""}
+        </div>
+      ) : (
       <div style={{display:"flex",gap:12,alignItems:"center",padding:"6px 12px",flexShrink:0,fontSize:12}}>
         <button type="button" onClick={toggleAll} disabled={saving || !rows.length}>
           {allChecked ? "Deselect all" : "Select all"} loaded rows
@@ -312,6 +320,7 @@ export function ImageQueue({ project, projectName }: {
         </button>
         <span role="status">{bulkMessage}</span>
       </div>
+      )}
       {(feedError || feed?.refresh_error) && <p style={{ color: "var(--sev-highly)", padding: "8px 12px" }}>{feedError || feed?.refresh_error}</p>}
 
       {feed?.refresh_needed && <p className="muted" style={{ margin: 8 }}>Refreshing the image feed…</p>}

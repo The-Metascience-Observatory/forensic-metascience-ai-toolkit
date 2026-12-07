@@ -30,6 +30,7 @@ function SummaryFigureLauncher({ project, item, boxes, sizes, only }: { project:
                                  only: "generate" | "website" }) {
   const [start, setStart] = useState<"generate" | "website" | null>(null);
   const publisher = usePublisher();  // "add to website" needs the optional findings publisher
+  const { readOnly } = useMe();
   if (start) return <SummaryFigureButton project={project} item={item} boxes={boxes} sizes={sizes} autoStart={start} only={only} />;
   const pdf = summaryGroups(item, boxes);
   const none = !pdf.length && !nativeSides(item, pdf).length;
@@ -38,11 +39,13 @@ function SummaryFigureLauncher({ project, item, boxes, sizes, only }: { project:
             title={none ? "No PDF placement or figure image for this finding"
               : pdf.length ? "Render the whole figure(s) from the PDF with the duplication boxes drawn on"
               : "Render the whole figure image(s) with the duplication boxes drawn on"}>generate summary figure</button>}
-    {only === "website" && publisher && <button type="button" disabled={none} onClick={() => setStart("website")}
+    {only === "website" && publisher && !readOnly && <button type="button" disabled={none} onClick={() => setStart("website")}
             title="Generate the summary figure and put it, with its PubPeer comment, on the Observatory website's findings pages">add to website</button>}
   </>);
 }
 import { AuthorEmails } from "./AuthorEmails";
+import { WriteLock } from "@/app/components/WriteLock";
+import { useMe } from "@/lib/useMe";
 import { EmailSentPanel, MarkEmailSentButton, MarkPubpeerDoneButton } from "@/app/project/[project]/review/[slug]/MarkEmailSent";
 import { DraftPane } from "@/app/project/[project]/review/[slug]/DraftPane";
 import { SidePane } from "@/app/project/[project]/review/[slug]/SidePane";
@@ -109,7 +112,7 @@ export type ItemLayoutProps = ItemData & {
 export function ItemLayout({
   project, itemId, selection, router,
   item, stale, filter, nav, navError, prev, next, nextUndecided, go,
-  carryOffers, outbox, decide,
+  carryOffers, outbox, decide, readOnly,
   err, setErr, notice, setNotice, saving, revealing, setRevealing, activeKey,
   detailsOpen, setDetailsOpen, videoOpen, setVideoOpen, selectedVideo, setSelectedVideo,
   side, jumpTo, selectSide, paneJump, focusTid, zoom, applyZoom, refitPdf, pdfRefit, paperReady,
@@ -243,6 +246,7 @@ export function ItemLayout({
           <div style={{ marginBottom: 6 }}>
             <button type="button" disabled={!next} onClick={() => go(next)} title="next (j)">next ›</button>
           </div>
+          <WriteLock locked={readOnly}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
             {decisionsForItem(item).map(([key, k, label]) => {
               const on = item.decision?.decision === key;
@@ -255,15 +259,16 @@ export function ItemLayout({
               );
             })}
           </div>
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="note (saved with the next decision)"
-                    style={{ width: "100%", minHeight: 44, fontSize: 12 }} />
+          {!readOnly && <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="note (saved with the next decision)"
+                    style={{ width: "100%", minHeight: 44, fontSize: 12 }} />}
+          </WriteLock>
           {item.decision && (
             <p className="muted" style={{ margin: "4px 0 8px" }}>
               decided <b title={item.decision.decision}>{decisionLabel(item.decision.decision)}</b> by {item.decision.reviewer} at {item.decision.at}
             </p>
           )}
 
-          {carryOffers && carryOffers.offers.length > 0 && (
+          {!readOnly && carryOffers && carryOffers.offers.length > 0 && (
             <div role="group" aria-label="Decision on an earlier run" style={{ border: "1px solid var(--line)", padding: 6, margin: "6px 0" }}>
               {carryOffers.offers.slice(0, 1).map(o => (
                 <p key={o.event_id} style={{ margin: 0 }}>
@@ -277,7 +282,7 @@ export function ItemLayout({
           {carryOffers && !carryOffers.offers.length && carryOffers.unproven > 0 && (
             <p className="muted" style={{ margin: "4px 0" }}>Decided on {carryOffers.unproven} earlier run(s) of this item id, but the evidence differs or cannot be proved the same; not carried over.</p>
           )}
-          {filter.spot_check && (
+          {!readOnly && filter.spot_check && (
             <div role="group" aria-label="Spot-check this demotion" style={{ border: "1px solid var(--line)", padding: 6, margin: "6px 0" }}>
               <p style={{ margin: "0 0 4px" }}>Spot check: the detector demoted this as <b>{item.detector_kind}</b>. Was it right?</p>
               {/* Right: it is context, i.e. a false positive. Wrong: it is
@@ -293,10 +298,10 @@ export function ItemLayout({
               </p>
               {/* A resolution is a new event that names what it settles; both
                   original reviews stay in the history and the export. */}
-              <span className="muted">Resolve as: </span>
+              {!readOnly && <><span className="muted">Resolve as: </span>
               {DECISIONS.slice(0, 3).map(([key, , label]) => (
                 <button key={key} type="button" disabled={saving} onClick={() => decide(key, true)}>{label}</button>
-              ))}
+              ))}</>}
             </div>
           )}
           <p className="muted">{item.publication_status} · {item.screening_status}</p>
@@ -305,21 +310,23 @@ export function ItemLayout({
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "6px 0" }} data-image-drafts>
               <button type="button" onClick={() => toggleDraft("email")} aria-pressed={draftOpen.email && emailMode === "draft"}
                       disabled={!draftsView.view && !draftsView.error}
-                      title="Draft one email about this finding to the journal's editors, with the authors in copy. You send it from your own mail program.">
-                Draft email
+                      title={readOnly ? "Show the email drafted about this finding, if there is one"
+                        : "Draft one email about this finding to the journal's editors, with the authors in copy. You send it from your own mail program."}>
+                {readOnly ? "View email draft" : "Draft email"}
               </button>
-              <button type="button" onClick={() => toggleDraft("email", "addresses")}
+              {!readOnly && <button type="button" onClick={() => toggleDraft("email", "addresses")}
                       aria-pressed={draftOpen.email && emailMode === "addresses"}
                       disabled={!draftsView.view && !draftsView.error}
                       title="Look up the authors' addresses in the paper and the journal editors' (web search), and start an email with only the citation line. Nothing is drafted.">
                 Get emails
-              </button>
+              </button>}
               <button type="button" onClick={() => toggleDraft("pubpeer")} aria-pressed={draftOpen.pubpeer}
                       disabled={!draftsView.view && !draftsView.error}
-                      title="Draft a PubPeer comment about this finding. You paste and post it on PubPeer yourself.">
-                Draft PubPeer comment
+                      title={readOnly ? "Show the PubPeer comment drafted about this finding, if there is one"
+                        : "Draft a PubPeer comment about this finding. You paste and post it on PubPeer yourself."}>
+                {readOnly ? "View PubPeer draft" : "Draft PubPeer comment"}
               </button>
-              {hasPublisher && <>
+              {hasPublisher && !readOnly && <>
                 <MarkEmailSentButton open={markOpen === "email"} onToggle={() => toggleMark("email")} />
                 <MarkPubpeerDoneButton open={markOpen === "pubpeer"} onToggle={() => toggleMark("pubpeer")} />
               </>}
@@ -333,7 +340,7 @@ export function ItemLayout({
                             mode={markOpen === "pubpeer" ? "pubpeer" : "email"} onClose={() => setMarkOpen(null)} />
           )}
           <AuthorEmails project={project} item={item} />
-          <MissedDuplicationPanel project={project} item={item} draft={missed} setDraft={setMissed} canDraw={!!pdfUrl} />
+          {!readOnly && <MissedDuplicationPanel project={project} item={item} draft={missed} setDraft={setMissed} canDraw={!!pdfUrl} />}
           <button type="button" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(v=>!v)}>{detailsOpen ? "Hide details" : "Details"}</button>
           {item.kind !== "cross" && <PaperReference paper={shownPaper} />}
           {detailsOpen && <ImageDetails project={project} run={item.run_id} itemId={item.id}/>}
@@ -346,7 +353,7 @@ export function ItemLayout({
           <SidePane key={kind} id={kind} rowRef={paneRowRef} hidden={!draftOpen[kind]}
                     label={kind === "email" ? "Resize the email draft pane" : "Resize the PubPeer comment pane"}>
             <DraftPane key={`${draftDir}:${kind === "email" ? emailMode : ""}`} project={project} dir={draftDir} kind={kind}
-                       addressesOnly={kind === "email" && emailMode === "addresses"}
+                       addressesOnly={kind === "email" && emailMode === "addresses"} readOnly={readOnly}
                        view={draftsView.view} exclude={[]} image={imageFinding}
                        onView={draftsView.set} onClose={() => setDraftOpen((o) => ({ ...o, [kind]: false }))} />
           </SidePane>

@@ -29,7 +29,7 @@ export function ReadmePane({ project, dir, info, onInfo, onReload, onClose }: {
   project: string; dir: string; info: RepoView;
   onInfo: (next: RepoView) => void; onReload: () => void; onClose: () => void;
 }) {
-  const { isAdmin } = useMe();
+  const { isAdmin, readOnly } = useMe();
   // `base` is the README as this pane last took it from the server; a save
   // names its hash, so a save over someone else's newer text is refused.
   const [base, setBase] = useState({ text: info.readme ?? "", sha256: info.sha256 });
@@ -96,16 +96,16 @@ export function ReadmePane({ project, dir, info, onInfo, onReload, onClose }: {
                   title="The README as GitHub shows it">
             {dirty ? "Preview" : "View"}
           </button>
-          <button className={mode === "rich" ? "primary" : undefined} aria-pressed={mode === "rich"} onClick={() => setMode("rich")}
+          {!readOnly && <><button className={mode === "rich" ? "primary" : undefined} aria-pressed={mode === "rich"} onClick={() => setMode("rich")}
                   title="Edit the formatted text. Only the paragraphs you change are rewritten in the file.">
             Edit rich text
           </button>
           <button className={mode === "markdown" ? "primary" : undefined} aria-pressed={mode === "markdown"} onClick={() => setMode("markdown")}
                   title="Edit the markdown source">
             Edit markdown
-          </button>
+          </button></>}
         </div>
-        <button className={dirty ? "primary" : undefined} disabled={!dirty || busy !== null} onClick={save}
+        {!readOnly && <><button className={dirty ? "primary" : undefined} disabled={!dirty || busy !== null} onClick={save}
                 title="Write README.md in the repository folder. Does not commit or push.">
           {busy === "save" ? "Saving…" : "Save"}
         </button>
@@ -117,7 +117,7 @@ export function ReadmePane({ project, dir, info, onInfo, onReload, onClose }: {
                   : isPrivate ? "Commit README.md and push it to the private GitHub repository"
                   : "Commit README.md and push it. The repository is public, so this publishes the edit."}>
           {busy === "push" ? "Pushing…" : "Commit and push"}
-        </button>
+        </button></>}
         {isAdmin && isPrivate && (
           <button disabled={!clean || busy !== null} onClick={publish}
                   title={clean ? "Make the GitHub repository visible to everyone" : "Save, commit and push everything first"}>

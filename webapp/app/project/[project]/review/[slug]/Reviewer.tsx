@@ -117,7 +117,7 @@ export function Reviewer({ project, slug, dir }: {
     });
   };
   const { data, err, issues, review, at, setAt, hasMore, loadMore, loadingMore, grouped, onGrouped,
-          detailError, save } = usePaperReview({ project, slug, dir, run, focusFinding, folder });
+          detailError, save, readOnly } = usePaperReview({ project, slug, dir, run, focusFinding, folder });
   // A copy/paste paper gets "Add to website…" (AddDataToWebsite).
   const copyPaper = issues.some((i: Issue) => i.producer === "copy_paste");
 
@@ -445,24 +445,26 @@ export function Reviewer({ project, slug, dir }: {
                   style={{ display: "grid", gridTemplateColumns: "max-content max-content", gap: 8, justifyItems: "stretch" }}>
               <button style={{ gridRow: 1, gridColumn: 1 }} onClick={() => toggleDraft("email")} aria-pressed={draftOpen.email}
                       disabled={!draftsView.view && !draftsView.error}
-                      title="Draft one email to the journal's editors, with the authors in copy. You send it from your own mail program.">
-                Draft email
+                      title={readOnly ? "Show the email drafted for this paper, if there is one"
+                        : "Draft one email to the journal's editors, with the authors in copy. You send it from your own mail program."}>
+                {readOnly ? "View email draft" : "Draft email"}
               </button>
               <button style={{ gridRow: 3, gridColumn: 1 }} onClick={() => toggleDraft("pubpeer")} aria-pressed={draftOpen.pubpeer}
                       disabled={!draftsView.view && !draftsView.error}
-                      title="Draft a PubPeer comment. You paste and post it on PubPeer yourself.">
-                Draft PubPeer comment
+                      title={readOnly ? "Show the PubPeer comment drafted for this paper, if there is one"
+                        : "Draft a PubPeer comment. You paste and post it on PubPeer yourself."}>
+                {readOnly ? "View PubPeer draft" : "Draft PubPeer comment"}
               </button>
-              <button style={{ gridRow: 2, gridColumn: 1 }} onClick={writePubpeer} data-write-pubpeer
+              {!readOnly && <button style={{ gridRow: 2, gridColumn: 1 }} onClick={writePubpeer} data-write-pubpeer
                       disabled={writing || (!draftsView.view && !draftsView.error)}
                       title="Write a PubPeer comment yourself, without AI drafting: opens an empty comment that saves as you type. You paste and post it on PubPeer yourself.">
                 {writing ? "Opening…" : "Write PubPeer comment"}
-              </button>
-              {repoDir && publisher && <span style={{ gridRow: 1, gridColumn: 2, display: "grid" }}>
+              </button>}
+              {!readOnly && repoDir && publisher && <span style={{ gridRow: 1, gridColumn: 2, display: "grid" }}>
                 <MarkEmailSentButton open={markOpen === "email"} onToggle={() => toggleMark("email")} /></span>}
-              {repoDir && publisher && <span style={{ gridRow: 2, gridColumn: 2, display: "grid" }}>
+              {!readOnly && repoDir && publisher && <span style={{ gridRow: 2, gridColumn: 2, display: "grid" }}>
                 <MarkPubpeerDoneButton open={markOpen === "pubpeer"} onToggle={() => toggleMark("pubpeer")} /></span>}
-              {publisher && copyPaper && (
+              {publisher && copyPaper && !readOnly && (
                 <button type="button" style={{ gridRow: 4, gridColumn: 1 }} aria-pressed={dataWebsiteOpen}
                         onClick={() => setDataWebsiteOpen((o) => !o)}
                         title="Put this paper's copy-paste finding on the Observatory website: a one-line finding, optional text and images.">
@@ -481,7 +483,7 @@ export function Reviewer({ project, slug, dir }: {
             </div>
             {/* The verdict sits under the actions, above the repo card. */}
             <div className="paper-actions-row" style={{ marginTop: 8 }}>
-              <PaperVerdictButtons paper={review?.paper as PaperReviewState | undefined}
+              <PaperVerdictButtons paper={review?.paper as PaperReviewState | undefined} readOnly={readOnly}
                                    onVerdict={(v) => save({ decision: v, paper: { status: "complete", verdict: v } })} />
             </div>
             {/* The repo buttons, under the verdict and out of the summary box. */}
@@ -531,6 +533,7 @@ export function Reviewer({ project, slug, dir }: {
               jumpPrimary(issues[i]?.id);
             }}
             onSave={save}
+            readOnly={readOnly}
             locById={locById}
             onJump={jump}
             focusTargetId={focusTargetId}
@@ -576,7 +579,7 @@ export function Reviewer({ project, slug, dir }: {
             <SidePane key={kind} id={kind} rowRef={paneRowRef} hidden={!draftOpen[kind]}
                       label={kind === "email" ? "Resize the email draft pane" : "Resize the PubPeer comment pane"}>
               <DraftPane project={project} dir={String(repoDir)} kind={kind}
-                         view={draftsView.view} exclude={ruledOut}
+                         view={draftsView.view} exclude={ruledOut} readOnly={readOnly}
                          onView={draftsView.set} onClose={() => setDraftOpen((o) => ({ ...o, [kind]: false }))} />
             </SidePane>
           ))}

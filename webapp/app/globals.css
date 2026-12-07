@@ -786,3 +786,7 @@ table.sheet-whole thead th { position: sticky; top: 0; z-index: 2; background: v
 table.sheet-whole td.rowhead { position: sticky; left: 0; z-index: 1; }
 table.sheet-whole thead th:first-child { left: 0; z-index: 3; }
 table.sheet-whole td.pad, table.sheet-whole th.pad, table.sheet-whole tr.pad td { padding: 0; border: 0; }
+
+/* A view-only account's write controls (app/components/WriteLock.tsx): the
+   fieldset only disables what is inside it; it draws and lays out nothing. */
+fieldset.write-lock { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }

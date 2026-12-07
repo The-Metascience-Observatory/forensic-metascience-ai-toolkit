@@ -4,6 +4,7 @@ import useSWR, { mutate as mutateGlobal, type State, unstable_serialize, useSWRC
 
 import { readReviewer } from "../../../../ReviewerChip";
 import { errorMessage, getJson, postJson } from "@/lib/getJson";
+import { useMe } from "@/lib/useMe";
 import { GROUP_KEY, readGrouped } from "@/lib/findingGroups";
 import type { Article, Issue, ReviewState } from "@/lib/types/review";
 
@@ -66,6 +67,7 @@ export function usePaperReview({ project, slug, dir, run, focusFinding, folder =
   run: string | null; focusFinding: string | null; folder?: string | null;
 }) {
   const { cache, mutate: mutateCache } = useSWRConfig();
+  const { readOnly } = useMe();
   // One list from the top that grows by FINDINGS_PAGE as the reader scrolls
   // (infinite scroll); the service widens it to reach a linked `?finding=`.
   const [limit,setLimit]=useState(FINDINGS_PAGE);
@@ -215,6 +217,8 @@ export function usePaperReview({ project, slug, dir, run, focusFinding, folder =
 
   const paperDir = body?.paper?.dir, latestRun = body?.issues?.latest_run;
   const save = useCallback((patch: Record<string, unknown>) => {
+    // A view-only account: the controls are off, and so are the shortcuts.
+    if (readOnly) return;
     const reviewer = readReviewer();
     if (!reviewer) {
       alert("Set your name in the header first. Decisions are stamped with it.");
@@ -245,7 +249,7 @@ export function usePaperReview({ project, slug, dir, run, focusFinding, folder =
       setReviewState(saved.review); window.dispatchEvent(new Event("workbench-review"));
     };
     saveChain.current = saveChain.current.then(run, run);
-  }, [project, slug, dir, paperDir, latestRun, issues, at]);
+  }, [project, slug, dir, paperDir, latestRun, issues, at, readOnly]);
 
   // More to load when the service says the list continues past it.
   const hasMore = body?.issues?.pagination?.next_offset != null;
@@ -255,5 +259,5 @@ export function usePaperReview({ project, slug, dir, run, focusFinding, folder =
     setLimit((l) => Math.max(l, (body?.issues?.pagination?.limit ?? l)) + FINDINGS_PAGE);
   }, [hasMore, loadingMore, body?.issues?.pagination?.limit]);
 
-  return { data: data as PageData, err, issues: issues as PageIssue[], review, at, setAt, hasMore, loadMore, loadingMore, grouped, onGrouped, detailError, save };
+  return { data: data as PageData, err, issues: issues as PageIssue[], review, at, setAt, hasMore, loadMore, loadingMore, grouped, onGrouped, detailError, save, readOnly };
 }

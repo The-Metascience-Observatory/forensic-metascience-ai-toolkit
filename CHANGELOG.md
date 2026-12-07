@@ -9,6 +9,25 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-12-07 — webapp: a view-only user role
+
+- A third role, `viewer`, beside `admin` and `reviewer` (Users page:
+  "Viewer (view only)"). A viewer opens the projects ticked for them and reads
+  what a reviewer reads there: findings, verdicts, image items, existing email
+  and PubPeer drafts, the repository README.
+- The server refuses every change from a viewer (`lib/routeGuard.ts`): any
+  POST answers 403 "Your account is view-only", except the two that only read
+  a spreadsheet (`VIEWER_POSTS`). A POST route added later is closed to
+  viewers until it is listed there. This covers decisions, verdicts, notes,
+  drafts (including the paid drafting call), email and PubPeer marks, "viewed"
+  marks, README edits, video generation and the settings.
+- The pages switch the write controls off for a viewer (`WriteLock`, a
+  disabled fieldset): verdict and decision buttons are greyed, the bulk
+  false-positive bar, "Mark email sent", "Get emails", "Write PubPeer comment",
+  "Record a missed duplication" and "add to website" are not shown, the draft
+  panes show an existing draft without starting one, and the decision keys do
+  nothing.
+
 ## [Unreleased] — 2026-12-06 — an SD floor from a printed Min and Max; SPRITE finds large samples
 
 A new tool and a changed search: MINOR at the next release (results can change).

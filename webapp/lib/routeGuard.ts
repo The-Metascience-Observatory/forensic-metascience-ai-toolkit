@@ -1,6 +1,7 @@
 import "server-only";
 
 import { NOT_SET_UP, hostedMode, identity, mayOpenProject, signedInEmail } from "./auth.ts";
+import { mayWrite } from "./directory.ts";
 import { sourceView } from "./projectSources.ts";
 
 /** Access control for every API route, in one place.
@@ -14,6 +15,8 @@ import { sourceView } from "./projectSources.ts";
  *   - no verified email → 401; an email the directory does not list → 403;
  *   - a route marked `forbidden` → 403 for everyone; `admin` → 403 unless the
  *     directory says admin;
+ *   - a viewer (view-only account) → 403 on every POST except the reads in
+ *     `VIEWER_POSTS`; on GET a viewer is treated as a reviewer;
  *   - a project the reviewer is not assigned → 403; a project-scoped route
  *     with no project named → 400 for a reviewer (an admin may list across).
  * Both modes: a project that is not one of the configured sources
@@ -93,13 +96,24 @@ export const REVIEWER_ROUTES: ReadonlySet<string> = new Set([
   "GET /api/profile", "POST /api/profile",
 ]);
 
-export interface Policy { admin: boolean; forbidden: boolean }
+/** POST routes that only read, so a view-only account may call them. Every
+ *  other POST changes something (a decision, a note, a draft, a "viewed"
+ *  mark, a preference, a paid model call) and is refused for a viewer. A
+ *  POST route added later is closed to viewers until it is listed here. */
+export const VIEWER_POSTS: ReadonlySet<string> = new Set(["POST /api/sheet", "POST /api/sheet/xlsx"]);
+
+export const VIEW_ONLY = "Your account is view-only: it cannot make changes";
+
+export interface Policy { admin: boolean; forbidden: boolean; write: boolean }
 
 export function policyFor(req: Request, extra: { workbenchMethod?: string } = {}): Policy {
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = req.method.toUpperCase() === "HEAD" ? "GET" : req.method.toUpperCase();
-  const policy: Policy = { admin: !REVIEWER_ROUTES.has(`${method} ${path}`), forbidden: false };
+  const policy: Policy = {
+    admin: !REVIEWER_ROUTES.has(`${method} ${path}`), forbidden: false,
+    write: method !== "GET" && !VIEWER_POSTS.has(`${method} ${path}`),
+  };
   for (const rule of RULES) {
     if (rule.method !== method) continue;
     if (rule.prefix ? !(path + "/").startsWith(rule.path) : rule.path !== path) continue;
@@ -134,6 +148,7 @@ export async function guard(req: Request, need: Need = {}): Promise<Response | n
     if (!who) return json(403, NOT_SET_UP);
     if (policy.forbidden) return json(403, "Not available in hosted mode");
     if (policy.admin && who.role !== "admin") return json(403, "Admin only");
+    if (policy.write && !mayWrite(who)) return json(403, VIEW_ONLY);
     if (scoped && !project && who.role !== "admin") return json(400, "project required");
     if (project && !mayOpenProject(who, project)) return json(403, "You do not have access to this project");
   }

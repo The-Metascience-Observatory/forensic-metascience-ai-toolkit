@@ -199,9 +199,12 @@ test("identity: reviewer directory and roles", async () => {
     fs.writeFileSync(file, JSON.stringify({ papers_root: scratch }));
     assert.deepEqual(loadSettings().reviewers, []);
     assert.equal(identityFor("anyone@example.org", loadSettings().reviewers), null);
-    // Malformed entries are dropped, roles other than admin are reviewer.
-    saveSettings({ papers_root: scratch, known_reviewers: [], reviewers: [{ email: "x@example.org", role: "root" }, { name: "no email" }, "junk"] });
-    assert.deepEqual(loadSettings().reviewers, [{ email: "x@example.org", name: "x@example.org", role: "reviewer", projects: [] }]);
+    // Malformed entries are dropped, unknown roles are reviewer, and a viewer
+    // stays a viewer with its projects.
+    saveSettings({ papers_root: scratch, known_reviewers: [], reviewers: [{ email: "x@example.org", role: "root" }, { name: "no email" }, "junk",
+      { email: "v@example.org", name: "V", role: "viewer", projects: ["a"] }] });
+    assert.deepEqual(loadSettings().reviewers, [{ email: "x@example.org", name: "x@example.org", role: "reviewer", projects: [] },
+      { email: "v@example.org", name: "V", role: "viewer", projects: ["a"] }]);
   } finally {
     restore();
     fs.rmSync(scratch, { recursive: true, force: true });

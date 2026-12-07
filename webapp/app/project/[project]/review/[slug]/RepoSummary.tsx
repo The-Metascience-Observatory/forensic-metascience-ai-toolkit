@@ -160,6 +160,7 @@ type RepoProps = {
 /** The repo buttons: on every paper, greyed when there is no repo, so they
  *  never move. The review page draws them under the paper verdict. */
 export function RepoActions({ info, readmeOpen, onReadme, figuresOpen, onFigures, project, dir, onInfo }: RepoProps) {
+  const { readOnly } = useMe();
   if (!info) return null;
   const { repo } = info;
   const path = info.paper_path || "";
@@ -171,8 +172,8 @@ export function RepoActions({ info, readmeOpen, onReadme, figuresOpen, onFigures
       <div className="repo-actions" data-repo-actions>
           <button className="repo-readme-button" onClick={onReadme} aria-pressed={readmeOpen}
                   disabled={!repo || info.readme === null}
-                  title={!repo ? noRepo : info.readme === null ? "This repository has no README.md" : "Read or edit the repository's README beside the findings"}>
-            {readmeOpen ? "Hide README.md" : "View and edit README.md"}
+                  title={!repo ? noRepo : info.readme === null ? "This repository has no README.md" : readOnly ? "Read the repository's README beside the findings" : "Read or edit the repository's README beside the findings"}>
+            {readmeOpen ? "Hide README.md" : readOnly ? "View README.md" : "View and edit README.md"}
           </button>
           {onFigures && (() => {
             const n = info.figures?.length ?? 0;

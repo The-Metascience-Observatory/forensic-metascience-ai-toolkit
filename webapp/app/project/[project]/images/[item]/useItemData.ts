@@ -6,6 +6,7 @@ import { advanceTarget, decidedKey, DecisionOutbox, newEventId, type Ref } from 
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { readReviewer } from "@/app/ReviewerChip";
+import { useMe } from "@/lib/useMe";
 import {
   DEFAULT_FILTER, type Filter, type Item,
   itemHref, readFilter,
@@ -49,6 +50,7 @@ export function useItemData({ project, selection, itemId, router, note }: {
   const stale=!current && detail.loading && !!lastShown.current;
   const [, renderOutbox]=useState(0);
   useEffect(()=>outbox.subscribe(()=>renderOutbox(n=>n+1)),[]);
+  const { readOnly } = useMe();
   useEffect(() => {
     if (detail.item?.requested_item_id === itemId && detail.item.id !== itemId)
       router.replace(itemHref(project, detail.item.id, selection));
@@ -131,6 +133,7 @@ export function useItemData({ project, selection, itemId, router, note }: {
     if (current && nav && pendingAdvance.current === decidedKey(current)) advance(current);
   }, [nav, current, advance]);
   const decide: Decide = useCallback((decision: string, resolve = false, extra?: Record<string, unknown>, carryFrom?: string) => {
+    if (readOnly) return;  // a view-only account: buttons off, and so are the keys
     if (!current) { if (stale) setNotice("Still loading this item; the decision was not recorded."); return; }
     const item = current;
     const reviewer = readReviewer();
@@ -143,12 +146,12 @@ export function useItemData({ project, selection, itemId, router, note }: {
     }).catch(() => undefined);
     if (resolve) { setNotice("Resolution recorded."); return; }
     advance({ id: item.id, run_id: item.run_id });
-  }, [current, stale, note, project, selection, advance]);
+  }, [current, stale, note, project, selection, advance, readOnly]);
 
   return {
     detail, item, current, stale, filter,
     nav, navError, prev, next, nextUndecided, go,
-    carryOffers, outbox, decide,
+    carryOffers, outbox, decide, readOnly,
     err, setErr, notice, setNotice, saving, revealing, setRevealing, activeKey,
   };
 }

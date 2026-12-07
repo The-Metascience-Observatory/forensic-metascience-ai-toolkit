@@ -9,6 +9,18 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-12-07 — drafts: the greeting names the corresponding author
+
+- Email drafts greet the corresponding author by name: "Dear Frontiers in
+  Medicine Editorial Office, Frontiers Research Integrity, and author Hong
+  Chen," (several: "and authors A and B,"). The name comes from the article
+  XML (`paper_facts()["corresponding_names"]`: an author marked
+  `corresp="yes"` or pointing at the correspondence note, else the name the
+  note gives before the address). The drafter is given the names and told
+  the form, and a greeting that still ends "and authors," is completed
+  after it (`name_authors_in_greeting`). Papers with only a PDF keep
+  "and authors,". Drafts already saved are unchanged.
+
 ## [Unreleased] — 2026-12-07 — drafts: RNG-screen emails say so in the subject
 
 - An email drafted for a paper from an RNG screen (a paper folder with an

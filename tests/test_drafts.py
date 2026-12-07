@@ -146,6 +146,43 @@ class TestCitation:
         assert D.place_citation(f"Dear Editors,\n\n{s}\n\nRest", s) == f"Dear Editors,\n\n{s}\n\nRest"
 
 
+class TestCorrespondingAuthorInGreeting:
+    XML = ('<article><front><article-meta><contrib-group>'
+           '<contrib contrib-type="author"><name><surname>Huang</surname><given-names>Yuping</given-names></name></contrib>'
+           '<contrib contrib-type="author" corresp="yes"><name><surname>Chen</surname><given-names>Hong</given-names>'
+           '</name></contrib></contrib-group>'
+           '<contrib-group><contrib contrib-type="editor"><name><surname>Ed</surname><given-names>An</given-names>'
+           '</name></contrib></contrib-group></article-meta></front></article>')
+
+    def test_names_come_from_the_marked_author_not_the_contrib_group(self):
+        assert D.corresponding_names(self.XML, self.XML) == ["Hong Chen"]
+        xref = self.XML.replace(' corresp="yes"', "").replace("</given-names>\n", "") \
+            .replace("<given-names>Yuping</given-names></name>",
+                     '<given-names>Yuping</given-names></name><xref ref-type="corresp" rid="c1"/>')
+        assert D.corresponding_names(xref, xref) == ["Yuping Huang"]
+
+    def test_a_correspondence_note_gives_the_name_before_the_address(self):
+        note = '<corresp id="c1">*Correspondence: Hong Chen, <email>h@x.cn</email></corresp>'
+        assert D.corresponding_names("", note) == ["Hong Chen"]
+        note = '<corresp><bold>Correspondence:</bold> Luc\u00eda Garc\u00eda (<email>l@x.es</email>)</corresp>'
+        assert D.corresponding_names("", note) == ["Luc\u00eda Garc\u00eda"]
+
+    def test_the_greeting_names_the_author(self):
+        g = "Dear Frontiers in Medicine Editorial Office, Frontiers Research Integrity, and authors,\n\nI am"
+        assert D.name_authors_in_greeting(g, ["Hong Chen"]).split("\n")[0] == \
+            "Dear Frontiers in Medicine Editorial Office, Frontiers Research Integrity, and author Hong Chen,"
+        assert D.name_authors_in_greeting("Dear PeerJ editors and authors,", ["A B", "C D"]) == \
+            "Dear PeerJ editors and authors A B and C D,"
+        assert D.name_authors_in_greeting(g, []) == g
+        named = "Dear PeerJ editors and author Hong Chen,\n\nText"
+        assert D.name_authors_in_greeting(named, ["Hong Chen"]) == named
+
+    def test_the_prompt_lists_the_corresponding_authors(self):
+        facts = {"title": "T", "corresponding_names": ["Hong Chen"]}
+        prompt = D.draft_prompt("email", facts, [], [], "Dan", None, "triage", "", "")
+        assert "CORRESPONDING AUTHORS (name them in the greeting): Hong Chen" in prompt
+
+
 class TestSubjectAndFooter:
     def test_subject_always_starts_question_about(self):
         f = {"title": "A trial"}
@@ -546,10 +583,12 @@ class TestApiOnly:
         assert err is None and via == "claude CLI (no API key)"
 
 
-def test_the_greeting_rule_drops_and_authors_when_every_author_is_named():
+def test_the_greeting_rule_names_the_corresponding_author_after_author():
+    # Dan, 2026-12-07: "... Frontiers Research Integrity, and author Hong Chen,".
     rule = " ".join(D._SYSTEM["email"].split())
-    assert 'Add "and authors" only for authors in copy you have not named' in rule
-    assert '"Dear Science Advances Editorial Office, Wenru Su, and Yehong Zhuo,"' in rule
+    assert '"Dear Frontiers in Medicine Editorial Office, Frontiers Research Integrity, and author Hong Chen,"' in rule
+    assert '"Dear Science Advances Editorial Office and authors Wenru Su and Yehong Zhuo,"' in rule
+    assert 'Only when no name is given: "..., and authors,"' in rule
 
 
 # ------------------------------------------------------------ seed 42 note

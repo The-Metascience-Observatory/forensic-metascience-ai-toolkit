@@ -252,7 +252,7 @@ def paper_facts(paper_dir: Path) -> dict:
         "year": meta.get("year"),
         "issns": [], "publisher": "", "handling_editor": "",
         "volume": str(meta.get("volume") or ""), "pages": str(meta.get("pages") or "").replace("-", "\u2013"),
-        "xml_emails": [], "corresponding": [],
+        "xml_emails": [], "corresponding": [], "corresponding_names": [],
     }
     # The title is plain text everywhere (subject, prompt); its italics and
     # sub/superscripts are kept only in `title_html`, for the citation.
@@ -304,7 +304,63 @@ def paper_facts(paper_dir: Path) -> dict:
     for c in re.findall(r"<corresp\b[^>]*>(.*?)</corresp>", xml, re.S):
         corr += re.findall(r"<email\b[^>]*>(.*?)</email>", c, re.S)
     facts["corresponding"] = list(dict.fromkeys(_strip(e).lower() for e in corr))
+    facts["corresponding_names"] = corresponding_names(am or xml, xml)
     return facts
+
+
+def _contrib_name(contrib: str) -> str:
+    given = re.search(r"<given-names\b[^>]*>(.*?)</given-names>", contrib, re.S)
+    surname = re.search(r"<surname\b[^>]*>(.*?)</surname>", contrib, re.S)
+    return " ".join(_strip(x.group(1)) for x in (given, surname) if x and _strip(x.group(1)))
+
+
+def corresponding_names(article_meta: str, xml: str) -> list[str]:
+    """The corresponding authors' names, for the greeting ("and author Hong
+    Chen"): authors marked `corresp="yes"` or pointing at a `<corresp>` note;
+    failing those, the names a "Correspondence: Hong Chen, <email>" note
+    gives before each address."""
+    names = []
+    # `<contrib` followed by a space or ">": never `<contrib-group>`.
+    for c in re.findall(r"<contrib(?=[\s>])[^>]*>.*?</contrib>", article_meta, re.S):
+        head = c[:c.find(">") + 1]
+        if 'contrib-type="editor"' in head:
+            continue
+        if 'corresp="yes"' in head or re.search(r'<xref\b[^>]*ref-type="corresp"', c):
+            name = _contrib_name(c)
+            if name:
+                names.append(name)
+    if not names:
+        for note in re.findall(r"<corresp\b[^>]*>(.*?)</corresp>", xml, re.S):
+            for before in re.findall(r"([^<>;]*?)<email\b", note, re.S):
+                t = _strip(before)
+                t = re.sub(r"^.*?(correspondence|corresponding authors?)\s*:?\s*", "", t, flags=re.I)
+                t = re.sub(r"^\W+|[\s,;:(]+$", "", t).strip()
+                # A name only: two to four words of letters, no affiliation.
+                if re.fullmatch(r"[^\W\d_][\w.'\-]*(?: [^\W\d_][\w.'\-]*){1,3}", t):
+                    names.append(t)
+    return list(dict.fromkeys(names))
+
+
+def author_greeting(names: list[str]) -> str:
+    """"author Hong Chen" or "authors Wenru Su and Yehong Zhuo"."""
+    if len(names) == 1:
+        return f"author {names[0]}"
+    return "authors " + (", ".join(names[:-1]) + f", and {names[-1]}" if len(names) > 2
+                         else " and ".join(names))
+
+
+def name_authors_in_greeting(body: str, names: list[str]) -> str:
+    """A greeting that ends "and authors," names the corresponding authors
+    when the paper gives their names (Dan, 2026-12-07): "Dear Frontiers in
+    Medicine Editorial Office, Frontiers Research Integrity, and author Hong
+    Chen,". A greeting that already names one of them is left alone."""
+    if not names:
+        return body
+    first, sep, rest = body.partition("\n")
+    if not re.match(r"\s*dear\b", first, re.I) or any(n.lower() in first.lower() for n in names):
+        return body
+    fixed = re.sub(r"\bauthors\s*,\s*$", author_greeting(names) + ",", first.rstrip())
+    return fixed + sep + rest
 
 
 #: Title markup kept in the HTML citation (italic species names, H<sub>2</sub>O).
@@ -940,14 +996,13 @@ Rules, non-negotiable:
   this matter, and the authors to clarify how these values were obtained
   and to share any relevant raw data and code behind these figures." (say
   "tables" or "figures and tables" instead of "figures" when that fits).
-- Greet the editors (by name when given) and the authors (the corresponding
-  author by name when known) in ONE greeting line with "Dear" said once, at
-  the start, e.g. "Dear Professor Hermens, Bern Open Publishing editors, and
-  authors," -- never repeat "dear" ("dear editors, and dear authors").
-  Add "and authors" only for authors in copy you have not named: when you
-  name every author in CC, end with the last name, e.g. "Dear Science
-  Advances Editorial Office, Wenru Su, and Yehong Zhuo," (two authors in CC,
-  both named) -- never "..., and Yehong Zhuo, and authors,".
+- Greet the editors (by name when given) and the authors in ONE greeting
+  line with "Dear" said once, at the start -- never repeat "dear" ("dear
+  editors, and dear authors"). Name the CORRESPONDING AUTHORS given, after
+  "author" (one) or "authors" (several), e.g. "Dear Frontiers in Medicine
+  Editorial Office, Frontiers Research Integrity, and author Hong Chen," or
+  "Dear Science Advances Editorial Office and authors Wenru Su and Yehong
+  Zhuo,". Only when no name is given: "..., and authors,".
 - END with the paragraph asking the editors and authors. Write NO sentence
   about where the code is, no plan to post, no closing ("Best regards") and
   no signature: a fixed closing with all of these is added after your text.
@@ -1020,10 +1075,11 @@ Rules, non-negotiable:
   duplication (rules below); and this request: "I ask the editors to
   assess this matter, and the authors to clarify how these figures were
   prepared and to share the original, unprocessed images."
-- Greet the editors (by name when given) and the authors (the corresponding
-  author by name when known) in ONE greeting line with "Dear" said once,
-  e.g. "Dear Professor Hermens, Bern Open Publishing editors, and
-  authors,". Add "and authors" only for authors in copy you have not named.
+- Greet the editors (by name when given) and the authors in ONE greeting
+  line with "Dear" said once. Name the CORRESPONDING AUTHORS given, after
+  "author" (one) or "authors" (several), e.g. "Dear Professor Hermens, Bern
+  Open Publishing editors, and author Hong Chen,". Only when no name is
+  given: "..., and authors,".
 - Write NO closing, no "Best regards" and no signature: a fixed closing is
   added after your text.
 - Plain text, no markdown.
@@ -1104,9 +1160,10 @@ Rules, non-negotiable:
 - Greet the editors and the authors in ONE greeting line with "Dear" said
   once. Name an editor only when TO gives a person; an office or mailbox
   (Editorial Support, Editorial Office) is "<Journal> editors". Name the
-  corresponding authors when known, e.g. "Dear PeerJ editors and authors
-  Fenglan Zhang and Xiumei Huang,"; otherwise "Dear PeerJ editors and
-  authors,".
+  CORRESPONDING AUTHORS given, after "author" (one) or "authors" (several),
+  e.g. "Dear PeerJ editors and author Fenglan Zhang," or "Dear PeerJ editors
+  and authors Fenglan Zhang and Xiumei Huang,"; only when no name is given,
+  "Dear PeerJ editors and authors,".
 - Write NO closing, no "Best regards" and no signature: a fixed closing is
   added after your text.
 - Plain text, no markdown.
@@ -1164,6 +1221,8 @@ def draft_prompt(kind: str, facts: dict, to: list[dict], cc: list[str], who: str
             "TO (editors): " + ("; ".join(f"{c.get('name') or '?'} ({c.get('role')})" for c in to) or "the editors"),
             "CC (authors): " + (", ".join(cc) or "none found")
             + (f"; corresponding: {', '.join(facts.get('corresponding') or [])}" if facts.get("corresponding") else ""),
+            "CORRESPONDING AUTHORS (name them in the greeting): "
+            + (", ".join(facts.get("corresponding_names") or []) or "no name known"),
             f"OPENING SENTENCE (verbatim, its own paragraph after the greeting): {citation(facts).get('plain', '')}",
         ]
     elif not (image or copy):  # an image or copy-paste comment mentions no code
@@ -1561,7 +1620,8 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         foot_plain = [str(x) for x in foot.get("plain") or []]
         body = str(out.get("body") or "").strip()
         if kind == "email":
-            body = add_seed42_note(place_citation(strip_closing(body), cite.get("plain", ""))) + "\n\n" \
+            body = add_seed42_note(place_citation(name_authors_in_greeting(
+                strip_closing(body), facts.get("corresponding_names") or []), cite.get("plain", ""))) + "\n\n" \
                 + email_closing("" if (image or copy) else repo_url, who, foot_plain, sign,
                                 image=bool(image), copy=bool(copy))
         draft = {

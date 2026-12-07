@@ -16,8 +16,11 @@ import { citationFrom, normalisePubpeerUrl, type WebsiteCitation } from "@/lib/w
 import { websiteImageInfo } from "@/lib/imageSize";
 import { publishedEntryResponse, publishedImageResponse } from "@/lib/publishedWebsite";
 
-/** The website card copy-paste findings go on (`findings_publisher.data_finding.PROJECT`). */
-const DATA_PROJECT = "europepmc-supplementary-files-scan";
+import { COPYPASTE_CARD, websiteCards } from "@/lib/websiteCards";
+
+/** The website card copy-paste findings go on (`findings_publisher.data_finding.PROJECT`).
+ *  An RNG screen's papers go on its RNG cards instead (lib/websiteCards.ts). */
+const DATA_PROJECT = COPYPASTE_CARD;
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +47,8 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   if (params.has("entry")) {
     const scoped = await guard(req, { project: params.get("project") || "" }); if (scoped) return scoped;
-    return publishedEntryResponse(params.get("project") || "", params.get("entry") || "", [DATA_PROJECT]);
+    const project = params.get("project") || "";
+    return publishedEntryResponse(project, params.get("entry") || "", websiteCards(project));
   }
   if (params.has("image")) return publishedImageResponse(params.get("image") || "");
   if (!publisherDir()) return NextResponse.json({ exported: [], enabled: false });
@@ -82,11 +86,18 @@ export async function POST(req: Request) {
   const details = field("details").replace(/\r\n?/g, "\n");
   const submitted = field("submitted");
   const displayFrom = field("displayFrom");
+  // Who wrote the finding's text: "Written by <name>." on the website card (Dan, 2026-12-07).
+  const writtenBy = field("writtenBy").replace(/\s+/g, " ").slice(0, 80);
   const rawUrl = field("pubpeerUrl");
   const pubpeerUrl = rawUrl ? normalisePubpeerUrl(rawUrl) : null;
   const images = form.getAll("image");
   const captions = form.getAll("caption").map(c => typeof c === "string" ? c.trim() : "");
   if (!project || !dir) return fail("project and dir required");
+  // The website card: one this review project may add to; empty means "the card that already
+  // has the paper, else the first" (the publisher picks).
+  const cards = websiteCards(project);
+  const card = field("websiteProject");
+  if (card && !cards.includes(card)) return fail(`Papers of ${project} cannot be added to the website card "${card}".`);
   const scoped = await guard(req, { project }); if (scoped) return scoped;
   if (!publisherDir()) return fail(NO_PUBLISHER, 404);
   if (rawUrl && !pubpeerUrl) return fail("That is not a PubPeer publication link (https://pubpeer.com/publications/…).");
@@ -134,16 +145,17 @@ export async function POST(req: Request) {
   const who = (identity(req)?.name || field("reviewer")).replace(/[\r\n]+/g, " ").slice(0, 80);
   const replace = field("replace");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "add-data-finding-"));
-  let out: { id?: string; doi?: string; page?: string; images?: string[]; display_from?: string | null; replaced?: boolean; exists?: string;
+  let out: { id?: string; doi?: string; project?: string; page?: string; images?: string[]; display_from?: string | null; replaced?: boolean; exists?: string;
     refused?: string; error?: string; snapshot_error?: string };
   try {
     const entryPath = path.join(tmp, "entry.json");
     const files = pngs.map((p, i) => { const f = path.join(tmp, `image-${i + 1}.${p.ext}`); fs.writeFileSync(f, p.bytes); return f; });
     fs.writeFileSync(entryPath, JSON.stringify({ doi, citation, summary, details_md: details || null,
-      pubpeerUrl, submitted, display_from: displayFrom || null,
+      pubpeerUrl, submitted, display_from: displayFrom || null, written_by: writtenBy || null,
       images: pngs.map(p => ({ width: p.width, height: p.height, caption: p.caption || null,
-        alt: p.caption || "Spreadsheet view with the duplicated values highlighted." })) }));
-    out = await publisherJson("data_finding", ["add", entryPath, ...files, "--who", who,
+        // No caption: the publisher's default description for the card.
+        alt: p.caption || null })) }));
+    out = await publisherJson("data_finding", ["add", entryPath, ...files, "--who", who, "--project", card || cards.join(","),
       ...(replace ? ["--replace", replace] : [])], { timeoutMs: 180_000 }) as typeof out;
   } catch (e) { return fail(`Adding to the website failed: ${errMsg(e)}`, 500); }
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
@@ -154,7 +166,7 @@ export async function POST(req: Request) {
   if (out?.refused) return fail(out.refused);
   if (!out?.id) return fail(out?.error || "The findings publisher gave no answer.", 500);
   return NextResponse.json({
-    id: out.id, doi, website: websiteDir(), page: out.page, images: out.images, displayFrom: out.display_from ?? null,
+    id: out.id, doi, card: out.project ?? null, website: websiteDir(), page: out.page, images: out.images, displayFrom: out.display_from ?? null,
     ...(out.replaced ? { replaced: true } : {}), ...(marker ? { embargoOverridden: marker } : {}),
     ...(out.snapshot_error ? { snapshotError: out.snapshot_error } : {}),
   });

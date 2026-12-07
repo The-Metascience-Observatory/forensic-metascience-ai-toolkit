@@ -6,6 +6,7 @@ import { emailSentKey } from "@/app/project/[project]/review/[slug]/MarkEmailSen
 import type { Item } from "@/app/images/lib";
 import { PasteImages, WriteUpEditor, figureBlock, imageFileToPng, textBlock, useWriteUp, type Block } from "@/app/components/WriteUpBlocks";
 import type { PublishedEntry } from "@/lib/publishedEntry";
+import { useMe } from "@/lib/useMe";
 import { WEBSITE_IMAGE_PROJECTS, defaultWebsiteImageProject, isoDate, normalisePubpeerUrl } from "@/lib/websiteFinding";
 
 export { imageFileToPng };
@@ -31,6 +32,10 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
   // Image findings go up with no embargo by default: shown from today (Dan,
   // 2026-12-04). A later date can still be picked.
   const [showFrom, setShowFrom] = useState(() => isoDate());
+  // "Written by" on the website card: the signed-in person unless changed (Dan, 2026-12-07).
+  const { me } = useMe();
+  const [writtenBy, setWrittenBy] = useState<string | null>(null);
+  const writer = writtenBy ?? me?.name ?? "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<WebsiteResult | null>(null);
@@ -85,7 +90,7 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
       setUpload(new File([fig], `published-figure.${fig.type === "image/gif" ? "gif" : "png"}`, { type: fig.type }));
       setImageSource("upload");
       w.setBlocks(blocks);
-      setUrl(e.pubpeerUrl || ""); setSummary(e.comment || "");
+      setUrl(e.pubpeerUrl || ""); setSummary(e.comment || ""); setWrittenBy(e.writtenBy || "");
       if (e.submitted) setDate(e.submitted);
       if (e.displayFrom) setShowFrom(e.displayFrom);
       if (WEBSITE_IMAGE_PROJECTS.some((p) => p.slug === e.project)) setWebsiteProject(e.project);
@@ -102,6 +107,7 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
       const form = new FormData();
       form.set("project", project); form.set("dir", dir); form.set("websiteProject", websiteProject);
       form.set("pubpeerUrl", url); form.set("summary", summary); form.set("submitted", date); form.set("displayFrom", showFrom);
+      form.set("writtenBy", writer.trim());
       form.set("alt", `Annotated ${labels || "figure"} with the matching regions outlined.`);
       // Every image in write-up order; `figure` says which one is the summary figure.
       for (const [i, p] of w.pictures.entries()) {
@@ -200,6 +206,10 @@ export function AddToWebsite({ project, item, exportBlob, onClose }: {
                            ? <img src={uploadPreview} alt="the uploaded figure" style={{ width: 160, maxHeight: 120, objectFit: "contain", background: "#fff", border: "1px solid var(--line)" }} />
                            : <span className="muted" style={{ width: 160 }}>(no image uploaded yet)</span>)
                        : <span className="muted" style={{ width: 160, border: "1px solid var(--line)", padding: 6, textAlign: "center" }}>summary figure, as shown now</span>} />
+      <label style={{ display: "flex", gap: 6, alignItems: "center" }}>Written by
+        <input value={writer} onChange={(e) => setWrittenBy(e.target.value)} placeholder="who wrote this finding's text"
+               aria-label="written by" style={{ flex: 1, minWidth: 200 }} />
+      </label>
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}>submitted
         <input type="date" value={date} onChange={e => setDate(e.target.value)} />
       </label>

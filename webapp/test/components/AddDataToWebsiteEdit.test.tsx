@@ -4,6 +4,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 
+// The signed-in person, who prefills "Written by" (without it the form would fetch /api/me first).
+vi.mock("@/lib/useMe", () => ({ useMe: () => ({ me: { name: "Test Writer" }, isAdmin: true }) }));
+
 import { AddDataToWebsite } from "@/app/project/[project]/review/[slug]/AddDataToWebsite";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -38,4 +41,37 @@ test("loads the copy-paste entry by its folder and replaces it, image unchanged"
   expect(form.get("details")).toBe("In the Figure 7 sheet:\n\n[[image 1]]");
   expect([...new Uint8Array(await (form.get("image") as Blob).arrayBuffer())]).toEqual([...PNG]);
   expect(form.get("caption")).toBe("Figure 7 sheet");
+});
+
+test("an RNG screen paper: the card picker, sent as websiteProject", async () => {
+  const user = userEvent.setup();
+  const fetchMock = vi.fn(async (_u: string, init?: RequestInit) => {
+    if (init?.method === "POST") return new Response(JSON.stringify({ id: "x", card: "europepmc-tables-rng", website: "w", page: "p" }));
+    return new Response(JSON.stringify({ exported: [], enabled: true }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<AddDataToWebsite project="rng_europepmc_screen" dir="10.1021--x" onClose={() => {}} />);
+  const picker = screen.getByRole("combobox", { name: "website card" });
+  await user.selectOptions(picker, "europepmc-tables-rng");
+  await user.type(screen.getByPlaceholderText(/NumPy draws/), "All values match seed 42.");
+  await user.click(screen.getByRole("button", { name: /add to website/i }));
+  await screen.findByText("RNG: Europe PMC article tables");
+  const form = (fetchMock.mock.calls.find(([, i]) => (i as RequestInit | undefined)?.method === "POST")![1] as RequestInit).body as FormData;
+  expect(form.get("websiteProject")).toBe("europepmc-tables-rng");
+  expect(form.get("project")).toBe("rng_europepmc_screen");
+});
+
+test("the PDF screen has one card: no picker", () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("{}")));
+  render(<AddDataToWebsite project="rng_europepmc_screen_pdfs" dir="10.1021--x" onClose={() => {}} />);
+  expect(screen.queryByRole("combobox", { name: "website card" })).toBeNull();
+});
+
+test("RNG pages have no spreadsheet capture; copy-paste pages do", () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("{}")));
+  const { unmount } = render(<AddDataToWebsite project="rng_europepmc_screen" dir="10.1021--x" onClose={() => {}} />);
+  expect(screen.queryByRole("button", { name: "the spreadsheet as on screen" })).toBeNull();
+  unmount();
+  render(<AddDataToWebsite project="copypaste_pilot" dir="PMC1" onClose={() => {}} />);
+  expect(screen.getByRole("button", { name: "the spreadsheet as on screen" })).toBeTruthy();
 });

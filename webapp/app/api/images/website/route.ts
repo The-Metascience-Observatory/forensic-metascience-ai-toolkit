@@ -92,6 +92,8 @@ export async function POST(req: Request) {
   const alt = field("alt") || "Annotated comparison with the matching regions outlined.";
   const submitted = field("submitted");
   const displayFrom = field("displayFrom");
+  // Who wrote the finding's text: "Written by <name>." on the website card (Dan, 2026-12-07).
+  const writtenBy = field("writtenBy").replace(/\s+/g, " ").slice(0, 80);
   const pubpeerUrl = normalisePubpeerUrl(field("pubpeerUrl"));
   // The images in write-up order (the summary figure among them, at `figure`), each with a
   // caption, and the write-up text placing them with `[[image N]]` lines.
@@ -163,7 +165,7 @@ export async function POST(req: Request) {
       const at = path.join(tmp, `image-${i + 1}.${p.ext}`); fs.writeFileSync(at, p.bytes); return at;
     });
     fs.writeFileSync(entryPath, JSON.stringify({ doi, citation, pubpeerUrl, submitted, summary, display_from: displayFrom || null,
-      project: websiteProject, details_md: details || null,
+      project: websiteProject, details_md: details || null, written_by: writtenBy || null,
       images: pngs.map((p, i) => ({ width: p.width, height: p.height, alt: i === figure ? alt : EXTRA_ALT,
         ...(captions[i] ? { caption: captions[i] } : {}) })) }));
     out = await publisherJson("image_finding", ["add", entryPath, ...pngPaths, "--who", who,

@@ -5,6 +5,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 
+// The signed-in person, who prefills "Written by" (without it the form would fetch /api/me first).
+vi.mock("@/lib/useMe", () => ({ useMe: () => ({ me: { name: "Test Writer" }, isAdmin: true }) }));
+
 import { AddToWebsite } from "@/app/project/[project]/images/[item]/summary/AddToWebsiteForm";
 
 const item = { id: "i1", run_id: "r1", paper: { dir: "10.1/x" }, papers: [],

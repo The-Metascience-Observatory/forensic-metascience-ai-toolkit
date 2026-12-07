@@ -342,7 +342,7 @@ for these issues (`SpreadsheetPane.tsx` → `WholeSheet.tsx`):
 ## Website publishing (optional)
 
 Some buttons feed the Metascience Observatory's findings website: "add to
-website" on an image finding, "Add to website…" on a copy/paste paper, and
+website" on an image finding, "Add to website…" on a copy/paste or RNG screen paper, and
 "Mark email sent" / "Mark PubPeer done" on a paper's review page and on an
 image finding's page, beside "Draft email" (plus recording a draft marked
 sent). The marks are keyed by the paper's DOI, so they show on that paper's
@@ -375,6 +375,21 @@ rows and columns in view drawn to a PNG, colours and ring included:
 `sheetCapture` in `WholeSheet.tsx`), an upload or a paste (Ctrl+V). The route
 hands them to `findings_publisher.data_finding`, the website's
 `europepmc-supplementary-files-scan` project.
+
+The same button and form are on every paper of the two RNG screen projects
+(Dan, 2026-12-07), whatever the paper's findings. Which website card a review
+project's papers go on is in `lib/websiteCards.ts`, and must match
+`data_finding.PROJECTS` in the website repo:
+
+| Review project | Website card(s) |
+|---|---|
+| a copy/paste project | `europepmc-supplementary-files-scan` |
+| `rng_europepmc_screen` | `europepmc-supplements-rng`, `europepmc-tables-rng` |
+| `rng_europepmc_screen_pdfs` | `europepmc-pdfs-rng` |
+
+Where there are two cards the form has a "Website card" picker. Left on its
+default, the publisher puts the paper on the card that already has it, else the
+first. The route refuses a card that is not in the project's list.
 
 Both "Add to website" forms have a **Publish date**, a week
 ahead by default. The paper is recorded and written into the site snapshot at

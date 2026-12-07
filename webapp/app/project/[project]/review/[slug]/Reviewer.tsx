@@ -41,6 +41,7 @@ import { useReviewKeys } from "./useReviewKeys";
 import { useRepo } from "@/lib/useRepo";
 import { usePublisher } from "@/lib/usePublisher";
 import { AddDataToWebsite } from "./AddDataToWebsite";
+import { rngCards } from "@/lib/websiteCards";
 import { useDrafts, type DraftKind, type DraftsView } from "@/lib/useDrafts";
 
 // The findings/source split is a standing preference (localStorage), unlike
@@ -118,8 +119,11 @@ export function Reviewer({ project, slug, dir }: {
   };
   const { data, err, issues, review, at, setAt, hasMore, loadMore, loadingMore, grouped, onGrouped,
           detailError, save, readOnly } = usePaperReview({ project, slug, dir, run, focusFinding, folder });
-  // A copy/paste paper gets "Add to website…" (AddDataToWebsite).
+  // A copy/paste paper, and every paper of an RNG screen project, gets "Add to website…"
+  // (AddDataToWebsite; the website card it adds to: lib/websiteCards.ts).
+  const rngPaper = rngCards(project).length > 0;
   const copyPaper = issues.some((i: Issue) => i.producer === "copy_paste");
+  const dataPaper = copyPaper || rngPaper;
 
   // A fresh page read (same keys as the paper fetch in `usePaperReview`)
   // starts with no jump and on the reviewer's own surface.
@@ -464,10 +468,10 @@ export function Reviewer({ project, slug, dir }: {
                 <MarkEmailSentButton open={markOpen === "email"} onToggle={() => toggleMark("email")} /></span>}
               {!readOnly && repoDir && publisher && <span style={{ gridRow: 2, gridColumn: 2, display: "grid" }}>
                 <MarkPubpeerDoneButton open={markOpen === "pubpeer"} onToggle={() => toggleMark("pubpeer")} /></span>}
-              {publisher && copyPaper && !readOnly && (
+              {publisher && dataPaper && !readOnly && (
                 <button type="button" style={{ gridRow: 4, gridColumn: 1 }} aria-pressed={dataWebsiteOpen}
                         onClick={() => setDataWebsiteOpen((o) => !o)}
-                        title="Put this paper's copy-paste finding on the Observatory website: a one-line finding, optional text and images.">
+                        title={`Put this paper's ${rngPaper ? "random-number-generator" : "copy-paste"} finding on the Observatory website: a one-line finding, optional text and images.`}>
                   Add to website…
                 </button>
               )}
@@ -475,7 +479,7 @@ export function Reviewer({ project, slug, dir }: {
               {writeErr && <p role="alert" style={{ flexBasis: "100%", margin: 0, fontSize: 12, color: "var(--sev-impossible)" }}>{writeErr}</p>}
               {repoDir && publisher && <EmailSentPanel project={project} dir={String(repoDir)} open={markOpen !== null}
                                           mode={markOpen || "email"} onClose={() => setMarkOpen(null)} />}
-              {publisher && copyPaper && dataWebsiteOpen && (
+              {publisher && dataPaper && dataWebsiteOpen && (
                 <div style={{ flexBasis: "100%", marginTop: 8 }}>
                   <AddDataToWebsite project={project} dir={String(paper.dir)} onClose={() => setDataWebsiteOpen(false)} />
                 </div>

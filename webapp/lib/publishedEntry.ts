@@ -26,6 +26,8 @@ export type PublishedEntry = {
   id: string; project: string; pubpeerUrl: string; submitted: string; displayFrom: string;
   /** The day a person reviewed it (the copy-paste form's "reviewed on"). */
   reviewed: string;
+  /** Who wrote the finding's text ("Written by" on the card); "" when not recorded. */
+  writtenBy: string;
   /** The PubPeer comment (the page's one line). */
   comment: string;
   /** The write-up in order, images by index into `images`. */
@@ -73,6 +75,6 @@ export function entryForEdit(page: Json, projects: string[] = []): PublishedEntr
   return {
     id: str(page.id), project: str(entry.project),
     pubpeerUrl: str(post?.url), submitted: str(post?.date), displayFrom: str(entry.display_from), reviewed: str(review?.date),
-    comment: str(entry.one_line), blocks, images, figure,
+    comment: str(entry.one_line), writtenBy: str(entry.written_by), blocks, images, figure,
   };
 }

@@ -4,26 +4,37 @@ import { useState } from "react";
 import { mutate } from "swr";
 import { PasteImages, WriteUpEditor, serialiseBlocks, textBlock, useWriteUp, type Block } from "@/app/components/WriteUpBlocks";
 import type { PublishedEntry } from "@/lib/publishedEntry";
+import { useMe } from "@/lib/useMe";
 import { isoDate, normalisePubpeerUrl } from "@/lib/websiteFinding";
+import { CARD_LABELS, rngCards, websiteCards } from "@/lib/websiteCards";
 import { sheetCapture } from "./WholeSheet";
 
-type Result = { id: string; website: string; page: string; displayFrom?: string | null; replaced?: boolean; embargoOverridden?: string; snapshotError?: string };
+type Result = { id: string; card?: string | null; website: string; page: string; displayFrom?: string | null; replaced?: boolean; embargoOverridden?: string; snapshotError?: string };
 
 export { serialiseBlocks };
 
-/** "Add to website" for a copy-paste paper: a one-line finding, then the
+/** "Add to website" for a copy-paste or RNG-screen paper (the card it goes on:
+ *  lib/websiteCards.ts): a one-line finding, then the
  *  write-up as a sequence of blocks (Markdown text and pictures in any order:
  *  text, image, text, image, ...; pictures are the spreadsheet as it is on
  *  screen, uploaded or pasted files, each with a caption), and an optional
  *  PubPeer link. Sent to
  *  the Observatory website's findings publisher (`/api/copypaste/website`). */
 export function AddDataToWebsite({ project, dir, onClose }: { project: string; dir: string; onClose: () => void }) {
+  const cards = websiteCards(project);
+  const rng = rngCards(project).length > 0;
+  // The website card; "" = the one that already has this paper, else the first (publisher's choice).
+  const [card, setCard] = useState(cards.length > 1 ? "" : cards[0]);
   const [summary, setSummary] = useState("");
   const [url, setUrl] = useState("");
   const [date, setDate] = useState(isoDate());
   // The day the paper first shows on the website; committed before then, but left out of
   // the pages until that day. A week from today unless changed.
   const [showFrom, setShowFrom] = useState(() => isoDate(new Date(Date.now() + 7 * 86_400_000)));
+  // "Written by" on the website card: the signed-in person unless changed (Dan, 2026-12-07).
+  const { me } = useMe();
+  const [writtenBy, setWrittenBy] = useState<string | null>(null);
+  const writer = writtenBy ?? me?.name ?? "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Result | null>(null);
@@ -68,10 +79,11 @@ export function AddDataToWebsite({ project, dir, onClose }: { project: string; d
       });
       if (!blocks.some((b) => b.kind === "text")) blocks.push(textBlock());
       w.setBlocks(blocks);
-      setSummary(e.comment || ""); setUrl(e.pubpeerUrl || "");
+      setSummary(e.comment || ""); setUrl(e.pubpeerUrl || ""); setWrittenBy(e.writtenBy || "");
       if (e.reviewed || e.submitted) setDate(e.reviewed || e.submitted);
       if (e.displayFrom) setShowFrom(e.displayFrom);
       setReplaceId(e.id); setExisting(null);
+      if (cards.length > 1 && cards.includes(e.project)) setCard(e.project);
       setLoadNote(`Loaded the website's entry ${e.id}: ${e.images.length} image(s) and the write-up. Change what you need, then "replace on website".`
         + (e.pubpeerUrl ? "" : " It has no PubPeer link: add one below if there is one."));
     } catch (err) { setError(String(err instanceof Error ? err.message : err)); }
@@ -82,9 +94,10 @@ export function AddDataToWebsite({ project, dir, onClose }: { project: string; d
     setBusy(true); setError(null);
     try {
       const form = new FormData();
-      form.set("project", project); form.set("dir", dir);
+      form.set("project", project); form.set("dir", dir); form.set("websiteProject", card);
       form.set("summary", summary); form.set("details", details);
       form.set("pubpeerUrl", url.trim()); form.set("submitted", date); form.set("displayFrom", showFrom);
+      form.set("writtenBy", writer.trim());
       pictures.forEach((p, i) => { if (p.kind === "image") { form.append("image", p.blob, `image-${i + 1}.png`); form.append("caption", p.caption); } });
       if (override) form.set("embargoOverride", "submit-anyway");
       if (replace) form.set("replace", replace);
@@ -111,7 +124,8 @@ export function AddDataToWebsite({ project, dir, onClose }: { project: string; d
     flexDirection: "column" as const, gap: 6, fontSize: 12, margin: "0 0 10px", background: "var(--panel)" };
   if (done) return (
     <div style={box}>
-      <span>{done.replaced ? "Replaced the website entry" : "Added to the website as"} <b>{done.id}</b>. The images are in
+      <span>{done.replaced ? "Replaced the website entry" : "Added to the website as"} <b>{done.id}</b>
+        {done.card ? <> on the card <b>{CARD_LABELS[done.card] ?? done.card}</b></> : null}. The images are in
         the website&apos;s image store and the site snapshot in <code>{done.website}</code> is rewritten. Nothing is public
         until the website is committed and deployed.</span>
       {done.snapshotError && <span role="alert" style={{ color: "var(--sev-impossible)" }}>{done.snapshotError}</span>}
@@ -130,16 +144,31 @@ export function AddDataToWebsite({ project, dir, onClose }: { project: string; d
           {loading ? "loading…" : replaceId ? "reload what's on the website" : "edit what's on the website"}</button>
       </div>
       {loadNote && <span role="status" className="muted">{loadNote}</span>}
+      {cards.length > 1 && (
+        <label style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>Website card
+          <select value={card} onChange={(e) => setCard(e.target.value)} aria-label="website card">
+            <option value="">the card that already has this paper (else {CARD_LABELS[cards[0]] ?? cards[0]})</option>
+            {cards.map((c) => <option key={c} value={c}>{CARD_LABELS[c] ?? c}</option>)}
+          </select>
+        </label>
+      )}
       <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>Finding (one line, shown in the list)
         <input value={summary} onChange={(e) => setSummary(e.target.value)}
-               placeholder="e.g. Table S2: the salt-stress Ct block repeats the cold-stress block with single digits changed" />
+               placeholder={rng ? "e.g. S1 File: all 959 measurement values match NumPy draws after np.random.seed(42)"
+                 : "e.g. Table S2: the salt-stress Ct block repeats the cold-stress block with single digits changed"} />
       </label>
-      <WriteUpEditor w={w} firstPlaceholder="What is duplicated, where, and why it matters (optional)"
-                     extraAdd={<button type="button" onClick={capture}>the spreadsheet as on screen</button>} />
+      <WriteUpEditor w={w} firstPlaceholder={rng ? "Which values match which generator and seed, the code that reproduces them, and why it matters (optional)"
+                       : "What is duplicated, where, and why it matters (optional)"}
+                     // The capture draws the copy/paste whole-sheet view, which RNG pages do not have.
+                     extraAdd={rng ? undefined : <button type="button" onClick={capture}>the spreadsheet as on screen</button>} />
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}>PubPeer URL (optional)
         <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://pubpeer.com/publications/…" style={{ flex: 1 }} />
       </label>
       {!urlOk && <span style={{ color: "var(--sev-impossible)" }}>Not a PubPeer publication link.</span>}
+      <label style={{ display: "flex", gap: 6, alignItems: "center" }}>Written by
+        <input value={writer} onChange={(e) => setWrittenBy(e.target.value)} placeholder="who wrote this finding's text"
+               aria-label="written by" style={{ flex: 1, minWidth: 200 }} />
+      </label>
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}>reviewed on
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </label>

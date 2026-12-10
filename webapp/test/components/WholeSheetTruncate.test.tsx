@@ -28,3 +28,21 @@ test("without truncate every row is drawn", () => {
   const { container } = render(<WholeSheet grid={grid} layers={layers} selected={0} jumpNonce={0} />);
   expect(heads(container).slice(0, 20)).toEqual(Array.from({ length: 20 }, (_, r) => String(r + 1)));
 });
+
+test("truncate folds the columns between the open finding's regions too", () => {
+  const labels = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
+  const wide = {
+    rows: Array.from({ length: 6 }, (_, r) => labels.map((l) => `${l}${r + 1}`)),
+    column_labels: labels,
+    highlights: [{ r: 1, c: 2, k: "a", g: 0 }, { r: 1, c: 9, k: "b", g: 0 }, { r: 1, c: 5, k: "a", g: 1 }],
+  };
+  const cols = (c: HTMLElement) => [...c.querySelectorAll("thead th:not(.pad)")].map((th) => th.textContent);
+  const { container, rerender } = render(<WholeSheet grid={wide} layers={layers} selected={0} jumpNonce={0} truncate />);
+  expect(cols(container)).toEqual(["Row", "B", "C", "D", "⋯", "I", "J", "K"]);
+  expect(container.querySelector("thead th.colgap")?.getAttribute("title")).toBe("columns E–H hidden");
+  const row2 = [...container.querySelectorAll("tbody tr:not(.pad)")].find((tr) => tr.querySelector("td.rowhead")?.textContent === "2");
+  expect([...row2!.querySelectorAll("td:not(.pad):not(.rowhead)")].map((td) => td.textContent)).toEqual(["B2", "C2", "D2", "", "I2", "J2", "K2"]);
+  rerender(<WholeSheet grid={wide} layers={layers} selected={0} jumpNonce={0} />);
+  // Unfolded again (jsdom has no width, so only the first columns are drawn).
+  expect(cols(container).slice(0, 7)).toEqual(["Row", "A", "B", "C", "D", "E", "F"]);
+});

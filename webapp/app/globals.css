@@ -224,6 +224,7 @@ table.sheet td.hit-b { background: rgba(60, 130, 230, 0.45); }
 table.sheet td.hit-edit, table.sheet td.hit-edit_a { background: rgba(255, 165, 50, 0.60); outline: 1px solid rgb(205, 95, 40); }
 table.sheet td.hit-edit2, table.sheet td.hit-edit2_a { background: rgba(235, 55, 95, 0.55); outline: 1px solid rgb(205, 95, 40); }
 table.sheet tr.gap td { background: var(--hover); font-style: italic; text-align: left; padding: 1px 6px; }
+table.sheet td.colgap, table.sheet-whole thead th.colgap { background: var(--hover); padding: 0; text-align: center; color: var(--muted); }
 .theme-toggle {
   display: inline-flex;
   align-items: center;

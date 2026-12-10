@@ -347,12 +347,12 @@ export function SpreadsheetPane({ project, slug, dir, artefact, label, jumpNonce
             return (
               <button type="button" aria-pressed={truncate && here} disabled={!here}
                       title={here
-                        ? "Show only the open finding's rows, with one row above and below each region; the rows between regions are folded away (for screenshots)"
+                        ? "Show only the open finding's rows and columns, with one row and one column of context around each region; the rows and columns between regions are folded away (for screenshots)"
                         : "The open finding has no cells on this sheet"}
                       onClick={() => setTruncate(!truncate)}
                       className={truncate && here ? "primary" : undefined}
                       style={{ fontSize: 11, marginLeft: "auto" }}>
-                {truncate && here ? "Show all rows" : "Truncate"}
+                {truncate && here ? "Show all" : "Truncate"}
               </button>
             );
           })()}

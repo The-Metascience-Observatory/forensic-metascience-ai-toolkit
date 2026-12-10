@@ -64,6 +64,21 @@ const COL_MIN = 34, COL_MAX = 220, CHAR_W = 6.7, PAD = 14, ROWHEAD_W = 52;
 /** Display rows in truncated mode: a sheet row, a gap standing for hidden
  *  rows, or an empty filler row below the last region. */
 const GAP = -1, FILLER = -2;
+/** Width of the narrow column standing for folded columns. */
+const COLGAP_W = 26;
+
+/** Fold a line of rows or columns down to `keep`: display index -> sheet
+ *  index (or GAP), what each gap hides, and sheet index -> display index. */
+function fold(keep: Set<number>) {
+  const items: number[] = []; const gaps = new Map<number, [number, number]>();
+  const index = new Map<number, number>();
+  let prev = -1;
+  for (const r of [...keep].sort((a, b) => a - b)) {
+    if (prev >= 0 && r > prev + 1) { gaps.set(items.length, [prev + 1, r - 1]); items.push(GAP); }
+    index.set(r, items.length); items.push(r); prev = r;
+  }
+  return { items, gaps, index };
+}
 
 export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", memoKey: baseKey = "", truncate = false }: {
   grid: WholeGrid;
@@ -75,8 +90,9 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
   caption?: string;
   /** Keys the remembered scroll position (changes on a new jump). */
   memoKey?: string;
-  /** Show only the open finding's rows, each region with one row of context
-   *  above and below; the rows between regions fold into one gap row. */
+  /** Show only the open finding's rows and columns, each region with one row
+   *  and one column of context around it; the rows between regions fold into
+   *  one gap row, the columns between them into one narrow gap column. */
   truncate?: boolean;
 }) {
   const memoKey = truncate ? `${baseKey}|truncated` : baseKey;
@@ -86,9 +102,37 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
   const [rowH, setRowH] = useState(19);
   const [view, setView] = useState({ top: 0, height: 600, left: 0, width: 1200 });
 
+  // Truncated layout: display index -> sheet row (or GAP / FILLER), the
+  // rows each gap hides, and sheet row -> display index. Null: every row.
+  // `colLayout` is the same for columns.
+  const [layout, colLayout] = useMemo(() => {
+    if (!truncate || selected == null) return [null, null];
+    const lastR = grid.rows.length - 1, lastC = grid.column_labels.length - 1;
+    const rows = new Set<number>(), cols = new Set<number>();
+    for (const h of grid.highlights || []) {
+      if ((h.g ?? 0) !== selected) continue;
+      for (let d = -1; d <= 1; d++) {
+        if (h.r + d >= 0 && h.r + d <= lastR) rows.add(h.r + d);
+        if (h.c + d >= 0 && h.c + d <= lastC) cols.add(h.c + d);
+      }
+    }
+    return [rows.size ? fold(rows) : null, cols.size ? fold(cols) : null];
+  }, [grid, selected, truncate]);
+  /** The sheet row at a display index (GAP, FILLER, or a row past the data). */
+  const rowAt = (i: number) => !layout ? i : i < layout.items.length ? layout.items[i] : FILLER;
+  const indexOf = (r: number) => (layout ? layout.index.get(r) : r) ?? r;
+  /** The sheet column at a display column (or GAP), and the reverse. */
+  const colOf = (d: number) => colLayout ? colLayout.items[d] : d;
+  const colIndexOf = (c: number) => (colLayout ? colLayout.index.get(c) : c) ?? c;
+  const colGapTitle = (d: number) => {
+    const [a, b] = colLayout?.gaps.get(d) || [0, 0];
+    return a === b ? `column ${grid.column_labels[a]} hidden` : `columns ${grid.column_labels[a]}–${grid.column_labels[b]} hidden`;
+  };
+
   // Column widths from the longest text in each column: fixed, so the
-  // columns do not jump as rows scroll in and out of view.
-  const widths = useMemo(() => {
+  // columns do not jump as rows scroll in and out of view. One per display
+  // column (every sheet column unless some are folded away).
+  const sheetWidths = useMemo(() => {
     const n = grid.column_labels.length;
     const w = new Array<number>(n).fill(0);
     for (const row of grid.rows) {
@@ -97,6 +141,8 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
     return w.map((l, c) => Math.max(COL_MIN, Math.min(COL_MAX,
       Math.max(l, grid.column_labels[c].length) * CHAR_W + PAD)));
   }, [grid]);
+  const widths = useMemo(() => !colLayout ? sheetWidths
+    : colLayout.items.map((c) => c === GAP ? COLGAP_W : sheetWidths[c]), [sheetWidths, colLayout]);
   const lefts = useMemo(() => {
     const out = [ROWHEAD_W]; for (const w of widths) out.push(out[out.length - 1] + w); return out;
   }, [widths]);
@@ -119,30 +165,6 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
     for (const h of grid.highlights || []) if ((h.g ?? 0) === selected) s.add(`${h.r}:${h.c}`);
     return s;
   }, [grid, selected]);
-
-  // Truncated layout: display index -> sheet row (or GAP / FILLER), the
-  // rows each gap hides, and sheet row -> display index. Null: every row.
-  const layout = useMemo(() => {
-    if (!truncate || selected == null) return null;
-    const last = grid.rows.length - 1;
-    const keep = new Set<number>();
-    for (const h of grid.highlights || []) {
-      if ((h.g ?? 0) !== selected) continue;
-      for (let d = -1; d <= 1; d++) if (h.r + d >= 0 && h.r + d <= last) keep.add(h.r + d);
-    }
-    if (!keep.size) return null;
-    const items: number[] = []; const gaps = new Map<number, [number, number]>();
-    const index = new Map<number, number>();
-    let prev = -1;
-    for (const r of [...keep].sort((a, b) => a - b)) {
-      if (prev >= 0 && r > prev + 1) { gaps.set(items.length, [prev + 1, r - 1]); items.push(GAP); }
-      index.set(r, items.length); items.push(r); prev = r;
-    }
-    return { items, gaps, index };
-  }, [grid, selected, truncate]);
-  /** The sheet row at a display index (GAP, FILLER, or a row past the data). */
-  const rowAt = (i: number) => !layout ? i : i < layout.items.length ? layout.items[i] : FILLER;
-  const indexOf = (r: number) => (layout ? layout.index.get(r) : r) ?? r;
 
   useLayoutEffect(() => {
     const h = probe.current?.getBoundingClientRect().height;
@@ -196,7 +218,7 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
     el.scrollTop = bottom - top <= visH
       ? (top + bottom) / 2 - headH - visH / 2
       : top - headH - rowH * 2;
-    const left = lefts[c0], right = lefts[c1 + 1];
+    const left = lefts[colIndexOf(c0)], right = lefts[colIndexOf(c1) + 1];
     const visW = el.clientWidth - ROWHEAD_W;
     el.scrollLeft = right - left <= visW
       ? (left + right) / 2 - ROWHEAD_W - visW / 2
@@ -246,8 +268,8 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
   };
 
   // What a capture needs, current on every render.
-  const live = useRef({ grid, marks, chosen, color, selected, widths, lefts, rowH, caption, layout, n });
-  live.current = { grid, marks, chosen, color, selected, widths, lefts, rowH, caption, layout, n };
+  const live = useRef({ grid, marks, chosen, color, selected, widths, lefts, rowH, caption, layout, colLayout, n });
+  live.current = { grid, marks, chosen, color, selected, widths, lefts, rowH, caption, layout, colLayout, n };
   useEffect(() => {
     const capture = async () => {
       const el = box.current; const L = live.current;
@@ -259,7 +281,10 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
         Math.ceil((el.scrollTop + el.clientHeight - headH) / L.rowH));
       let lo = 0; while (lo < L.widths.length - 1 && L.lefts[lo + 1] <= el.scrollLeft + ROWHEAD_W) lo++;
       let hi = lo; while (hi < L.widths.length && L.lefts[hi] < el.scrollLeft + el.clientWidth && hi - lo < 60) hi++;
+      // Display columns in view, and the sheet column (or GAP) each one shows.
       const cols = Array.from({ length: hi - lo }, (_, i) => lo + i);
+      const sc = (d: number) => L.colLayout ? L.colLayout.items[d] : d;
+      const GAPFILL = "#f4f6f8";
       const H = 20, scale = 2;
       const width = ROWHEAD_W + cols.reduce((a, c) => a + L.widths[c], 0);
       const height = H * (r1 - r0 + 1);
@@ -279,11 +304,11 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
         ctx.fillText(text, x + 5, y + H / 2); ctx.restore();
       };
       cell(0, 0, ROWHEAD_W, "", "#eef1f5");
-      cols.forEach((c, i) => cell(xs[i], 0, L.widths[c], L.grid.column_labels[c], "#eef1f5", true, true));
+      cols.forEach((c, i) => cell(xs[i], 0, L.widths[c], sc(c) === GAP ? "⋯" : L.grid.column_labels[sc(c)], "#eef1f5", sc(c) !== GAP, true));
       const shownRows: number[] = [];
       for (let i = r0; i < r1; i++) {
         const r = at(i), y = H * (i - r0 + 1);
-        if (r === FILLER) { cell(0, y, ROWHEAD_W, "", "#eef1f5"); cols.forEach((c, j) => cell(xs[j], y, L.widths[c], "", null)); continue; }
+        if (r === FILLER) { cell(0, y, ROWHEAD_W, "", "#eef1f5"); cols.forEach((c, j) => cell(xs[j], y, L.widths[c], "", sc(c) === GAP ? GAPFILL : null)); continue; }
         if (r === GAP) {
           const [a, b] = L.layout?.gaps.get(i) || [0, 0];
           cell(0, y, ROWHEAD_W, "⋯", "#eef1f5", false, true);
@@ -292,19 +317,21 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
         }
         shownRows.push(r);
         cell(0, y, ROWHEAD_W, String(r + 1), "#eef1f5", false, true);
-        cols.forEach((c, i) => {
+        cols.forEach((d, i) => {
+          const c = sc(d);
+          if (c === GAP) { cell(xs[i], y, L.widths[d], "", GAPFILL); return; }
           const list = L.marks.get(`${r}:${c}`);
           const pick = list && (list.find((m) => m.g === L.selected) || list[0]);
           const fill = !pick ? null : editFill(pick.k) ?? layerColor(L.color.get(pick.g) ?? NEUTRAL, pick.k);
-          cell(xs[i], y, L.widths[c], L.grid.rows[r]?.[c] ?? "", fill, L.chosen.has(`${r}:${c}`));
+          cell(xs[i], y, L.widths[d], L.grid.rows[r]?.[c] ?? "", fill, L.chosen.has(`${r}:${c}`));
         });
       }
       // The open finding's ring, along the outer edge of its cells.
       ctx.strokeStyle = "#1a1f26"; ctx.lineWidth = 2.5;
-      for (let d = r0; d < r1; d++) cols.forEach((c, i) => {
-        const r = at(d);
-        if (r < 0 || !L.chosen.has(`${r}:${c}`)) return;
-        const x = xs[i], y = H * (d - r0 + 1), w = L.widths[c];
+      for (let d = r0; d < r1; d++) cols.forEach((dc, i) => {
+        const r = at(d), c = sc(dc);
+        if (r < 0 || c < 0 || !L.chosen.has(`${r}:${c}`)) return;
+        const x = xs[i], y = H * (d - r0 + 1), w = L.widths[dc];
         const line = (a: number, b: number, cc: number, d: number) => { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(cc, d); ctx.stroke(); };
         if (!L.chosen.has(`${r - 1}:${c}`)) line(x, y + 1, x + w, y + 1);
         if (!L.chosen.has(`${r + 1}:${c}`)) line(x, y + H - 1, x + w, y + H - 1);
@@ -313,8 +340,10 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
       });
       const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
       if (!blob) throw new Error("The browser could not make the PNG.");
-      const where = cols.length && shownRows.length
-        ? `${L.grid.column_labels[cols[0]]}${shownRows[0] + 1}:${L.grid.column_labels[cols[cols.length - 1]]}${shownRows[shownRows.length - 1] + 1}${L.layout ? " (rows between regions hidden)" : ""}`
+      const shownCols = cols.map(sc).filter((c) => c !== GAP);
+      const colsFolded = shownCols.length < cols.length;
+      const where = shownCols.length && shownRows.length
+        ? `${L.grid.column_labels[shownCols[0]]}${shownRows[0] + 1}:${L.grid.column_labels[shownCols[shownCols.length - 1]]}${shownRows[shownRows.length - 1] + 1}${L.layout ? ` (rows${colsFolded ? " and columns" : ""} between regions hidden)` : ""}`
         : "";
       return { blob, caption: [L.caption, where].filter(Boolean).join(", ") };
     };
@@ -334,7 +363,9 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
         <thead ref={head}>
           <tr>
             <th>Row</th><th className="pad" />
-            {shown.map((c) => <th key={c}>{grid.column_labels[c]}</th>)}
+            {shown.map((d) => colOf(d) === GAP
+              ? <th key={d} className="colgap" title={colGapTitle(d)}>⋯</th>
+              : <th key={d}>{grid.column_labels[colOf(d)]}</th>)}
             <th className="pad" />
           </tr>
         </thead>
@@ -360,9 +391,11 @@ export function WholeSheet({ grid, layers, selected, jumpNonce, caption = "", me
               <tr key={d} ref={i === 0 ? probe : undefined}>
                 <td className="rowhead">{r === FILLER ? "" : r + 1}</td>
                 <td className="pad" />
-                {shown.map((c) => {
+                {shown.map((d) => {
+                  const c = colOf(d);
+                  if (c === GAP) return <td key={d} className="colgap" title={colGapTitle(d)} />;
                   const cell = row[c] ?? "";
-                  return <td key={c} style={r < 0 ? undefined : cellStyle(r, c)} title={cell.length > 30 ? cell : undefined}>{cell}</td>;
+                  return <td key={d} style={r < 0 ? undefined : cellStyle(r, c)} title={cell.length > 30 ? cell : undefined}>{cell}</td>;
                 })}
                 <td className="pad" />
               </tr>

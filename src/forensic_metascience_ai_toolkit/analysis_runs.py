@@ -109,7 +109,30 @@ def provenance(component, **extra):
         detector_fingerprint = _image_load("image_forensics.retain").detector_fingerprint
 
         fingerprint = detector_fingerprint()
-    return {"version": version, "code_fingerprint": fingerprint, **git_state(), **host_provenance, **extra}
+    # `git_sha`/`git_dirty` above are the TOOLKIT's checkout, even for a copy-paste or image
+    # run; `tools` says which code produced the findings (docs/tool_stamp.md).
+    return {"version": version, "code_fingerprint": fingerprint, **git_state(), **host_provenance,
+            "tools": run_tools(component, image_installed and copypaste_installed), **extra}
+
+
+def run_tools(component, installed=True):
+    """`tool-stamp/1` of the code behind a run: the detector first, then the toolkit that ran it.
+    A detector package that cannot say (absent, or older than the stamp) gives its name only."""
+    from . import copypaste_plugin, image_plugin
+    from .version import tool_stamp
+
+    plugins = {"copy_paste": (copypaste_plugin, "provenance", "copy-paste-detector"),
+               "image_forensics": (image_plugin, "version", "metascience-observatory-image-analysis")}
+    if component not in plugins:
+        return [{"role": "detector", **tool_stamp()}]
+    plugin, module, name = plugins[component]
+    try:
+        detector = plugin.load(module).tool_stamp() if installed else None
+    except Exception:  # noqa: BLE001 -- provenance must never break a run
+        detector = None
+    detector = detector or {"schema": "tool-stamp/1", "tool": name, "version": None,
+                            "git_commit": None, "git_dirty": "unknown", "code_sha256": None}
+    return [{"role": "detector", **detector}, {"role": "runner", **tool_stamp()}]
 
 
 class Archive:

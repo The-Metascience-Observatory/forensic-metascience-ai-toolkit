@@ -9,6 +9,18 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-12-10 — runs say which tool's code produced them (`tool-stamp/1`)
+
+- Every Observatory tool now has `tool_stamp()`, one shape: tool name, release, the
+  full 40-character commit, the package folder's dirty flag (three states) and a
+  sha256 over the package's `.py` files, the same algorithm in every tool
+  (`docs/tool_stamp.md`).
+- Run provenance (`analysis_runs.provenance`) gains `tools`: the detector's stamp,
+  then the toolkit's. Until now a copy-paste or image run recorded the detector's
+  release beside the **toolkit's** commit, so its commit did not identify the
+  detector code that ran. Full reviews (`agent._provenance`) gain `tools` too.
+  Existing fields are unchanged. No finding changes (PATCH at release).
+
 ## [Unreleased] — 2026-12-07 — drafts: the greeting names the corresponding author
 
 - Email drafts greet the corresponding author by name: "Dear Frontiers in

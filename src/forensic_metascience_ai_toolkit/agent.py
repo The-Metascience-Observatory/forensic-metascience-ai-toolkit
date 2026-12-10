@@ -1755,6 +1755,13 @@ def _provenance(backend=None, prompt_blob: str | None = None) -> dict:
     out: dict = dict(git_state())
 
     try:
+        from .version import tool_stamp
+
+        out["tools"] = [{"role": "detector", **tool_stamp()}]   # docs/tool_stamp.md
+    except Exception:  # noqa: BLE001 -- provenance must never break a run
+        pass
+
+    try:
         # `prompt_blob` lets the caller name WHICH prompts identify its run:
         # the parallel pipeline hashes tool_expert + science_error +
         # adjudication, because fingerprinting the legacy stage prompts there

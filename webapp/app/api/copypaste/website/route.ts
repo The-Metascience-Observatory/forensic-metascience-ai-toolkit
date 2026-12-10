@@ -17,6 +17,7 @@ import { websiteImageInfo } from "@/lib/imageSize";
 import { publishedEntryResponse, publishedImageResponse } from "@/lib/publishedWebsite";
 
 import { COPYPASTE_CARD, websiteCards } from "@/lib/websiteCards";
+import { dataComponent, findingTools } from "@/lib/findingTools";
 
 /** The website card copy-paste findings go on (`findings_publisher.data_finding.PROJECT`).
  *  An RNG screen's papers go on its RNG cards instead (lib/websiteCards.ts). */
@@ -144,6 +145,7 @@ export async function POST(req: Request) {
   }
   const who = (identity(req)?.name || field("reviewer")).replace(/[\r\n]+/g, " ").slice(0, 80);
   const replace = field("replace");
+  const tools = await findingTools(paperDir, dataComponent(project));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "add-data-finding-"));
   let out: { id?: string; doi?: string; project?: string; page?: string; images?: string[]; display_from?: string | null; replaced?: boolean; exists?: string;
     refused?: string; error?: string; snapshot_error?: string };
@@ -151,7 +153,7 @@ export async function POST(req: Request) {
     const entryPath = path.join(tmp, "entry.json");
     const files = pngs.map((p, i) => { const f = path.join(tmp, `image-${i + 1}.${p.ext}`); fs.writeFileSync(f, p.bytes); return f; });
     fs.writeFileSync(entryPath, JSON.stringify({ doi, citation, summary, details_md: details || null,
-      pubpeerUrl, submitted, display_from: displayFrom || null, written_by: writtenBy || null,
+      pubpeerUrl, submitted, display_from: displayFrom || null, written_by: writtenBy || null, tools,
       images: pngs.map(p => ({ width: p.width, height: p.height, caption: p.caption || null,
         // No caption: the publisher's default description for the card.
         alt: p.caption || null })) }));

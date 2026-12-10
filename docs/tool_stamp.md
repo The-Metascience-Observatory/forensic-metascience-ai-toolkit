@@ -40,3 +40,14 @@ produced itself has one entry, `role: "detector"`.
 The older fields (`version`, `git_sha`, `git_dirty`, `code_fingerprint`) stay as they were,
 for the readers that use them. In a copy-paste or image run, `git_sha` and `git_dirty` are
 the toolkit's.
+
+## From a run to the website
+
+- `finding_tools.tools_for_paper(paper_dir, component)` reads the stamps of a paper's newest
+  run (`image_forensics`, `copy_paste`, `rng` or `review`) and returns
+  `{tools, run_id, run_at, source}`. Runs from before the stamp are described from what they
+  recorded, nothing invented (its docstring lists the rules).
+- The review webapp's "Add to website" (`webapp/lib/findingTools.ts`) passes that to the
+  findings publisher in the website repo, which stores it in `publications.tools` and shows
+  "Found by <tool> v<version> (commit …)" on the paper page and the range of versions on the
+  project card. `python -m findings_publisher tools` backfilled the papers added before.

@@ -4,6 +4,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 
 import { errMsg } from "@/lib/err";
+import { findingTools } from "@/lib/findingTools";
 import { rejectCrossOrigin } from "@/lib/mutation";
 import { guard } from "@/lib/routeGuard";
 import { pyJson, pyModuleJson } from "@/lib/python";
@@ -155,6 +156,7 @@ export async function POST(req: Request) {
   }
   const who = (identity(req)?.name || field("reviewer")).replace(/[\r\n]+/g, " ").slice(0, 80);
   const replace = field("replace");
+  const tools = await findingTools(paperDir, "image_forensics");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "add-to-website-"));
   let out: { id?: string; doi?: string; page?: string; image?: string; images?: string[]; display_from?: string | null; replaced?: boolean; exists?: string;
     project?: string;
@@ -165,7 +167,7 @@ export async function POST(req: Request) {
       const at = path.join(tmp, `image-${i + 1}.${p.ext}`); fs.writeFileSync(at, p.bytes); return at;
     });
     fs.writeFileSync(entryPath, JSON.stringify({ doi, citation, pubpeerUrl, submitted, summary, display_from: displayFrom || null,
-      project: websiteProject, details_md: details || null, written_by: writtenBy || null,
+      project: websiteProject, details_md: details || null, written_by: writtenBy || null, tools,
       images: pngs.map((p, i) => ({ width: p.width, height: p.height, alt: i === figure ? alt : EXTRA_ALT,
         ...(captions[i] ? { caption: captions[i] } : {}) })) }));
     out = await publisherJson("image_finding", ["add", entryPath, ...pngPaths, "--who", who,

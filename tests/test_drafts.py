@@ -339,7 +339,7 @@ class TestEmail:
         assert pp["kind"] == "pubpeer" and pp["from_email"].startswith("email-") and pp["to"] == []
         assert pp["cc"] == email["cc"], "the author addresses, for PubPeer's notify-authors field"
         assert "Best regards" not in pp["body"] and not pp["body"].startswith("Dear")
-        assert pp["body"].endswith(D.repo_closing("https://github.com/o/r"))
+        assert pp["body"].endswith(D.pubpeer_repo_closing("https://github.com/o/r"))
 
     def test_short_replay_scripts_are_in_the_context_long_ones_are_not(self, tmp_path):
         paper = _paper(tmp_path)
@@ -807,7 +807,8 @@ def test_pubpeer_from_email():
     assert out.startswith("In Fig. 2, all 30 dots")
     assert "```r\nset.seed(1)\nz <- rnorm(30)  # Fig. 2 dots\n```" in out
     assert "I ask the editors to assess this matter, and the authors to clarify" in out, "kept as written"
-    assert out.endswith(D.repo_closing("https://github.com/o/r"))
+    assert out.endswith(D.pubpeer_repo_closing("https://github.com/o/r"))
+    assert D.pubpeer_repo_closing("https://github.com/o/r") == ("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). Note that the README.md in that repository was written by an AI model, Claude Sonnet 5.5.")
     assert D.pubpeer_from_email("A.", "", "").endswith("available on request.")
     assert D.pubpeer_from_email("A.", "", "", image=True) == "A."
     assert D._code_lang("rng('default');\nx = rand(3, 1);  % col") == "matlab"

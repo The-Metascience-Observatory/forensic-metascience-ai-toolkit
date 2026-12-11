@@ -266,6 +266,11 @@ test("withRepoLink: a public repository replaces the .zip or on-request sentence
     .toBe(`Finding.\n\n${repoClosing(url)}`);
   expect(withRepoLink("Finding.", url)).toBe(`Finding.\n\n${repoClosing(url)}`);
   expect(withRepoLink(`Finding.\n\n${zip}`, "")).toBe(`Finding.\n\n${zip}`);
+  expect(repoClosing(url)).toBe("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). "
+    + "Note that the README.md in that repository was written by an AI model, Claude Sonnet 5.5.");
+  // no visibility known: the email's own GitHub link is reworded, not dropped
+  expect(withRepoLink("Finding.\n\n[On Github you can find code to reproduce these findings.](https://github.com/o/old) Please look.", ""))
+    .toBe(`Finding.\n\n${repoClosing("https://github.com/o/old")}`);
   const body = `Dear Ed,\n\nI am writing about X.\n\nFinding.\n\n${zip}\n\nI plan to post about this finding on PubPeer.\n\nBest regards,\n-- Dan`;
   expect(pubpeerMarkdownOf([{ name: "email-1", kind: "email", body, sent: null, citation: { plain: "I am writing about X." } }], url))
     .toEqual({ text: `Finding.\n\n${repoClosing(url)}`, from: "email-1", sent: false });

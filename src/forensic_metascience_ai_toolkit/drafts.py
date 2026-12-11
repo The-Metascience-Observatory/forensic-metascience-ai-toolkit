@@ -507,6 +507,14 @@ def repo_closing(repo_url: str) -> str:
     return f"[On Github you can find code to reproduce these findings.]({repo_url}) " + README_NOTE
 
 
+def pubpeer_repo_closing(repo_url: str) -> str:
+    """The code paragraph of a PubPeer comment (Dan, 2026-12-11): one linked
+    sentence and the note on the README's author. The webapp's
+    `lib/draftLinks.ts` `repoClosing` writes the same."""
+    return (f"[Code to reproduce these findings can be found in this Github repository]({repo_url}). "
+            "Note that the README.md in that repository was written by an AI model, Claude Sonnet 5.5.")
+
+
 def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = "",
                   image: bool = False, copy: bool = False) -> str:
     """The fixed end of every email, after the model's text: where the code
@@ -563,7 +571,7 @@ def pubpeer_from_email(main: str, citation_plain: str = "", repo_url: str = "",
             continue
         out.append(p)
     if not (image or copy):
-        out.append(repo_closing(repo_url) if repo_url else "The code to reproduce these findings is available on request.")
+        out.append(pubpeer_repo_closing(repo_url) if repo_url else "The code to reproduce these findings is available on request.")
     return "\n\n".join(out).strip()
 
 

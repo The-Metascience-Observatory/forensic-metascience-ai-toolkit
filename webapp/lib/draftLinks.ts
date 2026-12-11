@@ -58,28 +58,31 @@ export function emailHtml(body: string, citation?: { plain?: string; html?: stri
   }).join("\n");
 }
 
-/** The toolkit's `drafts.README_NOTE`, after the repository link. */
-export const README_NOTE = "Please look at the README.md for a detailed explanation of everything (note: the code and "
-  + "README text were generated using the Claude Sonnet and Claude Opus AI models).";
-
-/** The code paragraph linking the repository (the toolkit's `drafts.repo_closing`). */
+/** The code paragraph of a PubPeer comment, linking the repository (Dan,
+ *  2026-12-11; the toolkit's `drafts.pubpeer_repo_closing`). */
 export const repoClosing = (repoUrl: string): string =>
-  `[On Github you can find code to reproduce these findings.](${repoUrl}) ${README_NOTE}`;
+  `[Code to reproduce these findings can be found in this Github repository](${repoUrl}). `
+  + "Note that the README.md in that repository was written by an AI model, Claude Sonnet 5.5.";
 
 // A paragraph about where the code is: the attached .zip, "available on
 // request", or a link to the repository.
-const CODE_PARAGRAPH = /^(I am attaching a \.zip\b|The code to reproduce these findings is available on request|\[On Github you can find code\b)/i;
+const CODE_PARAGRAPH = /^(I am attaching a \.zip\b|The code to reproduce these findings is available on request|\[On Github you can find code\b|\[Code to reproduce these findings\b)/i;
+const LINKED = /\]\((https:\/\/github\.com\/[^)\s]+)\)/;
 
-/** `md` (Markdown paragraphs) with its code paragraph linking `repoUrl`, the
- *  repository as it is now (public): the .zip or "on request" sentence of a
- *  draft written while it was private becomes the link, and a comment with no
- *  such paragraph gains one at the end. Without `repoUrl`, `md` unchanged. */
+/** `md` (Markdown paragraphs) with its code paragraph in the PubPeer wording
+ *  (`repoClosing`), linking `repoUrl`, the repository when it is public now:
+ *  the .zip or "on request" sentence of a draft written while it was private
+ *  becomes the link, the email's own link paragraph is reworded, and a comment
+ *  with no code paragraph gains one at the end. Without `repoUrl` a paragraph
+ *  that already links GitHub is reworded with its own link; anything else is
+ *  left as it is. */
 export function withRepoLink(md: string, repoUrl?: string | null): string {
-  if (!repoUrl) return md;
   const paras = md.split(/\n\n/);
   const at = paras.findIndex((p) => CODE_PARAGRAPH.test(p.trim()));
-  if (at >= 0) paras[at] = repoClosing(repoUrl);
-  else paras.push(repoClosing(repoUrl));
+  const url = repoUrl || (at >= 0 ? paras[at].match(LINKED)?.[1] : undefined);
+  if (!url) return md;
+  if (at >= 0) paras[at] = repoClosing(url);
+  else paras.push(repoClosing(url));
   return paras.join("\n\n");
 }
 

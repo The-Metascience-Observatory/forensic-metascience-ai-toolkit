@@ -88,6 +88,7 @@ test("unverified addresses start unticked; the mail links follow the ticks", () 
   expect(screen.getByText(/still private/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Copy editor emails (2)" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Copy formatted email" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy Markdown for PubPeer" })).toBeTruthy();
 });
 
 type Fetched = Call & { init?: RequestInit };

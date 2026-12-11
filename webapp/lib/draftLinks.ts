@@ -57,3 +57,40 @@ export function emailHtml(body: string, citation?: { plain?: string; html?: stri
     return `<p>${lines.map((l) => foot.get(l) ?? linkify(escapeHtml(l))).join("<br>")}</p>`;
   }).join("\n");
 }
+
+/** The language of a code block, for its Markdown fence (the toolkit's
+ *  `drafts._code_lang`): "r", "matlab", "python", "stata", else "". */
+export function codeLang(code: string): string {
+  if (/<-|\bset\.seed\(|\brnorm\(|\brunif\(/.test(code)) return "r";
+  if (/^\s*%|\brng\(|\brandn?\(\s*\d|;\s*(%|$)/m.test(code)) return "matlab";
+  if (/\bimport\b|\bnp\.|^\s*#|\bdef\b/m.test(code)) return "python";
+  if (/^\s*set seed\b|\brnormal\(|\bruniform\(/m.test(code)) return "stata";
+  return "";
+}
+
+/** The email body as a PubPeer comment in Markdown (the toolkit's
+ *  `drafts.pubpeer_from_email`, on the body as it stands in the editor):
+ *  without the greeting, the opening citation (the comment sits on the
+ *  article's page), the plan to post and the sign-off; indented code becomes
+ *  a fenced block with its language. The repository paragraph is kept; a
+ *  paragraph about an attached .zip becomes "available on request". */
+export function pubpeerMarkdown(body: string, citationPlain?: string | null): string {
+  const out: string[] = [];
+  for (const p of body.replace(/\r\n?/g, "\n").split(/\n\s*\n/)) {
+    const lines = p.split("\n");
+    const t = p.trim();
+    if (!t) continue;
+    if (lines.length === 1 && /^\s*(dear|hi|hello)\b/i.test(lines[0])) continue;
+    if ((citationPlain && t === citationPlain.trim()) || /^I am writing about\b/.test(t)) continue;
+    if (/^I plan to post\b/i.test(t)) continue;
+    if (/^\s*((best|kind|warm)\s+)?(regards|wishes)\b|^\s*(sincerely|thank you|thanks)[,.!]?\s*$/i.test(lines[0])) break;
+    if (lines.every((l) => /^ {4}|^\t/.test(l) || !l.trim())) {
+      const code = lines.map((l) => l.replace(/^ {4}|^\t/, "")).join("\n");
+      out.push("```" + codeLang(code) + "\n" + code + "\n```");
+      continue;
+    }
+    // Nothing is attached to a comment: the .zip sentence becomes an offer.
+    out.push(/^I am attaching a \.zip\b/i.test(t) ? "The code to reproduce these findings is available on request." : t);
+  }
+  return out.join("\n\n");
+}

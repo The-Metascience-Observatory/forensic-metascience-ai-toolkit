@@ -504,13 +504,14 @@ def repo_closing(repo_url: str) -> str:
     """The code paragraph: the repository linked when known, else the .zip."""
     if not repo_url:
         return ATTACH_CLOSING
-    return f"[On Github you can find code to reproduce these findings.]({repo_url}) " + README_NOTE
+    return pubpeer_repo_closing(repo_url)
 
 
 def pubpeer_repo_closing(repo_url: str) -> str:
-    """The code paragraph of a PubPeer comment (Dan, 2026-12-11): one linked
-    sentence and the note on the README's author. The webapp's
-    `lib/draftLinks.ts` `repoClosing` writes the same."""
+    """The code paragraph linking the repository, in emails and PubPeer
+    comments alike (Dan, 2026-12-11): one linked sentence and the note on the
+    README's author. The webapp's `lib/draftLinks.ts` `repoClosing` writes the
+    same."""
     return (f"[Code to reproduce these findings can be found in this Github repository]({repo_url}). "
             "Note that the README.md in that repository was written by an AI model, Claude Sonnet 5.5.")
 

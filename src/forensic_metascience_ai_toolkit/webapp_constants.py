@@ -134,7 +134,7 @@ def _root(repo_root: Path | None = None) -> Path:
 
 def target_path(repo_root: Path | None = None) -> Path | None:
     """The webapp's checked-in constants file, or None on a machine with no
-    webapp checkout (the webapp is its own repository, `webapp_location`)."""
+    webapp checkout (an install without `webapp/`, `webapp_location`)."""
     from .webapp_location import webapp_root
 
     web = webapp_root(repo_root)

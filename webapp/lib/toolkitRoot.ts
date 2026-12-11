@@ -3,11 +3,12 @@ import path from "node:path";
 
 /** Where the toolkit checkout is, and whether it is new enough.
  *
- *  The webapp is leaving the toolkit's repository for its own (2026-12-05,
- *  Dan), checked out beside it like the image-analysis package and the
- *  copy-paste detector. So the toolkit is no longer "the parent folder" by
- *  construction: it is looked up, and a webapp that cannot find one says so
- *  instead of running Python from the wrong place.
+ *  The webapp lives in the toolkit's `webapp/` folder, so the toolkit is
+ *  normally the parent folder (Dan, 2026-12-11: the 2026-12-05 move to its
+ *  own repository was abandoned). It is still looked up, so a webapp started
+ *  elsewhere (a worktree, `METASCIENCE_TOOLKIT_ROOT`) finds it, and one that
+ *  cannot find a toolkit says so instead of running Python from the wrong
+ *  place.
  *
  *  A leaf module (node built-ins only), so `settings.ts` and `python.ts` can
  *  both use it. */

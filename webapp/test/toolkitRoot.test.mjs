@@ -35,7 +35,7 @@ test("inside the toolkit: the parent folder", () => {
   assert.equal(toolkitRoot(), toolkit);
 });
 
-test("its own repository: the sibling checkout", () => {
+test("outside the toolkit (the abandoned split layout): the sibling checkout", () => {
   const base = path.join(scratch, "b");
   const toolkit = toolkitAt(path.join(base, TOOLKIT_REPO), "1.50.0");
   fs.mkdirSync(path.join(base, "review-platform"));

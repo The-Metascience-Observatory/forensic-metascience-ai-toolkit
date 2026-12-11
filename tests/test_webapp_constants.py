@@ -6,8 +6,8 @@ from forensic_metascience_ai_toolkit import webapp_constants as W
 
 
 def _webapp_file():
-    """The webapp is its own repository (2026-12-05). Where its checkout is on
-    this machine the cross-repo drift guard runs; elsewhere it is skipped BY
+    """The webapp lives in `webapp/`. Where this checkout has it the drift
+    guard runs; elsewhere it is skipped BY
     NAME, and the webapp's own suite holds the same guard from its side."""
     path = W.target_path()
     if path is None or not path.is_file():

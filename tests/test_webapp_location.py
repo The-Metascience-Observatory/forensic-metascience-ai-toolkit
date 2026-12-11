@@ -1,7 +1,7 @@
 """The toolkit finds the review webapp's checkout, or says there is none.
 
-The webapp is its own repository (2026-12-05); a machine without it is a
-normal install.
+The webapp lives in the toolkit's `webapp/` (the 2026-12-05 split into its
+own repository was abandoned); a checkout without it is still a normal install.
 """
 
 from forensic_metascience_ai_toolkit import test_stack, webapp_constants, webapp_index

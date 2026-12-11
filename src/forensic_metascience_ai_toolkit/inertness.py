@@ -812,8 +812,7 @@ def find_write_only_keys(root: Path | None = None) -> list[Finding]:
         tree_roots.append(REPO / "metascience-observatory-image-analysis")
     from .webapp_location import webapp_root
 
-    # The webapp reads report keys too; it is its own repository now, so it is
-    # looked up (None on a machine without it: fewer readers seen, which can
+    # The webapp reads report keys too; it is looked up (`webapp/`, normally) (None on a machine without it: fewer readers seen, which can
     # only add `worklist` rows, never a `certain` one).
     for extra in (root.parent.parent / "tests", webapp_root(root.parent.parent)):
         if extra is not None and extra.is_dir():

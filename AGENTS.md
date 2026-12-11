@@ -365,6 +365,14 @@ Readers of a converted document's `legacy` block (`db_push`, `discovery`,
   tests that exercise the package take the `image_package` fixture.
 - `workbench/` + `webapp/` — the **review workbench**: Next.js calls one
   managed persistent Python JSON-lines service through `webapp/lib/workbench.ts`.
+  **The webapp lives here, in `webapp/`, and this is the copy that is reviewed
+  with and hosted** (Dan, 2026-12-11). A move to its own repository
+  (`metascience-observatory-review-platform`) was started on 2026-12-05 and
+  abandoned: that repository is frozen at the split and must not be edited or
+  deployed. The hosted instance (cleanup.sciencejanitor.org) runs
+  `npm run start:hosted` from this `webapp/` under the systemd user unit
+  `sciencejanitor-webapp.service`; redeploy only when Dan says so: stop the
+  unit, `cd webapp && npm run build`, start the unit.
   Normal project/paper/finding/image/copy-paste/history reads use a private local
   SQLite cache; they do not spawn a CLI process, recursively scan folders, or
   contact the findings database after the relevant records are cached. `webapp_index.py` and

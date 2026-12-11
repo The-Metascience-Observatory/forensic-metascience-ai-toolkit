@@ -51,7 +51,7 @@ def stack_jobs(root: Path, pytest_args: list[str], node: str) -> list[tuple[str,
             root,
         ),
     ]
-    if web is None:  # the webapp is its own repository; main() says it was skipped
+    if web is None:  # no webapp/ in this checkout; main() says it was skipped
         return jobs
     jobs.insert(1, (
         "typescript",

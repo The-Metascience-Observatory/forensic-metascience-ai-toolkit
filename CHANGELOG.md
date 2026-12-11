@@ -9,6 +9,16 @@ Every report stamps `pipeline_version()` on page 1 and in its **Provenance**
 section: the release number below, the git sha that actually ran, and whether
 that tree had uncommitted edits.
 
+## [Unreleased] — 2026-12-11 — the review webapp stays in `webapp/`
+
+- The move of the review webapp to its own repository
+  (`metascience-observatory-review-platform`, prepared 2026-12-05 below) is
+  abandoned (Dan). The webapp lives in this repository's `webapp/`, which is
+  the copy in use and hosted (cleanup.sciencejanitor.org,
+  `sciencejanitor-webapp.service`). `AGENTS.md`, `webapp/README.md` and the
+  comments of `webapp_location.py` and `webapp/lib/toolkitRoot.ts` say so.
+  The lookup itself is unchanged: `webapp/` always wins.
+
 ## [Unreleased] — 2026-12-10 — runs say which tool's code produced them (`tool-stamp/1`)
 
 - Every Observatory tool now has `tool_stamp()`, one shape: tool name, release, the

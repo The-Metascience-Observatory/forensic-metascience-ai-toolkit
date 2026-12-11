@@ -240,6 +240,40 @@ def draft_paper_text(paper_dir: Path, copy: bool) -> tuple[str, bool]:
     return opening_text(paper_dir), False
 
 
+_RELEVANCE_CHARS = 40000
+
+
+def relevance_text(paper_dir: Path, chars: int = _RELEVANCE_CHARS) -> tuple[str, bool]:
+    """(text, is_article) for a source-data (RNG) draft, which says what the
+    matched values are used for in the paper: the article's sections from its
+    XML (abstract, methods, results, captions), else the whole PDF's text,
+    else ("", False)."""
+    xml_file = _xml_path(paper_dir)
+    if xml_file is not None:
+        try:
+            from .paper_article import article_markdown
+            text, _ = article_markdown(xml_file)
+        except Exception:  # noqa: BLE001 -- fall back to the PDF
+            text = ""
+        if len(text) >= 5000:  # a shorter one is an XML without its body: read the PDF
+            return text[:chars], True
+    else:
+        text = ""
+    own = paper_dir / f"{paper_dir.name}.pdf"
+    pdf = own if own.is_file() else next(iter(sorted(paper_dir.glob("*.pdf"))), None)
+    if pdf is None:
+        return text[:chars], bool(text.strip())
+    try:
+        import fitz  # PyMuPDF
+        with fitz.open(pdf) as doc:
+            pdf_text = " ".join(" ".join(page.get_text() for page in doc).split())
+    except Exception:  # noqa: BLE001 -- the short XML text, or none, rather than no draft
+        pdf_text = ""
+    if len(pdf_text) > len(text):
+        return pdf_text[:chars], False
+    return text[:chars], bool(text.strip())
+
+
 def paper_facts(paper_dir: Path) -> dict:
     """Title, DOI, journal, ISSNs, publisher, authors, the handling editor
     the XML names, and the addresses it marks as corresponding."""
@@ -449,17 +483,28 @@ def rng_subject(subject: str) -> str:
     return s if s.endswith(RNG_SUBJECT_SUFFIX) else f"{s} {RNG_SUBJECT_SUFFIX}".strip()
 
 
-CLOSING_PLAN = ("I plan to post about this finding on PubPeer and on our website in the next week or two "
-                "but I wanted to give the authors a chance to respond first.")
+# Wording: Dan, 2026-12-07 (was "...in the next week or two but I wanted to give the authors a chance to
+# respond first.").
+CLOSING_PLAN = "I plan to post about this on Pubpeer and on my website shortly."
 
 
 IMAGE_CLOSING = "An annotated figure showing the matching regions is available on request."
 
-# The reproduction code goes with every email as a .zip attachment; a GitHub
-# address is never given (Dan, 2026-11-20). Wording: Dan, 2026-11-21.
-ATTACH_CLOSING = ("I am attaching a .zip file with code to reproduce these findings. Please look at the "
-                  "README.md for a detailed explanation of everything (note: the code and README text were "
-                  "generated using the Claude Sonnet and Claude Opus AI models).")
+# The reproduction code: since 2026-12-07 (Dan) the email links the GitHub
+# repository (the RNG-screen repositories are made public), with the first
+# sentence as a Markdown link that the webapp's formatted copy turns into a
+# link. Without a known repository the code still goes as a .zip attachment
+# (wording: Dan, 2026-11-21).
+README_NOTE = ("Please look at the README.md for a detailed explanation of everything (note: the code and "
+               "README text were generated using the Claude Sonnet and Claude Opus AI models).")
+ATTACH_CLOSING = "I am attaching a .zip file with code to reproduce these findings. " + README_NOTE
+
+
+def repo_closing(repo_url: str) -> str:
+    """The code paragraph: the repository linked when known, else the .zip."""
+    if not repo_url:
+        return ATTACH_CLOSING
+    return f"[On Github you can find code to reproduce these findings.]({repo_url}) " + README_NOTE
 
 
 def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = "",
@@ -467,19 +512,72 @@ def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = 
     """The fixed end of every email, after the model's text: where the code
     is, the plan to post, the sign-off and the sender's footer. The sign-off
     is `sign` (the "Name in emails" setting) when set, else the sender's
-    first name. The code is attached as a .zip (`ATTACH_CLOSING`), with or
-    without a known repository; a repository URL is never written into the
-    email. An image email offers the annotated figure; a copy-paste email
+    first name. The code paragraph links the repository when its URL is
+    known, else says the code is attached as a .zip (`repo_closing`). An image email offers the annotated figure; a copy-paste email
     adds nothing (its cells are in the reviewer's screenshot)."""
     first = " ".join(sign.split()) or ((who or "").split() or ["[Your name]"])[0]
     parts = []
     if image:
         parts.append(IMAGE_CLOSING)
     elif not copy:  # a copy-paste email shows its cells in a screenshot
-        parts.append(ATTACH_CLOSING)
+        parts.append(repo_closing(repo_url))
     parts.append(CLOSING_PLAN)
     parts.append("\n".join(["Best regards,", f"-- {first}", *footer_lines]))
     return "\n\n".join(parts)
+
+
+# A PubPeer comment from the email (Dan, 2026-12-07): the email's text as it
+# is, without the greeting, the opening citation (the comment sits on the
+# article's page), the plan to post and the sign-off, in Markdown: code as a
+# fenced block (```python ... ```) and the repository sentence as a link.
+
+
+def _code_lang(code: str) -> str:
+    if re.search(r"<-|\bset\.seed\(|\brnorm\(|\brunif\(", code):
+        return "r"
+    if re.search(r"^\s*%|\brng\(|\brandn?\(\s*\d|;\s*(%|$)", code, re.M):
+        return "matlab"
+    if re.search(r"\bimport\b|\bnp\.|^\s*#|\bdef\b", code, re.M):
+        return "python"
+    if re.search(r"^\s*set seed\b|\brnormal\(|\bruniform\(", code, re.M):
+        return "stata"
+    return ""
+
+
+def pubpeer_from_email(main: str, citation_plain: str = "", repo_url: str = "",
+                       image: bool = False, copy: bool = False) -> str:
+    """The PubPeer comment (Markdown) made from an email's main text (its
+    body before the fixed closing)."""
+    out = []
+    for p in re.split(r"\n\s*\n", main.strip()):
+        lines = p.split("\n")
+        if not p.strip():
+            continue
+        if re.match(r"\s*(dear|hi|hello)\b", lines[0], re.I) and len(lines) == 1:
+            continue  # the greeting
+        if citation_plain and p.strip() == citation_plain.strip() or re.match(r"I am writing about\b", p.strip()):
+            continue  # the opening citation: the comment is on the article's page
+        if all(re.match(r"( {4}|\t)", l) or not l.strip() for l in lines):
+            code = "\n".join(re.sub(r"^( {4}|\t)", "", l) for l in lines)
+            out.append(f"```{_code_lang(code)}\n{code}\n```")
+            continue
+        out.append(p)
+    if not (image or copy):
+        out.append(repo_closing(repo_url) if repo_url else "The code to reproduce these findings is available on request.")
+    return "\n\n".join(out).strip()
+
+
+_ASK = re.compile(r"I ask the (editors|authors)\b", re.I)
+
+
+def finding_from_email(main: str, citation_plain: str = "") -> str:
+    """The finding alone, in Markdown, from an email's main text: no greeting,
+    no opening citation, no paragraph asking the editors and authors, no
+    sentence about where the code is. Code is a fenced block that names its
+    language (```matlab), which the findings website colours. This is the
+    text of the finding's card on the website (Dan, 2026-12-10)."""
+    md = pubpeer_from_email(main, citation_plain, image=True)  # image: no code paragraph is added
+    return "\n\n".join(p for p in md.split("\n\n") if not _ASK.match(p.strip())).strip()
 
 
 SEED42_NOTE = "A seed of 42 is commonly used, especially in Python code tutorials."
@@ -980,6 +1078,45 @@ _RULES = """- Describe inconsistencies, never intent. Banned words: fabricated,
   element"), and whether the paper says anywhere that they were simulated;
   when the notes give no such statement, say you found none and that the
   text and caption present them as measurements.
+- Then, when PAPER TEXT is given, end the finding with a paragraph of its
+  own (a blank line before it; in an email it is the paragraph just before
+  the one asking the editors and authors), of one to three sentences, on
+  what these values are used for in the paper: which result, comparison or conclusion
+  the paper draws from them, in the paper's own terms (e.g. "These values
+  underlie Fig. 4, which the paper presents as evidence that the change in
+  propionate correlates with the change in VO2max; that correlation is one
+  of the three findings listed in the abstract."). Say what the paper
+  concludes from them, not just what the caption shows: the result or claim
+  the paper's text or abstract ties to that figure, table or file, quoting
+  a few of its words where that settles it. Do not repeat what the
+  paragraph before already said about how the paper describes the values.
+  Take every statement from PAPER TEXT; add no judgement of your own about
+  how central or important the result is ("the property on which the
+  architecture is built"). Never say a conclusion is wrong, invalid,
+  unsupported or in doubt, and do not guess: only when the paper text
+  really does not show what the values are used for (e.g. a table of
+  participant demographics that no result is drawn from), leave this
+  paragraph out.
+  When the matched values sit in several figures or tables with different
+  uses, cover them all in this paragraph by grouping them
+  (e.g. "Figs. 3J-K and 4H-I are the survival curves behind the paper's
+  claim that high X expression predicts shorter survival; Fig. 5C is a
+  validation cohort for the same claim."), most central use first; do not
+  write a sentence per panel.
+  This paragraph does not count towards the word limit.
+- Open the finding with ONE sentence that carries the whole claim: where the
+  values are, how many, and which generator and seed they match. The next
+  sentence says how exactly they match (e.g. "All 440 of 440 dot
+  coordinates agree within 0.003 pt.").
+- Do not say how the match was found (a screen, a detector, automated
+  comparison) or that a person checked it. Where the notes report that the
+  values reproduce, state that result plainly, with its numbers; call the
+  finding provisional only when the notes do.
+- The finding (everything after the opening sentence about the article and
+  before the paragraph asking the editors and authors) is also shown on a
+  public web page, so write it without "I", "we" or "you": "No statement
+  that they were simulated was found; the text and caption present them as
+  measurements", not "I found no statement".
 The reviewer's notes (triage note, repository README) are the reviewed
 account: where they and the raw findings differ, follow the notes."""
 
@@ -1185,18 +1322,55 @@ Rules, non-negotiable:
 }
 
 
+# When the notes rule the concern out, the model says so in `declined` and
+# no draft is saved: the pane shows the reason instead (Dan, 2026-12-09; a
+# refusal had been saved as an email between the citation and the closing).
+DECLINE_RULE = """
+If the reviewer's notes rule the concern out (for example a triage
+decision of "not reproducible", or a note that the match is chance or the
+values are explained), do not write the text: put why in `declined`, in
+one to three plain sentences, and leave `subject` and `body` empty.
+Otherwise `declined` is an empty string."""
+
+# The line that heads the finding's card on the findings website (Dan,
+# 2026-12-10): asked of every draft, kept in the draft file as `one_line`.
+ONE_LINE_RULE = """
+Also give `one_line`: the finding in one plain sentence of at most 30
+words, without "I" or "we" and with no full stop at the end, saying where
+the values are and what they match, e.g. "The plotted dots of Figs. 2B, 4A
+and 4B match numbers generated by MATLAB's randn after rng(123) and
+rng(456)". Empty when you decline."""
+
+
 def system_prompt(kind: str, image: bool = False, copy: bool = False) -> str:
     """The drafter's system prompt: the image prompts for an image finding,
     the copy-paste ones for copied supplementary values, else the
-    source-data (RNG) ones."""
-    return (_IMAGE_SYSTEM if image else _COPY_SYSTEM if copy else _SYSTEM)[kind]
+    source-data (RNG) ones; each ends with `DECLINE_RULE` and `ONE_LINE_RULE`."""
+    return (_IMAGE_SYSTEM if image else _COPY_SYSTEM if copy else _SYSTEM)[kind] + "\n" + DECLINE_RULE + ONE_LINE_RULE
 
 
 _DRAFT_SCHEMA = {
     "type": "object",
-    "properties": {"subject": {"type": "string"}, "body": {"type": "string"}},
-    "required": ["subject", "body"],
+    "properties": {"subject": {"type": "string"}, "body": {"type": "string"},
+                   "one_line": {"type": "string"}, "declined": {"type": "string"}},
+    "required": ["subject", "body", "one_line", "declined"],
 }
+
+# A refusal written into the body instead of `declined`.
+_DECLINED_IN_BODY = re.compile(
+    r"^\s*(?:No (?:email|PubPeer comment|comment|draft|message) (?:was|has been|is) (?:drafted|written)"
+    r"|I (?:have not|haven't|did not|didn't|will not|won't) (?:drafted|draft|written|write)\b).*",
+    re.I | re.M | re.S)
+
+
+def declined_reason(out: dict) -> str:
+    """Why the model would not draft, or "" when it drafted: its `declined`
+    field, else a body that is only a refusal ("No email was drafted. ...")."""
+    reason = " ".join(str(out.get("declined") or "").split())
+    if reason:
+        return reason
+    m = _DECLINED_IN_BODY.search(str(out.get("body") or ""))
+    return " ".join(m.group(0).split()) if m else ""
 
 
 def _clip(text: str, n: int) -> str:
@@ -1238,6 +1412,9 @@ def draft_prompt(kind: str, facts: dict, to: list[dict], cc: list[str], who: str
         parts += ["", f"REPRODUCTION SCRIPT {name}", text]
     if copy and copy.get("note"):
         parts += ["", "REVIEWER NOTE (the reviewed account)", _clip(copy["note"].strip(), 8000)]
+    if opening and not (image or copy):
+        parts += ["", "PAPER TEXT (for what the matched values are used for in the paper; not to be summarised)",
+                  opening]
     if (image or copy) and opening:
         label = ("PAPER TEXT (title, abstract, methods, every figure / table / supplementary caption and "
                  "data availability: for what the sheets, groups and conditions are; not to be summarised)"
@@ -1601,7 +1778,8 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         job.step("draft", "running", f"drafting with {draft_model}")
         # The repository is linked whatever its visibility: the pane warns
         # while it is private, since recipients cannot open it until then.
-        paper_text, is_article = draft_paper_text(paper_dir, bool(copy)) if (image or copy) else ("", False)
+        paper_text, is_article = (draft_paper_text(paper_dir, bool(copy)) if (image or copy)
+                                   else relevance_text(paper_dir))
         prompt = draft_prompt(kind, facts, [c for c in to if c["verified"]] or to, cc, who,
                               findings, "" if (image or copy) else triage, "" if (image or copy) else readme,
                               repo_url, {} if (image or copy) else _repo_scripts(paper_dir),
@@ -1614,16 +1792,23 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
             job.step("draft", "error", err)
             job.finish("error", error=err)
             return {"ok": False, "error": err}
+        declined = declined_reason(out)
+        if declined:
+            # Nothing is saved as a draft: the pane shows the reason.
+            job.step("draft", "warning", f"not drafted (via {via})")
+            job.finish("declined", reason=declined)
+            return {"ok": True, "declined": declined}
         stamp = _now().strftime("%Y%m%d-%H%M%S")
         cite = citation(facts)
         foot = footer if isinstance(footer, dict) and kind == "email" else {}
         foot_plain = [str(x) for x in foot.get("plain") or []]
         body = str(out.get("body") or "").strip()
+        main = ""
         if kind == "email":
-            body = add_seed42_note(place_citation(name_authors_in_greeting(
-                strip_closing(body), facts.get("corresponding_names") or []), cite.get("plain", ""))) + "\n\n" \
-                + email_closing("" if (image or copy) else repo_url, who, foot_plain, sign,
-                                image=bool(image), copy=bool(copy))
+            main = add_seed42_note(place_citation(name_authors_in_greeting(
+                strip_closing(body), facts.get("corresponding_names") or []), cite.get("plain", "")))
+            body = main + "\n\n" + email_closing("" if (image or copy) else repo_url, who, foot_plain, sign,
+                                                 image=bool(image), copy=bool(copy))
         draft = {
             "kind": kind, "created_at": _iso(_now()), "who": who, "model": draft_model, "via": via,
             "paper": {k: facts.get(k) for k in ("title", "doi", "journal", "handling_editor")},
@@ -1636,11 +1821,21 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
             if foot_plain else {},
             "repo_url": repo_url, "repo_visibility": repo_visibility,
             "contacts_note": note, "sent": None,
+            # The finding by itself, for its card on the findings website.
+            **({"one_line": " ".join(str(out.get("one_line") or "").split()).rstrip("."),
+                "finding_md": finding_from_email(main, cite.get("plain", ""))} if main else {}),
             **({"image_item": str(image.get("item_id") or "")} if image else {}),
             **({"copy_run": str(copy.get("detector_run") or "")} if copy else {}),
         }
         path = paper_dir / DRAFTS_DIRNAME / f"{kind}-{stamp}.json"
         _write_json(path, draft)
+        if kind == "email" and main:
+            # The same text as a PubPeer comment, saved as a PubPeer draft beside it.
+            pp = {**draft, "kind": "pubpeer", "to": [], "subject": "", "citation": {}, "footer": {},
+                  "contacts_note": "", "from_email": path.name,
+                  "body": pubpeer_from_email(main, cite.get("plain", ""), "" if (image or copy) else repo_url,
+                                             bool(image), bool(copy))}
+            _write_json(paper_dir / DRAFTS_DIRNAME / f"pubpeer-{stamp}.json", pp)
         job.step("draft", "done", f"{path.name} (via {via})")
         job.finish("done", result=path.name)
         return {"ok": True, "path": str(path), "draft": draft}

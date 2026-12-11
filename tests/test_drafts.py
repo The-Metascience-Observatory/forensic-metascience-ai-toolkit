@@ -207,9 +207,10 @@ class TestSubjectAndFooter:
 
     def test_the_fixed_closing(self):
         c = D.email_closing("https://github.com/o/r", "Dan Elton", ["Founder and Director, The Metascience Observatory"])
-        assert c == (D.ATTACH_CLOSING + "\n\n"
+        assert c == ("[On Github you can find code to reproduce these findings.](https://github.com/o/r) "
+                     + D.README_NOTE + "\n\n"
                      + D.CLOSING_PLAN + "\n\nBest regards,\n-- Dan\nFounder and Director, The Metascience Observatory")
-        assert "github.com" not in c and ".zip file" in c and "Claude Sonnet and Claude Opus" in c
+        assert ".zip" not in c and "Claude Sonnet and Claude Opus" in c
         assert D.ATTACH_CLOSING in D.email_closing("", "", [])
         assert "available on request" not in D.email_closing("", "", [])
         assert D.email_closing("", "", []).endswith("Best regards,\n-- [Your name]")
@@ -316,18 +317,29 @@ class TestEmail:
         f.write_text(json.dumps({"issn:1": {"looked_up_at": old, "contacts": []}}))
         assert D.cached_contacts(f, "issn:1") is None
 
-    def test_with_a_repo_the_code_is_attached_not_linked(self, tmp_path):
+    def test_with_a_repo_the_code_is_linked_not_attached(self, tmp_path):
         cli = FakeCli()
         D.run(_paper(tmp_path), "email", repo_url="https://github.com/o/r",
               repo_visibility="PRIVATE", run_cli=cli, fetch=fetch)
         body = json.loads(
             Path(sorted((tmp_path / "proj" / "10.1234--x" / "drafts").glob("email-*.json"))[-1]).read_text())["body"]
-        assert D.ATTACH_CLOSING in body and "github.com" not in body
+        assert D.repo_closing("https://github.com/o/r") in body and ".zip" not in body
         cli = FakeCli()
         D.run(_paper(tmp_path / "b"), "email", run_cli=cli, fetch=fetch)
         body = json.loads(Path(sorted((tmp_path / "b" / "proj" / "10.1234--x" / "drafts").glob("email-*.json"))[-1]).read_text())["body"]
         assert D.ATTACH_CLOSING in body and "available on request" not in body, "no repository: still attached"
         assert body.endswith("-- [Your name]"), "no reviewer name: a placeholder, not a made-up one"
+
+    def test_an_email_draft_also_saves_a_pubpeer_comment(self, tmp_path):
+        cli = FakeCli()
+        D.run(_paper(tmp_path), "email", repo_url="https://github.com/o/r", run_cli=cli, fetch=fetch)
+        folder = tmp_path / "proj" / "10.1234--x" / "drafts"
+        email = json.loads(sorted(folder.glob("email-*.json"))[-1].read_text())
+        pp = json.loads(sorted(folder.glob("pubpeer-*.json"))[-1].read_text())
+        assert pp["kind"] == "pubpeer" and pp["from_email"].startswith("email-") and pp["to"] == []
+        assert pp["cc"] == email["cc"], "the author addresses, for PubPeer's notify-authors field"
+        assert "Best regards" not in pp["body"] and not pp["body"].startswith("Dear")
+        assert pp["body"].endswith(D.repo_closing("https://github.com/o/r"))
 
     def test_short_replay_scripts_are_in_the_context_long_ones_are_not(self, tmp_path):
         paper = _paper(tmp_path)
@@ -393,6 +405,29 @@ class TestRefusals:
         rec = D.run(tmp_path / "p", "pubpeer", run_cli=FakeCli())
         assert rec["ok"] is False and "nothing to draft from" in rec["error"]
         assert json.loads(D.job_file(tmp_path / "p", "pubpeer").read_text())["state"] == "error"
+
+    def test_a_declined_draft_is_a_notice_not_a_draft(self, tmp_path):
+        # The notes rule the concern out: no draft file, the reason in the job file.
+        paper = _paper(tmp_path, triage="# Triage: T\n\nDecision: not reproducible\n")
+        cli = FakeCli(draft={"subject": "", "body": "", "declined": "The triage note rules the match out."})
+        rec = D.run(paper, "email", run_cli=cli, fetch=fetch)
+        assert rec == {"ok": True, "declined": "The triage note rules the match out."}
+        assert not list((paper / D.DRAFTS_DIRNAME).glob("email-*.json"))
+        assert not list((paper / D.DRAFTS_DIRNAME).glob("pubpeer-*.json"))
+        job = json.loads(D.job_file(paper, "email").read_text())
+        assert job["state"] == "declined" and job["reason"] == "The triage note rules the match out."
+        assert job["steps"][-1]["status"] == "warning"
+        argv = cli.calls[-1]["argv"]
+        assert "`declined`" in argv[argv.index("--append-system-prompt") + 1]
+
+    def test_a_refusal_written_into_the_body_is_caught(self, tmp_path):
+        body = "I am writing about A trial.\n\nNo email was drafted. The triage note concludes not reproducible."
+        assert D.declined_reason({"subject": "", "body": body}) == \
+            "No email was drafted. The triage note concludes not reproducible."
+        assert D.declined_reason({"subject": "", "body": "I am writing about A.\n\nI have not drafted a message "
+                                  "to the editors, because the notes rule it out."}).startswith("I have not drafted")
+        assert D.declined_reason({"subject": "Q", "body": "Dear Editors, no email was sent yet."}) == ""
+        assert D.declined_reason({"subject": "Q", "body": "Dear Editors,", "declined": "  "}) == ""
 
     def test_a_running_job_refuses_a_second(self, tmp_path):
         paper = _paper(tmp_path)
@@ -473,11 +508,13 @@ class TestImageFinding:
         assert "PAPER TEXT" in cli.calls[-1]["prompt"] and "zirconia implants (test A)" in cli.calls[-1]["prompt"]
         cli = FakeCli(draft={"subject": "", "body": "x"})
         assert D.run(paper, "pubpeer", run_cli=cli, fetch=fetch)["ok"]
-        assert "PAPER TEXT" not in cli.calls[-1]["prompt"], "only image drafts carry it"
+        # a source-data draft carries the paper too, under its own label (what the values are used for)
+        assert "PAPER TEXT (for what the matched values are used for" in cli.calls[-1]["prompt"]
+        assert "for what the groups and conditions are" not in cli.calls[-1]["prompt"]
 
     def test_without_an_image_the_source_data_prompt_is_unchanged(self):
         for kind in ("email", "pubpeer"):
-            assert D.system_prompt(kind) is D._SYSTEM[kind]
+            assert D.system_prompt(kind) == D._SYSTEM[kind] + "\n" + D.DECLINE_RULE + D.ONE_LINE_RULE
             assert "IMAGE FINDING" not in D._SYSTEM[kind]
 
 
@@ -758,3 +795,33 @@ def test_copy_paste_draft_without_xml_falls_back_to_the_opening(tmp_path):
     paper = tmp_path / "PMC2.1"
     paper.mkdir()
     assert D.draft_paper_text(paper, copy=True) == ("", False)
+
+
+def test_pubpeer_from_email():
+    main = ("Dear Nature Communications editorial office and Ana Rivera,\n\n"
+            "I am writing about \"T\", J 1, 2 (2026), doi:10.1/x.\n\n"
+            "In Fig. 2, all 30 dots match R's generator.\n\n"
+            "    set.seed(1)\n    z <- rnorm(30)  # Fig. 2 dots\n\n"
+            "I ask the editors to assess this matter, and the authors to clarify how these values were obtained.")
+    out = D.pubpeer_from_email(main, 'I am writing about "T", J 1, 2 (2026), doi:10.1/x.', "https://github.com/o/r")
+    assert out.startswith("In Fig. 2, all 30 dots")
+    assert "```r\nset.seed(1)\nz <- rnorm(30)  # Fig. 2 dots\n```" in out
+    assert "I ask the editors to assess this matter, and the authors to clarify" in out, "kept as written"
+    assert out.endswith(D.repo_closing("https://github.com/o/r"))
+    assert D.pubpeer_from_email("A.", "", "").endswith("available on request.")
+    assert D.pubpeer_from_email("A.", "", "", image=True) == "A."
+    assert D._code_lang("rng('default');\nx = rand(3, 1);  % col") == "matlab"
+    assert D._code_lang("import numpy as np\nnp.random.seed(42)") == "python"
+
+
+def test_finding_from_email_is_the_finding_alone_with_fenced_code():
+    main = ("Dear Editors and author A B,\n\nI am writing about \"T\", J 1, 2 (2026), doi:10.1/x.\n\n"
+            "All 20 columns match MATLAB's generator after rng(0). The code looks like this:\n\n"
+            "    rng(0); % seed\n    x = randn(20, 1); % column A\n\n"
+            "The caption calls them measurements. No statement that they were simulated was found.\n\n"
+            "I ask the editors to assess this matter, and the authors to clarify how these values were obtained.")
+    md = D.finding_from_email(main, 'I am writing about "T", J 1, 2 (2026), doi:10.1/x.')
+    assert md.startswith("All 20 columns match") and "Dear" not in md and "I am writing" not in md
+    assert "```matlab\nrng(0); % seed\nx = randn(20, 1); % column A\n```" in md
+    assert "I ask the editors" not in md and "Github" not in md
+    assert md.endswith("No statement that they were simulated was found.")

@@ -188,8 +188,10 @@ def draft_one(d: Path, screen: Path, who: dict, model: str, python: str, timeout
             via = json.loads(Path(out["path"]).read_text(encoding="utf-8")).get("via", "")
         except (OSError, ValueError):
             pass
-    return {"paper": d.name, "ok": bool(out.get("ok")), "draft": Path(out.get("path") or "").name,
-            "via": via, "error": out.get("error", ""), "minutes": round((time.time() - t0) / 60, 1)}
+    # A paper the model declined (its notes rule the concern out) gets no draft.
+    declined = out.get("declined") or ""
+    return {"paper": d.name, "ok": bool(out.get("ok")) and not declined, "draft": Path(out.get("path") or "").name,
+            "via": via, "error": out.get("error") or (f"not drafted: {declined}" if declined else ""), "minutes": round((time.time() - t0) / 60, 1)}
 
 
 def main(argv: list[str] | None = None) -> int:

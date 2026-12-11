@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { mutate } from "swr";
 import { PasteImages, WriteUpEditor, serialiseBlocks, textBlock, useWriteUp, type Block } from "@/app/components/WriteUpBlocks";
 import type { PublishedEntry } from "@/lib/publishedEntry";
 import { useMe } from "@/lib/useMe";
-import { isoDate, normalisePubpeerUrl } from "@/lib/websiteFinding";
+import { isoDate, latestPubpeerComment, normalisePubpeerUrl } from "@/lib/websiteFinding";
 import { CARD_LABELS, rngCards, websiteCards } from "@/lib/websiteCards";
 import { sheetCapture } from "./WholeSheet";
 
@@ -55,6 +55,28 @@ export function AddDataToWebsite({ project, dir, onClose }: { project: string; d
     catch (e) { setError(String(e instanceof Error ? e.message : e)); }
   };
   const { details, pictures } = w;
+
+  // The write-up starts from the paper's latest PubPeer comment draft (Dan, 2026-12-07: the
+  // comment, made from the email, is also the website card's text). Only into an empty form.
+  const [pubpeer, setPubpeer] = useState<{ name: string; body: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/drafts?project=${encodeURIComponent(project)}&dir=${encodeURIComponent(dir)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((st) => {
+        const c = latestPubpeerComment(st?.drafts);
+        if (!live || !c) return;
+        setPubpeer(c);
+        if (!w.details.trim() && w.pictures.length === 0) {
+          w.setBlocks([textBlock(c.body)]);
+          setLoadNote(`The write-up is the PubPeer comment draft (${c.name}). Change what you need.`);
+        }
+      })
+      .catch(() => { /* no drafts: the form starts empty */ });
+    return () => { live = false; };
+    // Once per paper; the write-up is read at that moment only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, dir]);
 
   const urlOk = !url.trim() || !!normalisePubpeerUrl(url);
   const ready = !busy && !!summary.trim() && urlOk && !!date && !!showFrom;
@@ -142,6 +164,11 @@ export function AddDataToWebsite({ project, dir, onClose }: { project: string; d
         <button type="button" onClick={loadPublished} disabled={loading || busy} data-load-published
                 title="Fill this form from what is on the website for this paper, to change it and replace it">
           {loading ? "loading…" : replaceId ? "reload what's on the website" : "edit what's on the website"}</button>
+        {pubpeer && (
+          <button type="button" disabled={loading || busy} data-use-pubpeer
+                  onClick={() => { w.setBlocks([textBlock(pubpeer.body)]); setLoadNote(`The write-up is the PubPeer comment draft (${pubpeer.name}).`); }}
+                  title="Replace the write-up with the paper's latest PubPeer comment draft">use the PubPeer comment</button>
+        )}
       </div>
       {loadNote && <span role="status" className="muted">{loadNote}</span>}
       {cards.length > 1 && (

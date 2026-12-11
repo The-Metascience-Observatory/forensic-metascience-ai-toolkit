@@ -27,13 +27,16 @@ const NAME = /^(email|pubpeer)-\d{8}-\d{6}\.json$/;
 export interface JobStep { name: string; status: "pending" | "running" | "done" | "warning" | "error"; detail: string }
 export interface DraftJob {
   kind: DraftKind;
-  state: "starting" | "running" | "done" | "error";
+  /** "declined": the model would not draft (the notes rule the concern
+   *  out); no draft was saved and `reason` says why. */
+  state: "starting" | "running" | "done" | "error" | "declined";
   pid?: number | null;
   started_at?: string;
   finished_at?: string;
   steps: JobStep[];
   result?: string;
   error?: string;
+  reason?: string;
 }
 
 export interface Contact {

@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterAll, test } from "vitest";
 
 import { emailHtml, gmailUrl, mailtoUrl, pubpeerSearchUrl, ticked } from "../lib/draftLinks.ts";
+import { latestPubpeerComment } from "../lib/websiteFinding.ts";
 import {
   jobArgv, jobFile, listDrafts, paperXmlAddresses, readJob, recordSent, saveDraft, startJob,
 } from "../lib/paperDrafts.ts";
@@ -156,6 +157,9 @@ test("the formatted email: citation, code block, links, and escaping", () => {
   assert.match(html, /<pre[^>]*>set.seed\(1\); z &lt;- rnorm\(270\)\n23.26 \+ 5.38 \* z\[121:150\]<\/pre>/);
   assert.match(html, /<a href="https:\/\/github.com\/O\/R">https:\/\/github.com\/O\/R<\/a>\.<br>A &lt;b&gt; &amp; c/);
   assert.match(html, /<p>Best,<br>Dan<\/p>$/);
+  // The code paragraph's Markdown link links its text, not the bare URL.
+  assert.match(emailHtml("[On Github you can find code to reproduce these findings.](https://github.com/O/R-x) Please look."),
+    /^<p><a href="https:\/\/github.com\/O\/R-x">On Github you can find code to reproduce these findings.<\/a> Please look.<\/p>$/);
   // An edited opening sentence stays as typed (plain).
   assert.doesNotMatch(emailHtml(body.replace("13, 1", "13, 2"), citation), /<i>J<\/i>/);
 });
@@ -202,4 +206,12 @@ test("an image finding is written beside the job and named in its argv", async (
   assert.equal(jobArgv(dir, OPTS).includes("--image-finding"), false, "the paper page passes none");
   assert.equal(imageFinding([1, 2]), undefined);
   assert.throws(() => imageFinding({ x: "y".repeat(50_000) }), /too large/);
+});
+
+test("the website write-up starts from the newest PubPeer comment with text", () => {
+  const drafts = [{ kind: "pubpeer", name: "pubpeer-2", body: "  " }, { kind: "email", name: "email-2", body: "E" },
+                  { kind: "pubpeer", name: "pubpeer-1", body: "In Fig. 2 ...\n" }];
+  assert.deepEqual(latestPubpeerComment(drafts), { name: "pubpeer-1", body: "In Fig. 2 ..." });
+  assert.equal(latestPubpeerComment([]), null);
+  assert.equal(latestPubpeerComment(undefined), null);
 });

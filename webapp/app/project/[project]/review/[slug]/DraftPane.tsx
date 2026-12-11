@@ -79,15 +79,18 @@ export function DraftPane({ project, dir, kind, view, exclude, image, addressesO
 
   // The button that opened an empty pane asked for a draft. A failed job
   // left from before the pane opened does not block that request (it may
-  // predate a fix); a job that fails after it is shown, not retried.
+  // predate a fix); a job that fails after it is shown, not retried. A
+  // draft the model declined is not asked for again on its own: the pane
+  // shows why, and "Draft" asks again.
   const autoStarted = useRef(false);
+  const declined = !addressesOnly && job?.state === "declined";
   useEffect(() => {
-    if (readOnly || !view || autoStarted.current || drafts.length || jobBusy(job)) return;
+    if (readOnly || !view || autoStarted.current || drafts.length || jobBusy(job) || declined) return;
     autoStarted.current = true;
     void Promise.resolve().then(start);
     // `start` is recreated each render; the ref above runs it once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, drafts.length, job, readOnly]);
+  }, [view, drafts.length, job, readOnly, declined]);
 
   const running = jobBusy(job) || starting;
   return (
@@ -125,6 +128,11 @@ export function DraftPane({ project, dir, kind, view, exclude, image, addressesO
       </header>
       {err && <p className="readme-msg" role="alert" style={{ color: "var(--sev-impossible)" }}>{err}</p>}
       {job && (running || job.state === "error") && <JobProgress job={job} />}
+      {declined && !running && (
+        <p className="readme-msg" role="status" data-draft-declined>
+          <strong>Not drafted.</strong> {job.reason || "The model would not write this draft."}
+        </p>
+      )}
       <div className="readme-body">
         {shown ? <DraftEditor key={shown.name} project={project} dir={dir} draft={shown} readOnly={readOnly}
                               onSaved={(d) => view && onView({ ...view, drafts: view.drafts.map((x) => (x.name === d.name ? d : x)) })} />

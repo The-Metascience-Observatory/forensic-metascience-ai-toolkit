@@ -59,6 +59,20 @@ test("a job that failed before the pane opened is retried once; a new failure sa
   expect(calls.length).toBe(1);
 });
 
+test("a draft the model declined shows why, and is not asked for again on its own", async () => {
+  const declined = view([], { email: { kind: "email", state: "declined", reason: "The triage note rules the match out.",
+    steps: [{ name: "draft", status: "warning", detail: "not drafted (via claude CLI)" }] } });
+  const calls = stubFetch(() => declined);
+  render(<Harness start={declined} />);
+  expect(screen.getByText("Not drafted.")).toBeTruthy();
+  expect(screen.getByText(/The triage note rules the match out\./)).toBeTruthy();
+  expect(screen.queryByText("No draft yet.")).toBeTruthy();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(calls.length).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: "Draft" }));
+  await waitFor(() => expect(calls.length).toBe(1));
+});
+
 test("unverified addresses start unticked; the mail links follow the ticks", () => {
   stubFetch(() => ({}));
   render(<Harness start={view([EMAIL])} />);

@@ -63,3 +63,14 @@ export function citationFrom(meta: Record<string, unknown> | null | undefined, d
 /** Today in the reviewer's calendar, as the ISO date the page expects. */
 export const isoDate = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** The newest PubPeer comment draft with text, from the drafts list (newest first, as
+ *  `/api/drafts` returns it): the website card's write-up starts from it. */
+export function latestPubpeerComment(drafts: unknown): { name: string; body: string } | null {
+  if (!Array.isArray(drafts)) return null;
+  for (const d of drafts) {
+    const x = d as { kind?: unknown; name?: unknown; body?: unknown };
+    if (x?.kind === "pubpeer" && typeof x.body === "string" && x.body.trim()) return { name: String(x.name ?? ""), body: x.body.trim() };
+  }
+  return null;
+}

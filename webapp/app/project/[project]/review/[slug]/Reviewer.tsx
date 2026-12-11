@@ -17,6 +17,8 @@ import {
   extraPdfArtefact, findingAnchors, parseStoredView, sheetArtefact, VIEW_KEY, type Surface,
 } from "@/lib/sourceView";
 import { DraftPane } from "./DraftPane";
+import { CopyButton } from "./CopyButton";
+import { pubpeerMarkdownOf } from "@/lib/draftLinks";
 import { EmailSentPanel, MarkEmailSentButton, MarkPubpeerDoneButton } from "./MarkEmailSent";
 import { PaperVerdictButtons } from "./PaperVerdictButtons";
 import { verdictLabel, whenLabel, type PaperReviewState } from "@/lib/paperVerdict";
@@ -139,6 +141,7 @@ export function Reviewer({ project, slug, dir }: {
   const figuresShown = figuresOpen && repoFigures.length > 0;
   const sidePanesOpen = Number(draftOpen.email) + Number(draftOpen.pubpeer) + Number(readmeOpen) + Number(figuresShown);
   const draftsView = useDrafts(project, repoDir && !String(repoDir).startsWith("@") ? repoDir : null);
+  const pubpeerMd = useMemo(() => pubpeerMarkdownOf(draftsView.view?.drafts), [draftsView.view]);
   // Findings a reviewer ruled out stay out of a draft.
   const ruledOut = useMemo(() => Object.entries(review?.issues || {})
     .filter(([, r]) => String((r as { decision?: string })?.decision || "").startsWith("false_positive"))
@@ -459,6 +462,11 @@ export function Reviewer({ project, slug, dir }: {
                         : "Draft a PubPeer comment. You paste and post it on PubPeer yourself."}>
                 {readOnly ? "View PubPeer draft" : "Draft PubPeer comment"}
               </button>
+              <CopyButton style={{ gridRow: 3, gridColumn: 2 }} label="Copy PubPeer Markdown" done="Copied"
+                          text={pubpeerMd?.text ?? ""} disabled={!pubpeerMd}
+                          title={pubpeerMd
+                            ? `Copy the PubPeer comment in Markdown, made from ${pubpeerMd.from}${pubpeerMd.sent ? " (sent)" : ""}: no greeting, citation, plan to post or sign-off; code fenced. Paste it on PubPeer.`
+                            : "No email or PubPeer draft for this paper yet"} />
               {!readOnly && <button style={{ gridRow: 2, gridColumn: 1 }} onClick={writePubpeer} data-write-pubpeer
                       disabled={writing || (!draftsView.view && !draftsView.error)}
                       title="Write a PubPeer comment yourself, without AI drafting: opens an empty comment that saves as you type. You paste and post it on PubPeer yourself.">

@@ -94,3 +94,25 @@ export function pubpeerMarkdown(body: string, citationPlain?: string | null): st
   }
   return out.join("\n\n");
 }
+
+type DraftLike = {
+  name: string; kind: string; body: string; sent?: unknown; addresses_only?: boolean;
+  citation?: { plain?: string } | null;
+};
+
+/** The PubPeer Markdown for a paper, from its drafts (newest first, as the
+ *  drafts list gives them): the newest email marked sent, else the newest
+ *  email with text, each through `pubpeerMarkdown`; else the newest PubPeer
+ *  draft with text, as it is. `from` names the draft used; null when there is
+ *  none. The review page's "Copy PubPeer Markdown" button. */
+export function pubpeerMarkdownOf(drafts: readonly DraftLike[] | undefined | null):
+  { text: string; from: string; sent: boolean } | null {
+  const emails = (drafts || []).filter((d) => d.kind === "email" && !d.addresses_only && d.body.trim());
+  const email = emails.find((d) => d.sent) ?? emails[0];
+  if (email) {
+    const text = pubpeerMarkdown(email.body, email.citation?.plain);
+    if (text) return { text, from: email.name, sent: !!email.sent };
+  }
+  const comment = (drafts || []).find((d) => d.kind === "pubpeer" && d.body.trim());
+  return comment ? { text: comment.body.trim(), from: comment.name, sent: !!comment.sent } : null;
+}

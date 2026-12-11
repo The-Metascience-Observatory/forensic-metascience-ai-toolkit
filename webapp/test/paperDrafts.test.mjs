@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, expect, test } from "vitest";
 
 import { latestPubpeerComment } from "../lib/websiteFinding.ts";
-import { emailHtml, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerSearchUrl, ticked } from "../lib/draftLinks.ts";
+import { emailHtml, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerMarkdownOf, pubpeerSearchUrl, ticked } from "../lib/draftLinks.ts";
 import {
   jobArgv, jobFile, listDrafts, paperXmlAddresses, readJob, recordSent, saveDraft, startJob,
 } from "../lib/paperDrafts.ts";
@@ -239,4 +239,19 @@ test("pubpeerMarkdown: the email as a PubPeer comment, code fenced with its lang
   expect(pubpeerMarkdown("I am attaching a .zip file with code to reproduce these findings. Please look at the README.md."))
     .toBe("The code to reproduce these findings is available on request.");
   expect(pubpeerMarkdown("    import numpy as np\n    np.random.seed(42)")).toMatch(/^```python\n/);
+});
+
+test("pubpeerMarkdownOf: the sent email, else the newest email, else the newest PubPeer draft", () => {
+  const email = (name, body, sent = null) => ({ name, kind: "email", body, sent, citation: { plain: "I am writing about X." } });
+  const comment = (name, body) => ({ name, kind: "pubpeer", body, sent: null });
+  const body = (t) => `Dear Ed,\n\nI am writing about X.\n\n${t}\n\nBest regards,\n-- Dan`;
+  expect(pubpeerMarkdownOf([email("email-3", body("New.")), email("email-2", body("Sent one."), { at: "x", by: "Dan" }),
+                            comment("pubpeer-1", "Old comment.")]))
+    .toEqual({ text: "Sent one.", from: "email-2", sent: true });
+  expect(pubpeerMarkdownOf([comment("pubpeer-2", "C."), email("email-3", body("New.")), email("email-1", body("Old."))]))
+    .toEqual({ text: "New.", from: "email-3", sent: false });
+  expect(pubpeerMarkdownOf([{ ...email("email-4", body("Addr.")), addresses_only: true }, comment("pubpeer-2", " C. ")]))
+    .toEqual({ text: "C.", from: "pubpeer-2", sent: false });
+  expect(pubpeerMarkdownOf([])).toBeNull();
+  expect(pubpeerMarkdownOf(undefined)).toBeNull();
 });

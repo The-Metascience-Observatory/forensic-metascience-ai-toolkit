@@ -141,7 +141,10 @@ export function Reviewer({ project, slug, dir }: {
   const figuresShown = figuresOpen && repoFigures.length > 0;
   const sidePanesOpen = Number(draftOpen.email) + Number(draftOpen.pubpeer) + Number(readmeOpen) + Number(figuresShown);
   const draftsView = useDrafts(project, repoDir && !String(repoDir).startsWith("@") ? repoDir : null);
-  const pubpeerMd = useMemo(() => pubpeerMarkdownOf(draftsView.view?.drafts), [draftsView.view]);
+  // A public repository is linked even when the draft predates its going public.
+  const publicRepoUrl = repoView.info?.repo?.visibility === "PUBLIC" ? repoView.info.repo.url : "";
+  const pubpeerMd = useMemo(() => pubpeerMarkdownOf(draftsView.view?.drafts, publicRepoUrl),
+                            [draftsView.view, publicRepoUrl]);
   // Findings a reviewer ruled out stay out of a draft.
   const ruledOut = useMemo(() => Object.entries(review?.issues || {})
     .filter(([, r]) => String((r as { decision?: string })?.decision || "").startsWith("false_positive"))

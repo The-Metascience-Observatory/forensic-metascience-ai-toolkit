@@ -58,6 +58,31 @@ export function emailHtml(body: string, citation?: { plain?: string; html?: stri
   }).join("\n");
 }
 
+/** The toolkit's `drafts.README_NOTE`, after the repository link. */
+export const README_NOTE = "Please look at the README.md for a detailed explanation of everything (note: the code and "
+  + "README text were generated using the Claude Sonnet and Claude Opus AI models).";
+
+/** The code paragraph linking the repository (the toolkit's `drafts.repo_closing`). */
+export const repoClosing = (repoUrl: string): string =>
+  `[On Github you can find code to reproduce these findings.](${repoUrl}) ${README_NOTE}`;
+
+// A paragraph about where the code is: the attached .zip, "available on
+// request", or a link to the repository.
+const CODE_PARAGRAPH = /^(I am attaching a \.zip\b|The code to reproduce these findings is available on request|\[On Github you can find code\b)/i;
+
+/** `md` (Markdown paragraphs) with its code paragraph linking `repoUrl`, the
+ *  repository as it is now (public): the .zip or "on request" sentence of a
+ *  draft written while it was private becomes the link, and a comment with no
+ *  such paragraph gains one at the end. Without `repoUrl`, `md` unchanged. */
+export function withRepoLink(md: string, repoUrl?: string | null): string {
+  if (!repoUrl) return md;
+  const paras = md.split(/\n\n/);
+  const at = paras.findIndex((p) => CODE_PARAGRAPH.test(p.trim()));
+  if (at >= 0) paras[at] = repoClosing(repoUrl);
+  else paras.push(repoClosing(repoUrl));
+  return paras.join("\n\n");
+}
+
 /** The language of a code block, for its Markdown fence (the toolkit's
  *  `drafts._code_lang`): "r", "matlab", "python", "stata", else "". */
 export function codeLang(code: string): string {
@@ -103,16 +128,17 @@ type DraftLike = {
 /** The PubPeer Markdown for a paper, from its drafts (newest first, as the
  *  drafts list gives them): the newest email marked sent, else the newest
  *  email with text, each through `pubpeerMarkdown`; else the newest PubPeer
- *  draft with text, as it is. `from` names the draft used; null when there is
- *  none. The review page's "Copy PubPeer Markdown" button. */
-export function pubpeerMarkdownOf(drafts: readonly DraftLike[] | undefined | null):
+ *  draft with text. With `repoUrl` (the repository, when it is public) the
+ *  code paragraph links it (`withRepoLink`). `from` names the draft used; null
+ *  when there is none. The review page's "Copy PubPeer Markdown" button. */
+export function pubpeerMarkdownOf(drafts: readonly DraftLike[] | undefined | null, repoUrl?: string | null):
   { text: string; from: string; sent: boolean } | null {
   const emails = (drafts || []).filter((d) => d.kind === "email" && !d.addresses_only && d.body.trim());
   const email = emails.find((d) => d.sent) ?? emails[0];
   if (email) {
     const text = pubpeerMarkdown(email.body, email.citation?.plain);
-    if (text) return { text, from: email.name, sent: !!email.sent };
+    if (text) return { text: withRepoLink(text, repoUrl), from: email.name, sent: !!email.sent };
   }
   const comment = (drafts || []).find((d) => d.kind === "pubpeer" && d.body.trim());
-  return comment ? { text: comment.body.trim(), from: comment.name, sent: !!comment.sent } : null;
+  return comment ? { text: withRepoLink(comment.body.trim(), repoUrl), from: comment.name, sent: !!comment.sent } : null;
 }

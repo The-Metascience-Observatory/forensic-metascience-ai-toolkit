@@ -51,45 +51,78 @@ export function joinEmails(emails: readonly string[]): string {
   return emails.join(", ");
 }
 
+/** One paper to read: its folder (a label when there are several) and how
+ *  to get its addresses. `read` resolves to null when the paper has neither
+ *  a PDF nor an XML on disk. */
+export type EmailSource = { dir: string; read: () => Promise<{ source: "PDF" | "XML"; emails: string[] } | null> };
+
+/** Author e-mail addresses from a paper's PDF, or its XML when it has none:
+ *  the paper review page's files, resolved under the review (no component). */
+export function paperEmailSource(dir: string, pdfUrl: string | null, xmlUrl: string | null): EmailSource {
+  return {
+    dir,
+    read: async () => {
+      if (pdfUrl) return { source: "PDF", emails: await pdfEmails(pdfUrl) };
+      if (!xmlUrl) return null;
+      const xml = await fetch(xmlUrl);
+      if (!xml.ok) throw new Error(`XML ${xml.status} ${xml.statusText}`);
+      return { source: "XML", emails: xmlEmails(await xml.text()) };
+    },
+  };
+}
+
 /** Author e-mail addresses read from each paper's PDF (or its XML when it
  *  has none), for a PubPeer submission. One list per paper: a cross-paper
  *  item has two author sets. The paper is read as soon as the component
  *  mounts, once per item: the addresses are always wanted. */
 export function AuthorEmails({ project, item }: { project: string; item: Item }) {
+  const papers = [...new Map((item.papers.length ? item.papers : [item.paper])
+    .filter(p => p?.dir).map(p => [p.dir, p])).values()];
+  const runId = item.run_id;
+  const sources: EmailSource[] = papers.map(p => ({
+    dir: p.dir,
+    read: async () => {
+      if (isPdfReference(p.pdf)) return { source: "PDF", emails: await pdfEmails(mediaUrl(project, p.dir, p.pdf)) };
+      const emails = await paperXmlEmails(project, runId, p.dir);
+      return emails ? { source: "XML", emails } : null;
+    },
+  }));
+  const readKey = `${project}\u0000${runId}\u0000${item.id}\u0000` + papers.map(p => `${p.dir}\u0000${p.pdf ?? ""}`).join("|");
+  return <PaperAuthorEmails readKey={readKey} sources={sources} />;
+}
+
+/** The list itself: reads every source once per `readKey`, on mount. */
+export function PaperAuthorEmails({ readKey, sources }: { readKey: string; sources: EmailSource[] }) {
   const [found, setFound] = useState<Found[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
-  const key = `${project}\u0000${item.run_id}\u0000${item.id}`;
-  useEffect(() => { setFound(null); setCopied(null); }, [key]);
+  useEffect(() => { setFound(null); setCopied(null); }, [readKey]);
+  const papers = sources;
 
-  const papers = [...new Map((item.papers.length ? item.papers : [item.paper])
-    .filter(p => p?.dir).map(p => [p.dir, p])).values()];
-  const paperKey = papers.map(p => `${p.dir}\u0000${p.pdf ?? ""}`).join("|");
-  const runId = item.run_id;
-
-  const run = useCallback(async () => {
+  // `sources` is rebuilt every render; `readKey` stands for it.
+  const sourcesRef = useRef(sources);
+  useEffect(() => { sourcesRef.current = sources; });
+  const startedFor = useRef<string | null>(null);
+  const run = useCallback(async (key: string) => {
     setBusy(true);
     const out: Found[] = [];
-    for (const p of papers) {
+    for (const p of sourcesRef.current) {
       try {
-        if (isPdfReference(p.pdf)) { out.push({ dir: p.dir, source: "PDF", emails: await pdfEmails(mediaUrl(project, p.dir, p.pdf)) }); continue; }
-        const emails = await paperXmlEmails(project, runId, p.dir);
-        out.push(emails ? { dir: p.dir, source: "XML", emails } : { dir: p.dir, error: "no PDF or XML on disk" });
+        const r = await p.read();
+        out.push(r ? { dir: p.dir, ...r } : { dir: p.dir, error: "no PDF or XML on disk" });
       } catch (e) { out.push({ dir: p.dir, error: String(e instanceof Error ? e.message : e) }); }
     }
+    // A newer key started meanwhile: its read reports, not this one.
+    if (startedFor.current !== key) return;
     setFound(out); setBusy(false);
-    // `papers` is derived from the item; `paperKey` stands in for it so the
-    // callback changes exactly when the papers do.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, runId, paperKey]);
+  }, []);
 
-  // Once per item.
-  const startedFor = useRef<string | null>(null);
+  // Once per key.
   useEffect(() => {
-    if (startedFor.current === key || !papers.length) return;
-    startedFor.current = key;
-    void run();
-  }, [key, run, papers.length]);
+    if (startedFor.current === readKey || !papers.length) return;
+    startedFor.current = readKey;
+    void run(readKey);
+  }, [readKey, run, papers.length]);
 
   async function copy(dir: string, email: string) {
     await navigator.clipboard.writeText(email);
@@ -102,7 +135,7 @@ export function AuthorEmails({ project, item }: { project: string; item: Item })
            title="Author e-mail addresses read from the paper's PDF, or its XML when there is no PDF (for PubPeer's notify-authors field)">
         Author e-mails{busy && <span className="muted" style={{ fontWeight: 400 }}> — reading paper…</span>}
       </div>
-      {!papers.length && <p className="muted" style={{ margin: 0 }}>No paper on this item to read.</p>}
+      {!papers.length && <p className="muted" style={{ margin: 0 }}>No paper to read.</p>}
       {found?.map(f => (
         <div key={f.dir} style={{ marginTop: 6 }}>
           {papers.length > 1 && <div className="mono muted" style={{ fontSize: 11 }}>{f.dir}</div>}

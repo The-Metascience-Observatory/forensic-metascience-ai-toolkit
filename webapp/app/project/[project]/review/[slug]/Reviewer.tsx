@@ -33,6 +33,8 @@ import { SourcePane } from "./SourcePane";
 import { PaneCaption, ReuseSourcePane } from "./ReuseSourcePane";
 import { authorLine, reuseSource, type ReuseSource } from "@/lib/reuseSource";
 import { FigureScreenshot } from "./FigureScreenshot";
+import { PaperAuthorEmails, paperEmailSource } from "../../images/[item]/AuthorEmails";
+import { mediaUrl } from "@/lib/mediaUrl";
 import { figureShotPages, groupShotPages } from "@/lib/vectorFigure";
 import type { OtherBox } from "@/app/components/pdf/paintHits";
 import { errorMessage, getJson, postJson } from "@/lib/getJson";
@@ -521,6 +523,14 @@ export function Reviewer({ project, slug, dir }: {
                 {review.paper.pubpeer_note}
               </p>
             )}
+            {/* The authors' addresses, read from the paper's PDF (or its XML), as
+                on an image finding: always wanted for the email and PubPeer. */}
+            {data.article && (() => {
+              const pdf = data.article.pdf_relpath, xml = data.article.xml_relpath;
+              const d = String(paper.dir);
+              return <PaperAuthorEmails readKey={`${project}\u0000${d}\u0000${pdf ?? ""}\u0000${xml ?? ""}`}
+                sources={[paperEmailSource(d, pdf ? mediaUrl(project, d, pdf) : null, xml ? mediaUrl(project, d, xml) : null)]} />;
+            })()}
           </div>
           <ReviewJudgments reviews={current?.reviews} small/>
           {data.issues?.headline?.statement && (

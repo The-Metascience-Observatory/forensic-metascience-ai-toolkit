@@ -8,15 +8,15 @@ def _paper(root, name, cat, artefact=False, drafts=()):
     d = root / name
     d.mkdir(parents=True)
     (d / "metadata.json").write_text("{}")
-    (d / "rng_triage.md").write_text(f"# Triage\n\nCategory: {cat}\nDecision: repo\n\n"
-                                     + ("- **Screen artefact:** yes (plot jitter)\n" if artefact else ""))
+    verdict = "plot_jitter" if artefact else {"A": "disclosed_use", "B": "borderline", "C": "finding"}[cat]
+    (d / "rng_triage.md").write_text(f"# Triage\n\nVerdict: {verdict}\nDecision: repo\n\n")
     for i, sent in enumerate(drafts):
         (d / "drafts").mkdir(exist_ok=True)
         (d / "drafts" / f"email-2026111{i}-000000.json").write_text(json.dumps({"sent": {"at": "x"} if sent else None}))
     return d
 
 
-def test_top_level_is_b_or_c_not_artefact_and_not_grouped(tmp_path):
+def test_top_level_is_finding_or_borderline_and_not_grouped(tmp_path):
     _paper(tmp_path, "b", "B")
     _paper(tmp_path, "c", "C")
     _paper(tmp_path, "a", "A")
@@ -63,14 +63,16 @@ def test_every_batch_draft_is_api_only(tmp_path, monkeypatch):
     assert drafts_call and "--api-only" in drafts_call[0]
 
 
-def test_artefact_type_reads_the_triage_notes_line(tmp_path):
-    from forensic_metascience_ai_toolkit.draft_batch import artefact_type, triage
-    d = tmp_path / "paper"; d.mkdir()
-    assert artefact_type(d) is None
-    (d / "rng_triage.md").write_text("# Triage: x\n\nCategory: C\nDecision: not reproducible\n"
-                                     "Screen artefact: yes (chance fit)\nArtefact type: loose_fit\n")
-    assert artefact_type(d) == "loose_fit" and triage(d) == ("C", True)
-    (d / "rng_triage.md").write_text("Category: A\n- **Artefact type:** `plot_jitter`\n")
+def test_verdict_reads_the_triage_notes_line(tmp_path):
+    from forensic_metascience_ai_toolkit.draft_batch import artefact_type, top_level, verdict
+    d = tmp_path / "paper"; d.mkdir(); (d / "metadata.json").write_text("{}")
+    assert verdict(d) is None and artefact_type(d) is None
+    (d / "rng_triage.md").write_text("# Triage: x\n\nVerdict: loose_fit\nDecision: not reproducible\n")
+    assert verdict(d) == "loose_fit" and artefact_type(d) == "loose_fit" and top_level(tmp_path) == []
+    (d / "rng_triage.md").write_text("- **Verdict:** `plot_jitter`\n")
     assert artefact_type(d) == "plot_jitter"
-    (d / "rng_triage.md").write_text("Category: B\n- **Artefact type:** none\n")
-    assert artefact_type(d) is None
+    for v in ("finding", "borderline"):
+        (d / "rng_triage.md").write_text(f"# Triage: x\n\nVerdict: {v}\nDecision: repo\n")
+        assert verdict(d) == v and artefact_type(d) is None and top_level(tmp_path) == [d]
+    (d / "rng_triage.md").write_text("Category: C\nArtefact type: none\n")       # the old format is not read
+    assert verdict(d) is None and top_level(tmp_path) == []

@@ -216,7 +216,7 @@ def test_untriaged_top_level_papers_are_listed_as_awaiting_triage(tmp_path):
     root = tmp_path / 'project'
     for d in ('lead', 'new'):
         _paper(root / d, d)
-    (root / 'lead' / 'rng_triage.md').write_text('Category: B\n')
+    (root / 'lead' / 'rng_triage.md').write_text('Verdict: borderline\n')
     c = Catalog(tmp_path / 'cache.sqlite3')
     try:
         c.register_root('project', root)
@@ -235,7 +235,7 @@ def test_untriaged_top_level_papers_are_listed_as_awaiting_triage(tmp_path):
         assert [r['dir'] for r in page(group='top')['papers']] == ['lead']
         assert [r['dir'] for r in page(group='awaiting_triage')['papers']] == ['new']
         # Triaged: it joins the top level within GROUPS_TTL.
-        (root / 'new' / 'rng_triage.md').write_text('Category: C\n')
+        (root / 'new' / 'rng_triage.md').write_text('Verdict: finding\n')
         repo._groups_read['project'] -= Repository.GROUPS_TTL + 1
         assert sorted(r['dir'] for r in page(group='top')['papers']) == ['lead', 'new']
     finally:

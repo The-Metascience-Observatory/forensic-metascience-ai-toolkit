@@ -1,8 +1,8 @@
 """Draft the journal email for many papers of a seeded-RNG screen at once.
 
 "Top level" papers are the ones the triage left in the screen folder itself:
-category B or C, not a screen artefact (category A papers move to
-`likely_innocent/`, screen artefacts to `screen_artefacts/`; see
+verdict `finding` or `borderline` (innocent uses move to `likely_innocent/`,
+screen artefacts to `screen_artefacts/`; see
 metascience-observatory-rng-detector `scripts/run_repo_agents.py`). For each,
 this runs the same drafting job as the review page's "Draft email" button
 (`drafts.py`, one process per paper), with what that button would pass:
@@ -98,42 +98,43 @@ def sender(who: str | None = None) -> dict:
     return {"name": name, "footer": footer_parts(profile.get("email_footer") or ""), "model": model}
 
 
-def triage(d: Path) -> tuple[str | None, bool]:
-    """(category, screen artefact?) from the paper's `rng_triage.md`."""
-    p = d / "rng_triage.md"
-    if not p.exists():
-        return None, False
-    t = p.read_text(errors="replace")
-    c = re.search(r"^\**Category\**:?\**\s*([ABC])\b", t, re.M)
-    art = re.search(r"^[-*\s]*\**Screen artefact:?\**:?\s*yes", t, re.M | re.I)
-    return (c.group(1) if c else None), bool(art)
-
-
-#: What an innocent or artefact RNG match is, from the triage note's `Artefact type:` line
-#: (Dan, 2026-12-12): random plot spread, a drawing element, a chance fit, other innocent use,
-#: or generated values the paper discloses (category A).
+#: A paper's RNG triage verdict, the `Verdict:` line of its `rng_triage.md` (Dan, 2026-12-12; it
+#: replaced the A/B/C category, the artefact type and the screen-artefact line). `finding` and
+#: `borderline` papers stay at the top level of their screen folder and go on to a person;
+#: the rest are sorted into `likely_innocent/` or `screen_artefacts/`. The same list as the RNG
+#: detector's `rngdetect/report/triage_note.py`.
+VERDICTS = ("finding", "borderline", "disclosed_use", "other_innocent", "plot_jitter", "graphic_element",
+            "loose_fit")
+FINDING_VERDICTS = ("finding", "borderline")
+#: The verdicts that are not findings: what an innocent or artefact RNG match is.
 ARTEFACT_TYPES = ("plot_jitter", "graphic_element", "loose_fit", "other_innocent", "disclosed_use")
+_VERDICT = re.compile(r"^[-*\s]*\**Verdict:?\**:?\s*`?(" + "|".join(VERDICTS) + r")\b", re.M | re.I)
 
 
-def artefact_type(d: Path) -> str | None:
-    """The `Artefact type:` of the paper's `rng_triage.md` (one of `ARTEFACT_TYPES`), or None."""
+def verdict(d: Path) -> str | None:
+    """The `Verdict:` of the paper's `rng_triage.md` (one of `VERDICTS`), or None."""
     p = d / "rng_triage.md"
     if not p.exists():
         return None
-    m = re.search(r"^[-*\s]*\**Artefact type:?\**:?\s*`?(" + "|".join(ARTEFACT_TYPES) + r")\b",
-                  p.read_text(errors="replace"), re.M | re.I)
+    m = _VERDICT.search(p.read_text(errors="replace"))
     return m.group(1).lower() if m else None
 
 
+def artefact_type(d: Path) -> str | None:
+    """The paper's verdict when it is not a finding (one of `ARTEFACT_TYPES`), else None."""
+    v = verdict(d)
+    return v if v in ARTEFACT_TYPES else None
+
+
 def top_level(screen: Path) -> list[Path]:
-    """Paper folders directly in the screen folder, triaged B or C and not a
-    screen artefact."""
+    """Paper folders directly in the screen folder whose verdict is `finding`
+    or `borderline` (a re-review that finds a paper innocent may leave the
+    folder in place until it is sorted)."""
     out = []
     for d in sorted(screen.iterdir()):
         if not d.is_dir() or d.is_symlink() or not (d / "metadata.json").exists():
             continue
-        cat, art = triage(d)
-        if cat in ("B", "C") and not art:
+        if verdict(d) in FINDING_VERDICTS:
             out.append(d)
     return out
 

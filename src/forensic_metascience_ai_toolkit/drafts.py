@@ -502,9 +502,11 @@ ATTACH_CLOSING = "I am attaching a .zip file with code to reproduce these findin
 
 # How the findings were found, the paragraph before the code paragraph of every
 # source-data (RNG) email and PubPeer comment (Dan, 2026-12-11).
-METHOD_NOTE = ("These findings were found using a code I developed for finding unreported random number "
-               "generator usage in scientific papers and datasets. The initial findings from the code were "
-               "first reviewed by an AI model and then were reviewed by myself personally in detail.")
+# "code I developed" links the detector's public repository (Dan, 2026-12-11).
+RNG_DETECTOR_URL = "https://github.com/The-Metascience-Observatory/metascience-observatory-rng-detector"
+METHOD_NOTE = (f"These findings were found using a [code I developed]({RNG_DETECTOR_URL}) for finding unreported "
+               "random number generator usage in scientific papers and datasets. The initial findings from the code "
+               "were first reviewed by an AI model and then were reviewed by myself personally in detail.")
 
 
 def repo_closing(repo_url: str) -> str:

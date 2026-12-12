@@ -66,9 +66,12 @@ export const repoClosing = (repoUrl: string): string =>
 
 /** How the findings were found: the paragraph before the code paragraph (the
  *  toolkit's `drafts.METHOD_NOTE`; Dan, 2026-12-11). */
-export const METHOD_NOTE = "These findings were found using a code I developed for finding unreported random number "
-  + "generator usage in scientific papers and datasets. The initial findings from the code were first reviewed by an "
-  + "AI model and then were reviewed by myself personally in detail.";
+export const METHOD_NOTE = "These findings were found using a "
+  + "[code I developed](https://github.com/The-Metascience-Observatory/metascience-observatory-rng-detector) for finding "
+  + "unreported random number generator usage in scientific papers and datasets. The initial findings from the code were "
+  + "first reviewed by an AI model and then were reviewed by myself personally in detail.";
+/** The note before "code I developed" was linked: an email sent then gets the link in its copy. */
+const OLD_METHOD_NOTE = "These findings were found using a code I developed for finding";
 
 // A paragraph about where the code is: the attached .zip, "available on
 // request", or a link to the repository.
@@ -97,6 +100,10 @@ export function withRepoLink(md: string, repoUrl?: string | null): string {
  *  an image finding's draft also attaches code. */
 export function withMethodNote(md: string): string {
   if (md.includes(METHOD_NOTE)) return md;
+  if (md.includes(OLD_METHOD_NOTE)) {
+    return md.replace(OLD_METHOD_NOTE, "These findings were found using a "
+      + "[code I developed](https://github.com/The-Metascience-Observatory/metascience-observatory-rng-detector) for finding");
+  }
   const paras = md.split(/\n\n/);
   const at = paras.findIndex((p) => CODE_PARAGRAPH.test(p.trim()));
   if (at < 0) return md;

@@ -806,7 +806,7 @@ def test_pubpeer_from_email():
     out = D.pubpeer_from_email(main, 'I am writing about "T", J 1, 2 (2026), doi:10.1/x.', "https://github.com/o/r")
     assert out.startswith("In Fig. 2, all 30 dots")
     assert "```r\nset.seed(1)\nz <- rnorm(30)  # Fig. 2 dots\n```" in out
-    assert "I ask the editors to assess this matter, and the authors to clarify" in out, "kept as written"
+    assert "I ask the authors to clarify" in out and "the editors" not in out, "a comment asks the authors only"
     assert out.endswith(D.pubpeer_repo_closing("https://github.com/o/r"))
     assert D.pubpeer_repo_closing("https://github.com/o/r") == ("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.")
     assert D.pubpeer_from_email("A.", "", "").endswith("available on request.")

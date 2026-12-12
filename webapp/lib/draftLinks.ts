@@ -121,7 +121,9 @@ export function pubpeerMarkdown(body: string, citationPlain?: string | null): st
       continue;
     }
     // Nothing is attached to a comment: the .zip sentence becomes an offer.
-    out.push(/^I am attaching a \.zip\b/i.test(t) ? "The code to reproduce these findings is available on request." : t);
+    // A comment asks the authors only (Dan, 2026-12-11; the toolkit's `drafts.ask_authors_only`).
+    out.push(/^I am attaching a \.zip\b/i.test(t) ? "The code to reproduce these findings is available on request."
+      : t.replace(/^I ask the editors to assess this matter, and the (authors?) to\b/, "I ask the $1 to"));
   }
   // "The code to reproduce ..." right before a fenced block names its language
   // ("The R code to reproduce ..."), as the toolkit's `drafts.name_code_language`.

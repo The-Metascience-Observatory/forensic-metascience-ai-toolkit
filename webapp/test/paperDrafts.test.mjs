@@ -278,3 +278,9 @@ test("withRepoLink: a public repository replaces the .zip or on-request sentence
   expect(pubpeerMarkdownOf([{ name: "email-1", kind: "email", body, sent: null, citation: { plain: "I am writing about X." } }], url))
     .toEqual({ text: `Finding.\n\n${repoClosing(url)}`, from: "email-1", sent: false });
 });
+
+test("pubpeerMarkdown asks the authors only", () => {
+  expect(pubpeerMarkdown("I ask the editors to assess this matter, and the authors to clarify how these values were obtained and to share any relevant raw data and code behind these tables."))
+    .toBe("I ask the authors to clarify how these values were obtained and to share any relevant raw data and code behind these tables.");
+  expect(pubpeerMarkdown("I ask the editors to assess this matter, and the author to clarify X.")).toBe("I ask the author to clarify X.");
+});

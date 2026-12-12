@@ -586,6 +586,16 @@ def name_code_language(text: str) -> str:
     return "".join(paras)
 
 
+# A PubPeer comment asks the authors only (Dan, 2026-12-11): "I ask the
+# editors to assess this matter, and the authors to clarify ..." becomes
+# "I ask the authors to clarify ...".
+_ASK_EDITORS = re.compile(r"^I ask the editors to assess this matter, and the (authors?) to\b")
+
+
+def ask_authors_only(paragraph: str) -> str:
+    return _ASK_EDITORS.sub(r"I ask the \1 to", paragraph)
+
+
 def pubpeer_from_email(main: str, citation_plain: str = "", repo_url: str = "",
                        image: bool = False, copy: bool = False) -> str:
     """The PubPeer comment (Markdown) made from an email's main text (its
@@ -603,7 +613,7 @@ def pubpeer_from_email(main: str, citation_plain: str = "", repo_url: str = "",
             code = "\n".join(re.sub(r"^( {4}|\t)", "", l) for l in lines)
             out.append(f"```{_code_lang(code)}\n{code}\n```")
             continue
-        out.append(p)
+        out.append(ask_authors_only(p))
     if not (image or copy):
         out.append(pubpeer_repo_closing(repo_url) if repo_url else "The code to reproduce these findings is available on request.")
     return "\n\n".join(out).strip()

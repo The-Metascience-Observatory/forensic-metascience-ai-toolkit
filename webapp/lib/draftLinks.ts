@@ -89,6 +89,7 @@ export function withRepoLink(md: string, repoUrl?: string | null): string {
 /** The language of a code block, for its Markdown fence (the toolkit's
  *  `drafts._code_lang`): "r", "matlab", "python", "stata", else "". */
 export function codeLang(code: string): string {
+  if (/^\s*(import|from)\s+\w|\bnp\./m.test(code)) return "python";
   if (/<-|\bset\.seed\(|\brnorm\(|\brunif\(/.test(code)) return "r";
   if (/^\s*%|\brng\(|\brandn?\(\s*\d|;\s*(%|$)/m.test(code)) return "matlab";
   if (/\bimport\b|\bnp\.|^\s*#|\bdef\b/m.test(code)) return "python";
@@ -102,6 +103,8 @@ export function codeLang(code: string): string {
  *  article's page), the plan to post and the sign-off; indented code becomes
  *  a fenced block with its language. The repository paragraph is kept; a
  *  paragraph about an attached .zip becomes "available on request". */
+const LANGUAGE_NAMES: Record<string, string> = { python: "Python", r: "R", matlab: "MATLAB", stata: "Stata" };
+
 export function pubpeerMarkdown(body: string, citationPlain?: string | null): string {
   const out: string[] = [];
   for (const p of body.replace(/\r\n?/g, "\n").split(/\n\s*\n/)) {
@@ -119,6 +122,12 @@ export function pubpeerMarkdown(body: string, citationPlain?: string | null): st
     }
     // Nothing is attached to a comment: the .zip sentence becomes an offer.
     out.push(/^I am attaching a \.zip\b/i.test(t) ? "The code to reproduce these findings is available on request." : t);
+  }
+  // "The code to reproduce ..." right before a fenced block names its language
+  // ("The R code to reproduce ..."), as the toolkit's `drafts.name_code_language`.
+  for (let i = 0; i + 1 < out.length; i++) {
+    const lang = LANGUAGE_NAMES[out[i + 1].match(/^```(\w+)\n/)?.[1] ?? ""];
+    if (lang && /^The code to reproduce\b/.test(out[i])) out[i] = out[i].replace(/^The code\b/, `The ${lang} code`);
   }
   return out.join("\n\n");
 }

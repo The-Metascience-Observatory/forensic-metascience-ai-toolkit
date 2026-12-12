@@ -826,3 +826,24 @@ def test_finding_from_email_is_the_finding_alone_with_fenced_code():
     assert "```matlab\nrng(0); % seed\nx = randn(20, 1); % column A\n```" in md
     assert "I ask the editors" not in md and "Github" not in md
     assert md.endswith("No statement that they were simulated was found.")
+
+
+def test_name_code_language_names_the_block_after_the_intro():
+    email = ("In Fig. 2, 30 dots match.\n\nThe code to reproduce the columns looks like this:\n\n"
+             "    set.seed(1)\n    z <- rnorm(30)\n\nThe paper says ...")
+    assert "The R code to reproduce the columns looks like this:" in D.name_code_language(email)
+    md = "A.\n\nThe code to reproduce the dots looks like this:\n\n```matlab\nrng(0);\nz = randn(5, 1);\n```"
+    assert D.name_code_language(md).startswith("A.\n\nThe MATLAB code to reproduce the dots")
+    py = "The code to reproduce them looks like this:\n\n    import numpy as np\n    np.random.seed(42)"
+    assert D.name_code_language(py).startswith("The Python code to reproduce")
+    plain = "The code to reproduce these findings is available on request."
+    assert D.name_code_language(plain) == plain, "no code block after it"
+    unknown = "The code to reproduce it looks like this:\n\n    x = 1"
+    assert D.name_code_language(unknown) == unknown, "language not known"
+    named = D.name_code_language(email)
+    assert D.name_code_language(named) == named, "idempotent"
+
+
+def test_numpy_code_that_names_matlab_calls_is_python():
+    code = "import numpy as np\nnp.random.seed(5489)  # same stream as MATLAB rng('default')\nu = np.random.randn(5, 1)"
+    assert D._code_lang(code) == "python"

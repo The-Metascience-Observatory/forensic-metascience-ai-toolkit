@@ -542,6 +542,10 @@ def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = 
 
 
 def _code_lang(code: str) -> str:
+    # Python first when it imports or calls NumPy: its comments often name
+    # the MATLAB call it mirrors ("same stream as MATLAB rng('default')").
+    if re.search(r"^\s*(import|from)\s+\w|\bnp\.", code, re.M):
+        return "python"
     if re.search(r"<-|\bset\.seed\(|\brnorm\(|\brunif\(", code):
         return "r"
     if re.search(r"^\s*%|\brng\(|\brandn?\(\s*\d|;\s*(%|$)", code, re.M):
@@ -551,6 +555,35 @@ def _code_lang(code: str) -> str:
     if re.search(r"^\s*set seed\b|\brnormal\(|\bruniform\(", code, re.M):
         return "stata"
     return ""
+
+
+LANGUAGE_NAMES = {"python": "Python", "r": "R", "matlab": "MATLAB", "stata": "Stata"}
+_CODE_INTRO = re.compile(r"^The code to reproduce\b")
+
+
+def name_code_language(text: str) -> str:
+    """"The code to reproduce ..." becomes "The Python code to reproduce ..."
+    (R, MATLAB, Stata) when the paragraph right after it is a code block, an
+    indented one (email) or a fence (Markdown), whose language `_code_lang`
+    can tell (Dan, 2026-12-11). Anything else is left as it is."""
+    paras = re.split(r"(\n\s*\n)", text)
+    blocks = [i for i in range(0, len(paras), 2)]
+    for k, i in enumerate(blocks[:-1]):
+        p = paras[i]
+        if not _CODE_INTRO.match(p.strip()):
+            continue
+        nxt = paras[blocks[k + 1]]
+        lines = nxt.split("\n")
+        fence = re.match(r"\s*```(\w*)\s*$", lines[0])
+        if fence:
+            lang = fence.group(1).lower() or _code_lang("\n".join(lines[1:]))
+        elif all(re.match(r"( {4}|\t)", l) or not l.strip() for l in lines):
+            lang = _code_lang("\n".join(re.sub(r"^( {4}|\t)", "", l) for l in lines))
+        else:
+            continue
+        if lang in LANGUAGE_NAMES:
+            paras[i] = re.sub(r"^(\s*)The code\b", rf"\1The {LANGUAGE_NAMES[lang]} code", p, count=1)
+    return "".join(paras)
 
 
 def pubpeer_from_email(main: str, citation_plain: str = "", repo_url: str = "",
@@ -1075,8 +1108,8 @@ _RULES = """- Describe inconsistencies, never intent. Banned words: fabricated,
   the lines that show the method and replace the repetitive rest with one
   comment line saying what is left out (e.g. `% ... 17 more columns`), so
   the block stays at 50 lines or fewer. Introduce
-  it with a sentence such as "The code to reproduce the columns looks like
-  this:". Indent each code line by four spaces, with a blank line before
+  it with a sentence such as "The MATLAB code to reproduce the columns looks
+  like this:", naming its language (Python, R, MATLAB, Stata). Indent each code line by four spaces, with a blank line before
   and after the block and none inside it. The code does not count towards
   the word limit.
 - Name the generator and seed in the prose: e.g. "all 20 output-voltage
@@ -1814,8 +1847,8 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         body = str(out.get("body") or "").strip()
         main = ""
         if kind == "email":
-            main = add_seed42_note(place_citation(name_authors_in_greeting(
-                strip_closing(body), facts.get("corresponding_names") or []), cite.get("plain", "")))
+            main = name_code_language(add_seed42_note(place_citation(name_authors_in_greeting(
+                strip_closing(body), facts.get("corresponding_names") or []), cite.get("plain", ""))))
             body = main + "\n\n" + email_closing("" if (image or copy) else repo_url, who, foot_plain, sign,
                                                  image=bool(image), copy=bool(copy))
         draft = {

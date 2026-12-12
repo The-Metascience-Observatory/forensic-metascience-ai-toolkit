@@ -91,3 +91,17 @@ test("Mark PubPeer done records the post date and lists it with the emails", asy
   await screen.findByText(/PubPeer posted 2026-11-19 by Dan/);
   expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(2);
 });
+
+test("Mark PubPeer done takes the comment's link and lists the mark as a link", async () => {
+  const url = "https://pubpeer.com/publications/ABC123#1";
+  const POSTED = { uid: "pubpeer_submitted:10.1/x:manual:2026-12-11", kind: "pubpeer_submitted", on: "2026-12-11", by: "Dan", source: "manual", url };
+  const calls = stub((c) => c.method === "POST" ? { doi: "10.1/x", events: [POSTED] } : { doi: "10.1/x", events: [] });
+  render(<BothHarness />);
+  fireEvent.click(screen.getByRole("button", { name: "Mark PubPeer done" }));
+  fireEvent.change(screen.getByLabelText("The PubPeer comment's address"), { target: { value: ` ${url} ` } });
+  fireEvent.click(screen.getByRole("button", { name: "Record" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+  expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ mark: ["pubpeer"], url });
+  const a = await screen.findByRole("link", { name: "PubPeer posted" });
+  expect(a.getAttribute("href")).toBe(url);
+});

@@ -42,19 +42,24 @@ export async function POST(req: Request) {
   const refused = await guard(req); if (refused) return refused;
   const body = await req.json().catch(() => ({})) as {
     project?: string; dir?: string; mark?: string[]; date?: string; undo?: string; reviewer?: string;
+    /** The PubPeer comment's address (a PubPeer mark only); the publisher checks it. */
+    url?: string;
   };
   const scoped = await guard(req, { project: body.project }); if (scoped) return scoped;
   if (!body.project || !body.dir) return Response.json({ error: "project and dir required" }, { status: 400 });
   if (!publisherDir()) return noPublisher();
   const marks = Array.isArray(body.mark) ? body.mark.filter((w) => WHO.has(w)) : [];
   const date = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : "";
+  const link = typeof body.url === "string" ? body.url.trim().slice(0, 500) : "";
+  if (link && !marks.includes("pubpeer")) return Response.json({ error: "a link goes with a PubPeer mark only" }, { status: 400 });
   const undo = typeof body.undo === "string" && /^[\w.:/()-]{1,300}$/.test(body.undo) ? body.undo : "";
   if (!marks.length && !undo) return Response.json({ error: "say what was done (journal, authors, pubpeer), or which mark to undo" }, { status: 400 });
   try {
     const paperAbs = await paperAbsDir(body.project, body.dir);
     const who = (identity(req)?.name || String(body.reviewer || "")).replace(/[\r\n]+/g, " ").slice(0, 80);
     const args = undo ? [paperAbs, "--undo", undo]
-      : [paperAbs, "--mark", marks.join(","), "--who", who, ...(date ? ["--date", date] : [])];
+      : [paperAbs, "--mark", marks.join(","), "--who", who, ...(date ? ["--date", date] : []),
+         ...(link ? ["--url", link] : [])];
     return reply(await publisherJson("email_sent", args, { timeoutMs: 120_000 }));
   } catch (e) { return jsonError(e); }
 }

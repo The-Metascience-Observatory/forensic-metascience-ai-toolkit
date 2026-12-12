@@ -6,7 +6,7 @@ export type PaperVerdict = (typeof PAPER_VERDICTS)[number];
 export const VERDICT_LABEL: Record<PaperVerdict, string> = {
   true_issue: "Actual issue",
   correct_minor: "Minor issue",
-  borderline_disclosure: "Borderline / minor disclosure issue",
+  borderline_disclosure: "Borderline disclosure issue",
   unsure: "Unsure",
   false_positive: "Not an issue",
 };
@@ -15,7 +15,7 @@ export const VERDICT_HELP: Record<PaperVerdict, string> = {
   true_issue: "Actual issue: the data appear different from what the paper states",
   correct_minor: "Minor issue: a real problem, but small, or one that does not change the paper's results",
   // Dan, 2026-12-11.
-  borderline_disclosure: "Borderline / minor disclosure issue: the data may be what the paper means, but how they "
+  borderline_disclosure: "Borderline disclosure issue: the data may be what the paper means, but how they "
     + "were made (e.g. simulated or generated) is not stated, or only partly or unclearly",
   unsure: "Unsure: reviewed, but no conclusion yet",
   false_positive: "Not an issue / innocent: the data are what the paper says they are",

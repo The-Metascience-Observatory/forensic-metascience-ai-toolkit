@@ -244,7 +244,7 @@ const REVIEW_STATUS_RANK: Record<string, number> = { unreviewed: 0, in_progress:
 const PAPER_VERDICT_RANK: Record<string, number> = { false_positive: 1, unsure: 2, borderline_disclosure: 3, correct_minor: 4, true_issue: 5 };
 
 /** The "Reviewed?" column as a number: unreviewed < in progress < complete,
- *  then by verdict (none < false positive < unsure < borderline / minor disclosure issue <
+ *  then by verdict (none < false positive < unsure < borderline disclosure issue <
  *  minor issue < true issue < reviewers disagree). Same order as the server (`workbench/repository._review_rank`). */
 export function reviewNum(p: Paper): number {
   const rv = p.review || ({} as Paper["review"]);

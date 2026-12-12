@@ -66,7 +66,7 @@ _local_metadata_cache: dict = {}
 #: A reviewer's verdict on the paper as a whole, stored as the decision of
 #: its `__paper__` event (and as `extra.verdict`): the data appear different
 #: from what the paper states / a minor issue (`correct_minor`) / a borderline
-#: or minor disclosure issue (`borderline_disclosure`, Dan 2026-12-11) / unsure /
+#: disclosure issue (`borderline_disclosure`, Dan 2026-12-11) / unsure /
 #: not an issue. Paper events join no
 #: finding, so publication never reads them.
 PAPER_VERDICTS = ('true_issue', 'correct_minor', 'borderline_disclosure', 'unsure', 'false_positive')
@@ -100,8 +100,8 @@ def _pubpeer_rank(r):
 
 def _review_rank(r):
     """The "Reviewed?" column as a number: unreviewed < in progress <
-    complete, then by verdict (none < false positive < unsure < borderline /
-    minor disclosure issue < minor issue < true issue < reviewers disagree) -- the order the cell reads in."""
+    complete, then by verdict (none < false positive < unsure < borderline
+    disclosure issue < minor issue < true issue < reviewers disagree) -- the order the cell reads in."""
     rv = r.get('review') or {}
     status = rv.get('paper_status') or ('in_progress' if rv.get('reviewed') else 'unreviewed')
     verdict = 6 if rv.get('verdict_conflict') else _VERDICT_RANK.get(rv.get('verdict'), 0)

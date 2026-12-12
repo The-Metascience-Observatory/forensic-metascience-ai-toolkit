@@ -29,8 +29,8 @@ export function AddDataToWebsite({ project, dir, onClose }: { project: string; d
   const [url, setUrl] = useState("");
   const [date, setDate] = useState(isoDate());
   // The day the paper first shows on the website; committed before then, but left out of
-  // the pages until that day. A week from today unless changed.
-  const [showFrom, setShowFrom] = useState(() => isoDate(new Date(Date.now() + 7 * 86_400_000)));
+  // the pages until that day. Today unless changed: no embargo by default (Dan, 2026-12-11).
+  const [showFrom, setShowFrom] = useState(() => isoDate());
   // "Written by" on the website card: the signed-in person unless changed (Dan, 2026-12-07).
   const { me } = useMe();
   const [writtenBy, setWrittenBy] = useState<string | null>(null);
@@ -105,7 +105,9 @@ export function AddDataToWebsite({ project, dir, onClose }: { project: string; d
       w.setBlocks(blocks);
       setSummary(e.comment || ""); setUrl(e.pubpeerUrl || ""); setWrittenBy(e.writtenBy || "");
       if (e.reviewed || e.submitted) setDate(e.reviewed || e.submitted);
-      if (e.displayFrom) setShowFrom(e.displayFrom);
+      // A past publish date becomes today (the input allows no earlier day); a future one
+      // is the entry's embargo, kept.
+      setShowFrom(e.displayFrom && e.displayFrom > isoDate() ? e.displayFrom : isoDate());
       setReplaceId(e.id); setExisting(null);
       if (cards.length > 1 && cards.includes(e.project)) setCard(e.project);
       setLoadNote(`Loaded the website's entry ${e.id}: ${e.images.length} image(s) and the write-up. Change what you need, then "replace on website".`

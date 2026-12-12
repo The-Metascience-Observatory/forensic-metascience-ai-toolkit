@@ -496,7 +496,7 @@ IMAGE_CLOSING = "An annotated figure showing the matching regions is available o
 # link. Without a known repository the code still goes as a .zip attachment
 # (wording: Dan, 2026-11-21).
 README_NOTE = ("Please look at the README.md for a detailed explanation of everything (note: the code and "
-               "README text were generated using the Claude Sonnet and Claude Opus AI models).")
+               "README text were written using the Claude Code Sonnet 5.5 and/or Claude Code Opus 5.5 AI models).")
 ATTACH_CLOSING = "I am attaching a .zip file with code to reproduce these findings. " + README_NOTE
 
 

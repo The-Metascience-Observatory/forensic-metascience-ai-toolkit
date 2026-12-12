@@ -79,7 +79,9 @@ export function AddDataToWebsite({ project, dir, onClose }: { project: string; d
   }, [project, dir]);
 
   const urlOk = !url.trim() || !!normalisePubpeerUrl(url);
-  const ready = !busy && !!summary.trim() && urlOk && !!date && !!showFrom;
+  // An empty finding line keeps the one already on the website (Dan, 2026-12-11); the
+  // publisher refuses it for a paper that has none.
+  const ready = !busy && urlOk && !!date && !!showFrom;
 
   /** Fill the form from what is on the website for this paper: the finding,
    *  write-up with each image in place (byte for byte), PubPeer link and dates. */
@@ -179,7 +181,7 @@ export function AddDataToWebsite({ project, dir, onClose }: { project: string; d
           </select>
         </label>
       )}
-      <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>Finding (one line, shown in the list)
+      <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>Finding (one line, shown in the list; leave empty to keep the one already on the website)
         <input value={summary} onChange={(e) => setSummary(e.target.value)}
                placeholder={rng ? "e.g. S1 File: all 959 measurement values match NumPy draws after np.random.seed(42)"
                  : "e.g. Table S2: the salt-stress Ct block repeats the cold-stress block with single digits changed"} />

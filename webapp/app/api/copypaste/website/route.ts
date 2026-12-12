@@ -102,7 +102,8 @@ export async function POST(req: Request) {
   const scoped = await guard(req, { project }); if (scoped) return scoped;
   if (!publisherDir()) return fail(NO_PUBLISHER, 404);
   if (rawUrl && !pubpeerUrl) return fail("That is not a PubPeer publication link (https://pubpeer.com/publications/…).");
-  if (!summary) return fail("The one-line finding is empty.");
+  // An empty one-line finding keeps the paper's current one; the publisher refuses it for a
+  // paper that has none (Dan, 2026-12-11).
   if (!/^\d{4}-\d{2}-\d{2}$/.test(submitted)) return fail("The date must be YYYY-MM-DD.");
   if (displayFrom && !/^\d{4}-\d{2}-\d{2}$/.test(displayFrom)) return fail("The display date must be YYYY-MM-DD.");
   if (images.length > MAX_IMAGES) return fail(`At most ${MAX_IMAGES} images.`);

@@ -16,12 +16,8 @@ import { citationFrom, normalisePubpeerUrl, type WebsiteCitation } from "@/lib/w
 import { websiteImageInfo } from "@/lib/imageSize";
 import { publishedEntryResponse, publishedImageResponse } from "@/lib/publishedWebsite";
 
-import { COPYPASTE_CARD, websiteCards } from "@/lib/websiteCards";
+import { websiteCards } from "@/lib/websiteCards";
 import { dataComponent, findingTools } from "@/lib/findingTools";
-
-/** The website card copy-paste findings go on (`findings_publisher.data_finding.PROJECT`).
- *  An RNG screen's papers go on its RNG cards instead (lib/websiteCards.ts). */
-const DATA_PROJECT = COPYPASTE_CARD;
 
 export const dynamic = "force-dynamic";
 

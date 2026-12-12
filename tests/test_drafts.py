@@ -872,3 +872,32 @@ def test_the_on_request_availability_sentence_is_dropped():
     assert D.drop_on_request_availability(t) == "A.\n\nB."
     assert D.drop_on_request_availability('The Data Availability Statement reads "Not applicable."') == 'The Data Availability Statement reads "Not applicable."'
     assert D.drop_on_request_availability("code\n\n\nmore") == "code\n\n\nmore", "nothing else changes"
+
+
+def test_springer_nature_journals_always_get_the_ethics_address():
+    found = [{"name": "Ed", "role": "editor-in-chief", "email": "ed@nature.com", "source_url": "u", "verified": True}]
+    to = D.with_publisher_contacts(found, {"doi": "10.1038/s41598-024-1"})
+    assert [c["email"] for c in to] == ["ed@nature.com", D.SPRINGER_NATURE_ETHICS] and to[-1]["verified"]
+    unverified = found + [{"name": "SN ethics", "role": "research integrity", "email": "Ethics.Reporting@springernature.com",
+                           "source_url": "https://s", "verified": False}]
+    to = D.with_publisher_contacts(unverified, {"doi": "10.1186/x"})
+    assert [c["email"] for c in to].count(D.SPRINGER_NATURE_ETHICS) == 1 and to[-1]["verified"] and to[-1]["source_url"] == "https://s"
+    assert D.with_publisher_contacts(found, {"doi": "10.3390/x", "publisher": "Springer Science and Business Media LLC"})[-1]["email"] == D.SPRINGER_NATURE_ETHICS
+    assert D.with_publisher_contacts(found, {"doi": "10.3390/x", "publisher": "MDPI"}) == found
+
+
+def test_the_greeting_names_the_springer_nature_team():
+    g = lambda line: D.greet_springer_ethics(line + "\n\nBody.").split("\n")[0]
+    assert g("Dear Nature Communications Editorial Office and author Dr. Claudio Luchinat,") == \
+        "Dear Nature Communications Editorial Office, Springer Nature Research Integrity Team, and author Dr. Claudio Luchinat,"
+    assert g("Dear Nature Communications Editorial Office, Gustavo Tontini, and authors Yi Zhang and Wenge Zhu,") == \
+        "Dear Nature Communications Editorial Office, Springer Nature Research Integrity Team, Gustavo Tontini, and authors Yi Zhang and Wenge Zhu,"
+    assert g("Dear Springer Nature Research Integrity and author Jing Shi,") == \
+        "Dear Springer Nature Research Integrity Team and author Jing Shi,"
+    assert g("Dear editors and authors,") == "Dear editors, Springer Nature Research Integrity Team, and authors,"
+    assert g("Dear Scientific Reports Editorial Office,") == "Dear Scientific Reports Editorial Office and Springer Nature Research Integrity Team,"
+    assert D.greet_springer_ethics("No greeting.") == "No greeting."
+    assert g("Dear Springer Nature Research Integrity Group and author Ranfeng Wang,") == \
+        "Dear Springer Nature Research Integrity Team and author Ranfeng Wang,"
+    assert g("Dear Journal of Orthopaedic Surgery and Research editors and author Ravi Shankar Reddy,") == \
+        "Dear Journal of Orthopaedic Surgery and Research editors, Springer Nature Research Integrity Team, and author Ravi Shankar Reddy,"

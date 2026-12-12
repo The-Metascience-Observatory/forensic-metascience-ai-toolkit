@@ -1161,6 +1161,57 @@ def find_contacts(facts: dict, contacts_file: Path, model: str = LOOKUP_MODEL,
     return merged, note
 
 
+# Springer Nature journals: the publisher's research-integrity address is
+# always a recipient, ticked (Dan, 2026-12-11), whatever the lookup found.
+SPRINGER_NATURE_ETHICS = "ethics.reporting@springernature.com"
+SPRINGER_NATURE_PREFIXES = ("10.1038/", "10.1007/", "10.1186/", "10.1057/", "10.1245/")
+_SPRINGER_NATURE_NAME = re.compile(r"springer|nature publishing|nature portfolio|biomed central|\bBMC\b|palgrave", re.I)
+
+
+def is_springer_nature(facts: dict) -> bool:
+    doi = str(facts.get("doi") or "").strip().lower()
+    return doi.startswith(SPRINGER_NATURE_PREFIXES) or bool(_SPRINGER_NATURE_NAME.search(str(facts.get("publisher") or "")))
+
+
+def with_publisher_contacts(to: list[dict], facts: dict) -> list[dict]:
+    """`to` with Springer Nature's ethics address for its journals: marked
+    verified (so ticked), once."""
+    if not is_springer_nature(facts):
+        return to
+    row = {"name": "Springer Nature research integrity (ethics reporting)", "role": "research integrity",
+           "email": SPRINGER_NATURE_ETHICS, "source_url": "", "verified": True,
+           "check": "Springer Nature's research-integrity address, always included for its journals"}
+    rest = [c for c in to if str(c.get("email") or "").strip().lower() != SPRINGER_NATURE_ETHICS]
+    return rest + [{**row, **{k: v for k, v in next((c for c in to if c not in rest), {}).items()
+                              if k in ("name", "source_url")}, "verified": True}]
+
+
+SPRINGER_NATURE_TEAM = "Springer Nature Research Integrity Team"
+
+
+def greet_springer_ethics(body: str) -> str:
+    """The greeting names the Springer Nature Research Integrity Team, after
+    the first addressee (Dan, 2026-12-11): "Dear Nature Communications
+    Editorial Office, Springer Nature Research Integrity Team, and author Dr.
+    Claudio Luchinat,". A greeting naming it already gets the full name."""
+    first, sep, rest = body.partition("\n")
+    m = re.match(r"(\s*Dear\s+)(.*?),\s*$", first, re.I)
+    if not m:
+        return body
+    who = m.group(2)
+    if re.search(r"springer nature research integrity", who, re.I):
+        who = re.sub(r"(the\s+)?springer nature research integrity(\s+(team|group))?", SPRINGER_NATURE_TEAM, who, flags=re.I)
+        return m.group(1) + who + "," + sep + rest
+    a = re.search(r",?\s+and\s+(authors?\b.*)$", who) or re.match(r"()(authors?\b.*)$", who)
+    editors_text, author = (who[:a.start()], a.group(a.lastindex)) if a else (who, "")
+    # Commas only: "and" is also inside names ("Surgery and Research").
+    editors = [e for e in re.split(r",\s*(?:and\s+)?", editors_text) if e.strip()]
+    items = editors[:1] + [SPRINGER_NATURE_TEAM] + editors[1:] + ([author] if author else [])
+    line = items[0] if len(items) == 1 else (" and ".join(items) if len(items) == 2
+                                             else ", ".join(items[:-1]) + ", and " + items[-1])
+    return m.group(1) + line + "," + sep + rest
+
+
 # --------------------------------------------------------------- the draft
 
 _RULES = """- Describe inconsistencies, never intent. Banned words: fabricated,
@@ -1878,6 +1929,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
             job.step("contacts", "running", "looking up the journal's editors (web search)")
             contacts_file = Path(contacts_dir or paper_dir.parent) / CONTACTS_FILE
             to, note = find_contacts(facts, contacts_file, lookup_model, run_cli, fetch, api, api_only, cli_only)
+            to = with_publisher_contacts(to, facts)
             verified = sum(1 for c in to if c["verified"])
             job.step("contacts", "done" if to else "warning",
                      f"{len(to)} contact(s), {verified} verified on their source page" + (f" -- {note}" if note else ""))
@@ -1934,6 +1986,8 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         if kind == "email":
             main = join_code_blocks(drop_on_request_availability(name_code_language(add_seed42_note(place_citation(name_authors_in_greeting(
                 strip_closing(body), facts.get("corresponding_names") or []), cite.get("plain", ""))))))
+            if kind == "email" and any(c.get("email") == SPRINGER_NATURE_ETHICS for c in to):
+                main = greet_springer_ethics(main)
             body = main + "\n\n" + email_closing("" if (image or copy) else repo_url, who, foot_plain, sign,
                                                  image=bool(image), copy=bool(copy))
         draft = {

@@ -619,7 +619,10 @@ def pubpeer_from_email(main: str, citation_plain: str = "", repo_url: str = "",
             code = "\n".join(re.sub(r"^( {4}|\t)", "", l) for l in lines)
             out.append(f"```{_code_lang(code)}\n{code}\n```")
             continue
-        out.append(ask_authors_only(p))
+        p = drop_on_request_availability(ask_authors_only(p))
+        if p.strip():
+            out.append(p)
+    out = [join_code_blocks("\n\n".join(out))] if out else out
     if not (image or copy):
         out.append(METHOD_NOTE)
         out.append(pubpeer_repo_closing(repo_url) if repo_url else "The code to reproduce these findings is available on request.")
@@ -660,6 +663,69 @@ def _sentence_end(line: str, at: int) -> int | None:
             continue
         return at + m.end()
     return None
+
+
+# One code block, not two (Dan, 2026-12-11): code blocks with only blank
+# lines between them are joined, unless they are in different languages.
+def _same_lang(a: str, b: str) -> bool:
+    return not a or not b or a == b
+
+
+def join_code_blocks(text: str) -> str:
+    """Join adjacent code blocks: indented paragraphs (an email) separated by
+    blank lines only, and ```fenced``` blocks (PubPeer Markdown) likewise.
+    Blocks in different languages, or with text between them, stay apart."""
+    # indented paragraphs
+    parts = re.split(r"(\n[ \t]*\n)", text)
+    def indented(p: str) -> bool:
+        return bool(p.strip()) and all(re.match(r"( {4}|\t)", l) or not l.strip() for l in p.split("\n"))
+    def lang(p: str) -> str:
+        return _code_lang("\n".join(re.sub(r"^( {4}|\t)", "", l) for l in p.split("\n")))
+    i = 0
+    while i + 2 < len(parts):
+        if indented(parts[i]) and indented(parts[i + 2]) and _same_lang(lang(parts[i]), lang(parts[i + 2])):
+            parts[i:i + 3] = [parts[i] + "\n" + parts[i + 2]]
+        else:
+            i += 2
+    text = "".join(parts)
+    # fenced blocks
+    lines = text.split("\n"); segs: list[list] = []  # [kind, lang, lines]
+    fence = None
+    for l in lines:
+        m = re.match(r"^```(\w*)\s*$", l)
+        if fence is None and m:
+            fence = ["fence", m.group(1), []]
+        elif fence is not None and re.match(r"^```\s*$", l):
+            segs.append(fence); fence = None
+        elif fence is not None:
+            fence[2].append(l)
+        elif segs and segs[-1][0] == "text":
+            segs[-1][2].append(l)
+        else:
+            segs.append(["text", "", [l]])
+    if fence is not None:  # unclosed: leave the text as it is
+        return text
+    out: list[list] = []
+    for s in segs:
+        if (s[0] == "fence" and len(out) >= 2 and out[-1][0] == "text" and not "".join(out[-1][2]).strip()
+                and out[-2][0] == "fence" and _same_lang(out[-2][1] or _code_lang("\n".join(out[-2][2])),
+                                                        s[1] or _code_lang("\n".join(s[2])))):
+            out.pop(); out[-1][1] = out[-1][1] or s[1]; out[-1][2] += s[2]
+        else:
+            out.append(s)
+    return "\n".join("\n".join([f"```{s[1]}", *s[2], "```"]) if s[0] == "fence" else "\n".join(s[2]) for s in out)
+
+
+# Not mentioned (Dan, 2026-12-11): a Data Availability Statement offering the data on request.
+_ON_REQUEST = re.compile(r"[ \t]*The Data Availability Statement says the data are available\b[^.\n]*\brequest\b[^.\n]*\.")
+
+
+def drop_on_request_availability(text: str) -> str:
+    """`text` without the sentence saying the Data Availability Statement
+    offers the data on request; a paragraph left empty goes too."""
+    if not _ON_REQUEST.search(text):
+        return text
+    return re.sub(r"\n[ \t]*\n([ \t]*\n)+", "\n\n", _ON_REQUEST.sub("", text)).strip("\n")
 
 
 def add_seed42_note(body: str) -> str:
@@ -1102,6 +1168,8 @@ _RULES = """- Describe inconsistencies, never intent. Banned words: fabricated,
   fake. Keep the strength of language within what the findings state;
   provisional findings stay provisional, and an innocent explanation the
   notes give (e.g. simulated data disclosed elsewhere) is mentioned.
+- Do not mention a Data Availability Statement that offers the data on
+  request.
 - State what was found with its numbers (which figure or table, how many
   values, what they match). Quote the paper only where a few words settle a
   point.
@@ -1864,8 +1932,8 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
         body = str(out.get("body") or "").strip()
         main = ""
         if kind == "email":
-            main = name_code_language(add_seed42_note(place_citation(name_authors_in_greeting(
-                strip_closing(body), facts.get("corresponding_names") or []), cite.get("plain", ""))))
+            main = join_code_blocks(drop_on_request_availability(name_code_language(add_seed42_note(place_citation(name_authors_in_greeting(
+                strip_closing(body), facts.get("corresponding_names") or []), cite.get("plain", ""))))))
             body = main + "\n\n" + email_closing("" if (image or copy) else repo_url, who, foot_plain, sign,
                                                  image=bool(image), copy=bool(copy))
         draft = {

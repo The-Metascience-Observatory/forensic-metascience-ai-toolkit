@@ -851,3 +851,24 @@ def test_name_code_language_names_the_block_after_the_intro():
 def test_numpy_code_that_names_matlab_calls_is_python():
     code = "import numpy as np\nnp.random.seed(5489)  # same stream as MATLAB rng('default')\nu = np.random.randn(5, 1)"
     assert D._code_lang(code) == "python"
+
+
+def test_adjacent_code_blocks_are_joined_unless_languages_differ():
+    fenced = "Intro:\n\n```python\nimport numpy as np\n```\n\n```python\nnp.random.seed(42)\nx = 1\n```\n\nAfter."
+    assert D.join_code_blocks(fenced) == "Intro:\n\n```python\nimport numpy as np\nnp.random.seed(42)\nx = 1\n```\n\nAfter."
+    email = "Intro:\n\n    import numpy as np\n\n    np.random.seed(42)\n\nAfter."
+    assert D.join_code_blocks(email) == "Intro:\n\n    import numpy as np\n    np.random.seed(42)\n\nAfter."
+    two = "```python\nimport numpy as np\n```\n\n```r\nset.seed(1)\n```"
+    assert D.join_code_blocks(two) == two
+    between = "```python\nimport numpy as np\n```\n\nThen:\n\n```python\nx = 1\n```"
+    assert D.join_code_blocks(between) == between
+    assert "```python\nimport numpy as np\nnp.random.seed(42)\n```" in D.pubpeer_from_email(email)
+
+
+def test_the_on_request_availability_sentence_is_dropped():
+    t = "The values are measurements. The Data Availability Statement says the data are available from the corresponding author upon reasonable request.\n\nNext."
+    assert D.drop_on_request_availability(t) == "The values are measurements.\n\nNext."
+    t = "A.\n\nThe Data Availability Statement says the data are available upon request from the first author.\n\nB."
+    assert D.drop_on_request_availability(t) == "A.\n\nB."
+    assert D.drop_on_request_availability('The Data Availability Statement reads "Not applicable."') == 'The Data Availability Statement reads "Not applicable."'
+    assert D.drop_on_request_availability("code\n\n\nmore") == "code\n\n\nmore", "nothing else changes"

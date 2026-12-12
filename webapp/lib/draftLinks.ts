@@ -123,6 +123,42 @@ export function codeLang(code: string): string {
  *  paragraph about an attached .zip becomes "available on request". */
 const LANGUAGE_NAMES: Record<string, string> = { python: "Python", r: "R", matlab: "MATLAB", stata: "Stata" };
 
+/** Adjacent ```fenced``` blocks with only blank lines between them become one
+ *  block, unless their languages differ (Dan, 2026-12-11; the toolkit's
+ *  `drafts.join_code_blocks`). */
+export function joinCodeBlocks(md: string): string {
+  type Seg = { fence: boolean; lang: string; lines: string[] };
+  const segs: Seg[] = [];
+  let open: Seg | null = null;
+  for (const l of md.split("\n")) {
+    const m = l.match(/^```(\w*)\s*$/);
+    if (!open && m) open = { fence: true, lang: m[1], lines: [] };
+    else if (open && /^```\s*$/.test(l)) { segs.push(open); open = null; }
+    else if (open) open.lines.push(l);
+    else if (segs.length && !segs[segs.length - 1].fence) segs[segs.length - 1].lines.push(l);
+    else segs.push({ fence: false, lang: "", lines: [l] });
+  }
+  if (open) return md;
+  const same = (a: string, b: string) => !a || !b || a === b;
+  const out: Seg[] = [];
+  for (const s of segs) {
+    const gap = out[out.length - 1], prev = out[out.length - 2];
+    if (s.fence && gap && !gap.fence && !gap.lines.join("").trim() && prev?.fence
+        && same(prev.lang || codeLang(prev.lines.join("\n")), s.lang || codeLang(s.lines.join("\n")))) {
+      out.pop(); prev.lang ||= s.lang; prev.lines.push(...s.lines);
+    } else out.push(s);
+  }
+  return out.map((s) => (s.fence ? ["```" + s.lang, ...s.lines, "```"].join("\n") : s.lines.join("\n"))).join("\n");
+}
+
+/** Not mentioned (Dan, 2026-12-11): a Data Availability Statement offering the
+ *  data on request (the toolkit's `drafts.drop_on_request_availability`). */
+export function dropOnRequestAvailability(md: string): string {
+  if (!/The Data Availability Statement says the data are available\b[^.\n]*\brequest\b/.test(md)) return md;
+  return md.replace(/[ \t]*The Data Availability Statement says the data are available\b[^.\n]*\brequest\b[^.\n]*\./g, "")
+    .replace(/\n[ \t]*\n([ \t]*\n)+/g, "\n\n").replace(/^\n+|\n+$/g, "");
+}
+
 export function pubpeerMarkdown(body: string, citationPlain?: string | null): string {
   const out: string[] = [];
   for (const p of body.replace(/\r\n?/g, "\n").split(/\n\s*\n/)) {
@@ -140,8 +176,9 @@ export function pubpeerMarkdown(body: string, citationPlain?: string | null): st
     }
     // Nothing is attached to a comment: the .zip sentence becomes an offer.
     // A comment asks the authors only (Dan, 2026-12-11; the toolkit's `drafts.ask_authors_only`).
-    out.push(/^I am attaching a \.zip\b/i.test(t) ? "The code to reproduce these findings is available on request."
-      : t.replace(/^I ask the editors to assess this matter, and the (authors?) to\b/, "I ask the $1 to"));
+    const para = /^I am attaching a \.zip\b/i.test(t) ? "The code to reproduce these findings is available on request."
+      : dropOnRequestAvailability(t.replace(/^I ask the editors to assess this matter, and the (authors?) to\b/, "I ask the $1 to"));
+    if (para.trim()) out.push(para);
   }
   // "The code to reproduce ..." right before a fenced block names its language
   // ("The R code to reproduce ..."), as the toolkit's `drafts.name_code_language`.
@@ -149,7 +186,7 @@ export function pubpeerMarkdown(body: string, citationPlain?: string | null): st
     const lang = LANGUAGE_NAMES[out[i + 1].match(/^```(\w+)\n/)?.[1] ?? ""];
     if (lang && /^The code to reproduce\b/.test(out[i])) out[i] = out[i].replace(/^The code\b/, `The ${lang} code`);
   }
-  return out.join("\n\n");
+  return joinCodeBlocks(out.join("\n\n"));
 }
 
 type DraftLike = {
@@ -165,7 +202,10 @@ type DraftLike = {
  *  when there is none. The review page's "Copy PubPeer Markdown" button. */
 export function pubpeerMarkdownOf(drafts: readonly DraftLike[] | undefined | null, repoUrl?: string | null,
   rng = false): { text: string; from: string; sent: boolean } | null {
-  const finish = (md: string) => (rng ? withMethodNote(withRepoLink(md, repoUrl)) : withRepoLink(md, repoUrl));
+  const finish = (md: string) => {
+    const linked = withRepoLink(joinCodeBlocks(dropOnRequestAvailability(md)), repoUrl);
+    return rng ? withMethodNote(linked) : linked;
+  };
   const emails = (drafts || []).filter((d) => d.kind === "email" && !d.addresses_only && d.body.trim());
   const email = emails.find((d) => d.sent) ?? emails[0];
   if (email) {

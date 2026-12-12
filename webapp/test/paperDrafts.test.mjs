@@ -5,7 +5,7 @@ import path from "node:path";
 import { METHOD_NOTE, afterAll, expect, test } from "vitest";
 
 import { latestPubpeerComment } from "../lib/websiteFinding.ts";
-import { METHOD_NOTE, emailHtml, withMethodNote, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerMarkdownOf, pubpeerSearchUrl, repoClosing, ticked, withRepoLink } from "../lib/draftLinks.ts";
+import { METHOD_NOTE, dropOnRequestAvailability, emailHtml, joinCodeBlocks, withMethodNote, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerMarkdownOf, pubpeerSearchUrl, repoClosing, ticked, withRepoLink } from "../lib/draftLinks.ts";
 import {
   jobArgv, jobFile, listDrafts, paperXmlAddresses, readJob, recordSent, saveDraft, startJob,
 } from "../lib/paperDrafts.ts";
@@ -290,4 +290,17 @@ test("pubpeerMarkdown asks the authors only", () => {
   expect(pubpeerMarkdown("I ask the editors to assess this matter, and the authors to clarify how these values were obtained and to share any relevant raw data and code behind these tables."))
     .toBe("I ask the authors to clarify how these values were obtained and to share any relevant raw data and code behind these tables.");
   expect(pubpeerMarkdown("I ask the editors to assess this matter, and the author to clarify X.")).toBe("I ask the author to clarify X.");
+});
+
+test("adjacent code blocks are joined unless languages differ; the on-request sentence goes", () => {
+  expect(joinCodeBlocks("A:\n\n```python\nimport numpy as np\n```\n\n```python\nnp.random.seed(42)\n```\n\nB."))
+    .toBe("A:\n\n```python\nimport numpy as np\nnp.random.seed(42)\n```\n\nB.");
+  const two = "```python\nimport numpy as np\n```\n\n```r\nset.seed(1)\n```";
+  expect(joinCodeBlocks(two)).toBe(two);
+  const between = "```python\nimport numpy as np\n```\n\nThen:\n\n```python\nx = 1\n```";
+  expect(joinCodeBlocks(between)).toBe(between);
+  expect(pubpeerMarkdown("    import numpy as np\n\n    np.random.seed(42)")).toBe("```python\nimport numpy as np\nnp.random.seed(42)\n```");
+  expect(dropOnRequestAvailability("Values. The Data Availability Statement says the data are available from the corresponding author upon reasonable request.\n\nNext."))
+    .toBe("Values.\n\nNext.");
+  expect(pubpeerMarkdown("A.\n\nThe Data Availability Statement says the data are available upon request from the first author.\n\nB.")).toBe("A.\n\nB.");
 });

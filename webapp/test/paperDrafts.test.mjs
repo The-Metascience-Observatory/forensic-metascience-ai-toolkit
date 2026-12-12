@@ -267,7 +267,7 @@ test("withRepoLink: a public repository replaces the .zip or on-request sentence
   expect(withRepoLink("Finding.", url)).toBe(`Finding.\n\n${repoClosing(url)}`);
   expect(withRepoLink(`Finding.\n\n${zip}`, "")).toBe(`Finding.\n\n${zip}`);
   expect(repoClosing(url)).toBe("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). "
-    + "Note that the README.md in that repository was written by an AI model, Claude Sonnet 5.5.");
+    + "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.");
   // no visibility known: the email's own GitHub link is reworded, not dropped
   expect(withRepoLink("Finding.\n\n[On Github you can find code to reproduce these findings.](https://github.com/o/old) Please look.", ""))
     .toBe(`Finding.\n\n${repoClosing("https://github.com/o/old")}`);

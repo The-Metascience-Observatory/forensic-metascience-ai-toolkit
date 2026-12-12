@@ -513,7 +513,7 @@ def pubpeer_repo_closing(repo_url: str) -> str:
     README's author. The webapp's `lib/draftLinks.ts` `repoClosing` writes the
     same."""
     return (f"[Code to reproduce these findings can be found in this Github repository]({repo_url}). "
-            "Note that the README.md in that repository was written by an AI model, Claude Sonnet 5.5.")
+            "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.")
 
 
 def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = "",

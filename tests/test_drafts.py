@@ -208,7 +208,7 @@ class TestSubjectAndFooter:
     def test_the_fixed_closing(self):
         c = D.email_closing("https://github.com/o/r", "Dan Elton", ["Founder and Director, The Metascience Observatory"])
         assert c == ("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). "
-                     "Note that the README.md in that repository was written by an AI model, Claude Sonnet 5.5.\n\n"
+                     "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.\n\n"
                      + D.CLOSING_PLAN + "\n\nBest regards,\n-- Dan\nFounder and Director, The Metascience Observatory")
         assert ".zip" not in c
         assert D.ATTACH_CLOSING in D.email_closing("", "", [])
@@ -808,7 +808,7 @@ def test_pubpeer_from_email():
     assert "```r\nset.seed(1)\nz <- rnorm(30)  # Fig. 2 dots\n```" in out
     assert "I ask the editors to assess this matter, and the authors to clarify" in out, "kept as written"
     assert out.endswith(D.pubpeer_repo_closing("https://github.com/o/r"))
-    assert D.pubpeer_repo_closing("https://github.com/o/r") == ("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). Note that the README.md in that repository was written by an AI model, Claude Sonnet 5.5.")
+    assert D.pubpeer_repo_closing("https://github.com/o/r") == ("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.")
     assert D.pubpeer_from_email("A.", "", "").endswith("available on request.")
     assert D.pubpeer_from_email("A.", "", "", image=True) == "A."
     assert D._code_lang("rng('default');\nx = rand(3, 1);  % col") == "matlab"

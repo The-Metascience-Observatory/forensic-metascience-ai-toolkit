@@ -62,7 +62,7 @@ export function emailHtml(body: string, citation?: { plain?: string; html?: stri
  *  2026-12-11; the toolkit's `drafts.pubpeer_repo_closing`). */
 export const repoClosing = (repoUrl: string): string =>
   `[Code to reproduce these findings can be found in this Github repository](${repoUrl}). `
-  + "Note that the README.md in that repository was written by an AI model, Claude Sonnet 5.5.";
+  + "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.";
 
 // A paragraph about where the code is: the attached .zip, "available on
 // request", or a link to the repository.

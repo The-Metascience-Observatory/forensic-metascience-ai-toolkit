@@ -274,3 +274,9 @@ def test_a_detector_track_declares_its_own_vocabulary():
                                "run": "forensic_review_rng"})
     assert merged["runs"]["forensic_review_rng"]["issues"]["f_rng1"]["decision"] \
         == "disclosed_simulation"
+
+
+def test_every_paper_verdict_is_a_storable_decision():
+    from forensic_metascience_ai_toolkit.review_io import ALL_DECISIONS
+    from forensic_metascience_ai_toolkit.workbench.repository import PAPER_VERDICTS
+    assert set(PAPER_VERDICTS) <= ALL_DECISIONS

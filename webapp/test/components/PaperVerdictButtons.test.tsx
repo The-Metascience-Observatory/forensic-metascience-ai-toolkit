@@ -7,11 +7,13 @@ import { PaperVerdictButtons } from "@/app/project/[project]/review/[slug]/Paper
 beforeEach(() => window.localStorage.setItem("metascience.reviewer", "Dan"));
 afterEach(() => window.localStorage.clear());
 
-test("four verdicts; choosing one saves it", () => {
+test("five verdicts; choosing one saves it", () => {
   const onVerdict = vi.fn();
   render(<PaperVerdictButtons paper={{}} onVerdict={onVerdict} />);
   const names = screen.getAllByRole("button").map((b) => b.textContent);
-  expect(names).toEqual(["Actual issue", "Minor issue", "Unsure", "Not an issue"]);
+  expect(names).toEqual(["Actual issue", "Minor issue", "Borderline / minor disclosure issue", "Unsure", "Not an issue"]);
+  fireEvent.click(screen.getByRole("button", { name: "Borderline / minor disclosure issue" }));
+  expect(onVerdict).toHaveBeenCalledWith("borderline_disclosure");
   expect(screen.getByRole("button", { name: "Actual issue" }).getAttribute("title")).toMatch(/data appear different/);
   fireEvent.click(screen.getByRole("button", { name: "Not an issue" }));
   expect(onVerdict).toHaveBeenCalledWith("false_positive");

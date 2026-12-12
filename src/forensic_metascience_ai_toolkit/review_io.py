@@ -122,8 +122,11 @@ DECISIONS_BY_PRODUCER: dict[str, tuple[str, ...]] = {
     "rng_track": RNG_DECISIONS,
     "reuse_track": REUSE_DECISIONS,
 }
+# Paper verdicts with no finding-level counterpart (`workbench.repository.PAPER_VERDICTS`;
+# Dan, 2026-12-11), so a `__paper__` event may store them.
+PAPER_ONLY_DECISIONS = ("borderline_disclosure",)
 ALL_DECISIONS = frozenset(
-    NUMERIC_DECISIONS + IMAGE_DECISIONS + LEGACY_DECISIONS
+    NUMERIC_DECISIONS + IMAGE_DECISIONS + LEGACY_DECISIONS + PAPER_ONLY_DECISIONS
     + tuple(d for v in DECISIONS_BY_PRODUCER.values() for d in v))
 
 

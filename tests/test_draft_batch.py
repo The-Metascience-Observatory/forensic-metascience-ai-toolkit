@@ -61,3 +61,16 @@ def test_every_batch_draft_is_api_only(tmp_path, monkeypatch):
     B.draft_one(d, tmp_path, {"name": "Dan", "footer": {"plain": [], "html": []}}, "sonnet", "python", 5)
     drafts_call = [a for a in seen if "forensic_metascience_ai_toolkit.drafts" in a]
     assert drafts_call and "--api-only" in drafts_call[0]
+
+
+def test_artefact_type_reads_the_triage_notes_line(tmp_path):
+    from forensic_metascience_ai_toolkit.draft_batch import artefact_type, triage
+    d = tmp_path / "paper"; d.mkdir()
+    assert artefact_type(d) is None
+    (d / "rng_triage.md").write_text("# Triage: x\n\nCategory: C\nDecision: not reproducible\n"
+                                     "Screen artefact: yes (chance fit)\nArtefact type: loose_fit\n")
+    assert artefact_type(d) == "loose_fit" and triage(d) == ("C", True)
+    (d / "rng_triage.md").write_text("Category: A\n- **Artefact type:** `plot_jitter`\n")
+    assert artefact_type(d) == "plot_jitter"
+    (d / "rng_triage.md").write_text("Category: B\n- **Artefact type:** none\n")
+    assert artefact_type(d) is None

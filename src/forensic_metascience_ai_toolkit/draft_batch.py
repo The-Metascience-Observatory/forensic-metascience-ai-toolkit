@@ -109,6 +109,22 @@ def triage(d: Path) -> tuple[str | None, bool]:
     return (c.group(1) if c else None), bool(art)
 
 
+#: What an innocent or artefact RNG match is, from the triage note's `Artefact type:` line
+#: (Dan, 2026-12-12): random plot spread, a drawing element, a chance fit, other innocent use,
+#: or generated values the paper discloses (category A).
+ARTEFACT_TYPES = ("plot_jitter", "graphic_element", "loose_fit", "other_innocent", "disclosed_use")
+
+
+def artefact_type(d: Path) -> str | None:
+    """The `Artefact type:` of the paper's `rng_triage.md` (one of `ARTEFACT_TYPES`), or None."""
+    p = d / "rng_triage.md"
+    if not p.exists():
+        return None
+    m = re.search(r"^[-*\s]*\**Artefact type:?\**:?\s*`?(" + "|".join(ARTEFACT_TYPES) + r")\b",
+                  p.read_text(errors="replace"), re.M | re.I)
+    return m.group(1).lower() if m else None
+
+
 def top_level(screen: Path) -> list[Path]:
     """Paper folders directly in the screen folder, triaged B or C and not a
     screen artefact."""

@@ -7,7 +7,8 @@ import { mutate } from "swr";
 import { emailSentKey } from "./MarkEmailSent";
 
 import { readReviewer } from "@/app/ReviewerChip";
-import { MAILTO_SAFE_LENGTH, emailHtml, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerSearchUrl, ticked, withRepoLink, type Recipient } from "@/lib/draftLinks";
+import { MAILTO_SAFE_LENGTH, emailHtml, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerSearchUrl, ticked, withMethodNote, withRepoLink, type Recipient } from "@/lib/draftLinks";
+import { rngCards } from "@/lib/websiteCards";
 import { errorMessage, postJson } from "@/lib/getJson";
 import { draftsKey, jobBusy, type Draft, type DraftJob, type DraftKind, type DraftsView } from "@/lib/useDrafts";
 import { CopyButton } from "./CopyButton";
@@ -334,7 +335,7 @@ function DraftEditor({ project, dir, draft, onSaved, readOnly = false }: {
             <CopyFormatted html={emailHtml(body, draft.citation, draft.footer)} text={body} />
             <CopyButton text={subject} label="Copy subject" />
             <CopyButton text={body} label="Copy body" />
-            <CopyButton text={withRepoLink(pubpeerMarkdown(body, draft.citation?.plain))} label="Copy Markdown for PubPeer"
+            <CopyButton text={(rngCards(project).length ? withMethodNote : (s: string) => s)(withRepoLink(pubpeerMarkdown(body, draft.citation?.plain)))} label="Copy Markdown for PubPeer"
                         title="The email as a PubPeer comment in Markdown: no greeting, opening citation, plan to post or sign-off; code in a fenced block" />
             {draft.paper.doi && (
               <a className="button-link" href={pubpeerSearchUrl(draft.paper.doi)} target="_blank" rel="noreferrer"

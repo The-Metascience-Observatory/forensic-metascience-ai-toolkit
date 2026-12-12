@@ -64,6 +64,12 @@ export const repoClosing = (repoUrl: string): string =>
   `[Code to reproduce these findings can be found in this Github repository](${repoUrl}). `
   + "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.";
 
+/** How the findings were found: the paragraph before the code paragraph (the
+ *  toolkit's `drafts.METHOD_NOTE`; Dan, 2026-12-11). */
+export const METHOD_NOTE = "These findings were found using a code I developed for finding unreported random number "
+  + "generator usage in scientific papers and datasets. The initial findings from the code were first reviewed by an "
+  + "AI model and then were reviewed by myself personally in detail.";
+
 // A paragraph about where the code is: the attached .zip, "available on
 // request", or a link to the repository.
 const CODE_PARAGRAPH = /^(I am attaching a \.zip\b|The code to reproduce these findings is available on request|\[On Github you can find code\b|\[Code to reproduce these findings\b)/i;
@@ -83,6 +89,18 @@ export function withRepoLink(md: string, repoUrl?: string | null): string {
   if (!url) return md;
   if (at >= 0) paras[at] = repoClosing(url);
   else paras.push(repoClosing(url));
+  return paras.join("\n\n");
+}
+
+/** `md` with `METHOD_NOTE` as its own paragraph right before the code
+ *  paragraph, when it has one and the note is not there yet. RNG findings only:
+ *  an image finding's draft also attaches code. */
+export function withMethodNote(md: string): string {
+  if (md.includes(METHOD_NOTE)) return md;
+  const paras = md.split(/\n\n/);
+  const at = paras.findIndex((p) => CODE_PARAGRAPH.test(p.trim()));
+  if (at < 0) return md;
+  paras.splice(at, 0, METHOD_NOTE);
   return paras.join("\n\n");
 }
 
@@ -145,14 +163,15 @@ type DraftLike = {
  *  draft with text. With `repoUrl` (the repository, when it is public) the
  *  code paragraph links it (`withRepoLink`). `from` names the draft used; null
  *  when there is none. The review page's "Copy PubPeer Markdown" button. */
-export function pubpeerMarkdownOf(drafts: readonly DraftLike[] | undefined | null, repoUrl?: string | null):
-  { text: string; from: string; sent: boolean } | null {
+export function pubpeerMarkdownOf(drafts: readonly DraftLike[] | undefined | null, repoUrl?: string | null,
+  rng = false): { text: string; from: string; sent: boolean } | null {
+  const finish = (md: string) => (rng ? withMethodNote(withRepoLink(md, repoUrl)) : withRepoLink(md, repoUrl));
   const emails = (drafts || []).filter((d) => d.kind === "email" && !d.addresses_only && d.body.trim());
   const email = emails.find((d) => d.sent) ?? emails[0];
   if (email) {
     const text = pubpeerMarkdown(email.body, email.citation?.plain);
-    if (text) return { text: withRepoLink(text, repoUrl), from: email.name, sent: !!email.sent };
+    if (text) return { text: finish(text), from: email.name, sent: !!email.sent };
   }
   const comment = (drafts || []).find((d) => d.kind === "pubpeer" && d.body.trim());
-  return comment ? { text: withRepoLink(comment.body.trim(), repoUrl), from: comment.name, sent: !!comment.sent } : null;
+  return comment ? { text: finish(comment.body.trim()), from: comment.name, sent: !!comment.sent } : null;
 }

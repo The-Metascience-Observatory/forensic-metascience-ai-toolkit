@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, expect, test } from "vitest";
+import { METHOD_NOTE, afterAll, expect, test } from "vitest";
 
 import { latestPubpeerComment } from "../lib/websiteFinding.ts";
-import { emailHtml, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerMarkdownOf, pubpeerSearchUrl, repoClosing, ticked, withRepoLink } from "../lib/draftLinks.ts";
+import { METHOD_NOTE, emailHtml, withMethodNote, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerMarkdownOf, pubpeerSearchUrl, repoClosing, ticked, withRepoLink } from "../lib/draftLinks.ts";
 import {
   jobArgv, jobFile, listDrafts, paperXmlAddresses, readJob, recordSent, saveDraft, startJob,
 } from "../lib/paperDrafts.ts";
@@ -262,6 +262,7 @@ test("pubpeerMarkdownOf: the sent email, else the newest email, else the newest 
 test("withRepoLink: a public repository replaces the .zip or on-request sentence, or is added", () => {
   const url = "https://github.com/o/r";
   const zip = "I am attaching a .zip file with code to reproduce these findings. Please look at the README.md.";
+  const M = `${METHOD_NOTE}\n\n`;
   expect(withRepoLink(`Finding.\n\n${zip}`, url)).toBe(`Finding.\n\n${repoClosing(url)}`);
   expect(withRepoLink("Finding.\n\nThe code to reproduce these findings is available on request.", url))
     .toBe(`Finding.\n\n${repoClosing(url)}`);
@@ -269,6 +270,10 @@ test("withRepoLink: a public repository replaces the .zip or on-request sentence
     .toBe(`Finding.\n\n${repoClosing(url)}`);
   expect(withRepoLink("Finding.", url)).toBe(`Finding.\n\n${repoClosing(url)}`);
   expect(withRepoLink(`Finding.\n\n${zip}`, "")).toBe(`Finding.\n\n${zip}`);
+  // RNG findings: the method paragraph right before the code paragraph, once
+  expect(withMethodNote(`Finding.\n\n${zip}`)).toBe(`Finding.\n\n${M}${zip}`);
+  expect(withMethodNote(`Finding.\n\n${M}${zip}`)).toBe(`Finding.\n\n${M}${zip}`);
+  expect(withMethodNote("Finding.")).toBe("Finding.");
   expect(repoClosing(url)).toBe("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). "
     + "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.");
   // no visibility known: the email's own GitHub link is reworded, not dropped
@@ -277,6 +282,8 @@ test("withRepoLink: a public repository replaces the .zip or on-request sentence
   const body = `Dear Ed,\n\nI am writing about X.\n\nFinding.\n\n${zip}\n\nI plan to post about this finding on PubPeer.\n\nBest regards,\n-- Dan`;
   expect(pubpeerMarkdownOf([{ name: "email-1", kind: "email", body, sent: null, citation: { plain: "I am writing about X." } }], url))
     .toEqual({ text: `Finding.\n\n${repoClosing(url)}`, from: "email-1", sent: false });
+  expect(pubpeerMarkdownOf([{ name: "email-1", kind: "email", body, sent: null, citation: { plain: "I am writing about X." } }], url, true))
+    .toEqual({ text: `Finding.\n\n${M}${repoClosing(url)}`, from: "email-1", sent: false });
 });
 
 test("pubpeerMarkdown asks the authors only", () => {

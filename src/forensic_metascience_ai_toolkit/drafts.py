@@ -500,11 +500,17 @@ README_NOTE = ("Please look at the README.md for a detailed explanation of every
 ATTACH_CLOSING = "I am attaching a .zip file with code to reproduce these findings. " + README_NOTE
 
 
+# How the findings were found, the paragraph before the code paragraph of every
+# source-data (RNG) email and PubPeer comment (Dan, 2026-12-11).
+METHOD_NOTE = ("These findings were found using a code I developed for finding unreported random number "
+               "generator usage in scientific papers and datasets. The initial findings from the code were "
+               "first reviewed by an AI model and then were reviewed by myself personally in detail.")
+
+
 def repo_closing(repo_url: str) -> str:
-    """The code paragraph: the repository linked when known, else the .zip."""
-    if not repo_url:
-        return ATTACH_CLOSING
-    return pubpeer_repo_closing(repo_url)
+    """The method paragraph, then the code paragraph: the repository linked
+    when known, else the .zip."""
+    return METHOD_NOTE + "\n\n" + (pubpeer_repo_closing(repo_url) if repo_url else ATTACH_CLOSING)
 
 
 def pubpeer_repo_closing(repo_url: str) -> str:
@@ -615,6 +621,7 @@ def pubpeer_from_email(main: str, citation_plain: str = "", repo_url: str = "",
             continue
         out.append(ask_authors_only(p))
     if not (image or copy):
+        out.append(METHOD_NOTE)
         out.append(pubpeer_repo_closing(repo_url) if repo_url else "The code to reproduce these findings is available on request.")
     return "\n\n".join(out).strip()
 

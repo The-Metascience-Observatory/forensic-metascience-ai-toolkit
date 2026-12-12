@@ -143,8 +143,8 @@ export function Reviewer({ project, slug, dir }: {
   const draftsView = useDrafts(project, repoDir && !String(repoDir).startsWith("@") ? repoDir : null);
   // A public repository is linked even when the draft predates its going public.
   const publicRepoUrl = repoView.info?.repo?.visibility === "PUBLIC" ? repoView.info.repo.url : "";
-  const pubpeerMd = useMemo(() => pubpeerMarkdownOf(draftsView.view?.drafts, publicRepoUrl),
-                            [draftsView.view, publicRepoUrl]);
+  const pubpeerMd = useMemo(() => pubpeerMarkdownOf(draftsView.view?.drafts, publicRepoUrl, rngPaper),
+                            [draftsView.view, publicRepoUrl, rngPaper]);
   // Findings a reviewer ruled out stay out of a draft.
   const ruledOut = useMemo(() => Object.entries(review?.issues || {})
     .filter(([, r]) => String((r as { decision?: string })?.decision || "").startsWith("false_positive"))

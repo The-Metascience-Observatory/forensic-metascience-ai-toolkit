@@ -207,11 +207,15 @@ class TestSubjectAndFooter:
 
     def test_the_fixed_closing(self):
         c = D.email_closing("https://github.com/o/r", "Dan Elton", ["Founder and Director, The Metascience Observatory"])
-        assert c == ("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). "
+        assert c == (D.METHOD_NOTE + "\n\n"
+                     "[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). "
                      "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.\n\n"
                      + D.CLOSING_PLAN + "\n\nBest regards,\n-- Dan\nFounder and Director, The Metascience Observatory")
         assert ".zip" not in c
         assert D.ATTACH_CLOSING in D.email_closing("", "", [])
+        assert D.METHOD_NOTE + "\n\n" + D.ATTACH_CLOSING in D.email_closing("", "", [])
+        assert D.METHOD_NOTE not in D.email_closing("", "", [], image=True)
+        assert D.METHOD_NOTE not in D.email_closing("", "", [], copy=True)
         assert "available on request" not in D.email_closing("", "", [])
         assert D.email_closing("", "", []).endswith("Best regards,\n-- [Your name]")
 

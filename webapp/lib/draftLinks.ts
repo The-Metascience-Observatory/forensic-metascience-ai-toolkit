@@ -202,9 +202,43 @@ export function pubpeerMarkdown(body: string, citationPlain?: string | null): st
   return joinCodeBlocks(out.join("\n\n"));
 }
 
+const GREETING = (p: string) => p.split("\n").length === 1 && /^\s*(dear|hi|hello)\b/i.test(p);
+const CLOSING = (p: string) => /^I plan to post\b/i.test(p.trim())
+  || /^\s*((best|kind|warm)\s+)?(regards|wishes)\b|^\s*(sincerely|thank you|thanks)[,.!]?\s*$/i.test(p.split("\n")[0]);
+
+/** The email body with its findings rewritten from `md`, the PubPeer Markdown
+ *  the reviewer edited (Dan, 2026-12-12: editing the Markdown changes the
+ *  email too). The body's own greeting and opening citation, and its plan to
+ *  post and sign-off, stay; between them stands `md` in the email's form:
+ *  fenced code indented by four spaces, and the ask to the authors addressed
+ *  to the editors as well. `pubpeerMarkdown` of the result gives `md` back. */
+export function emailFromMarkdown(md: string, body: string, citationPlain?: string | null): string {
+  const paras = body.replace(/\r\n?/g, "\n").split(/\n\s*\n/).filter((p) => p.trim());
+  let start = 0;
+  while (start < paras.length && (GREETING(paras[start]) || (citationPlain && paras[start].trim() === citationPlain.trim())
+    || /^I am writing about\b/.test(paras[start].trim()))) start++;
+  let end = start;
+  while (end < paras.length && !CLOSING(paras[end])) end++;
+  const middle: string[] = [];
+  let code: string[] | null = null;
+  for (const line of md.replace(/\r\n?/g, "\n").trim().split("\n")) {
+    if (code) {
+      if (/^```\s*$/.test(line)) { middle.push("\n" + code.map((l) => (l.trim() ? `    ${l}` : "")).join("\n") + "\n"); code = null; }
+      else code.push(line);
+    } else if (/^```\w*\s*$/.test(line)) code = [];
+    else middle.push(line);
+  }
+  if (code) middle.push("```", ...code);
+  const findings = middle.join("\n").replace(/\n{3,}/g, "\n\n").trim()
+    .replace(/^I ask the (authors?) to\b/m, "I ask the editors to assess this matter, and the $1 to");
+  return [...paras.slice(0, start), findings, ...paras.slice(end)].filter((p) => p.trim()).join("\n\n");
+}
+
 type DraftLike = {
   name: string; kind: string; body: string; sent?: unknown; addresses_only?: boolean;
   citation?: { plain?: string } | null;
+  /** The PubPeer Markdown as the reviewer edited it in the email editor. */
+  markdown?: string | null;
 };
 
 /** The PubPeer Markdown for a paper, from its drafts (newest first, as the
@@ -214,12 +248,16 @@ type DraftLike = {
  *  code paragraph links it (`withRepoLink`). `from` names the draft used; null
  *  when there is none. The review page's "Copy PubPeer Markdown" button. */
 export function pubpeerMarkdownOf(drafts: readonly DraftLike[] | undefined | null, repoUrl?: string | null,
-  rng = false): { text: string; from: string; sent: boolean } | null {
+  rng = false): { text: string; from: string; sent: boolean; edited?: boolean } | null {
   const finish = (md: string) => {
     const linked = withRepoLink(joinCodeBlocks(dropOnRequestAvailability(md)), repoUrl);
     return rng ? withMethodNote(linked) : linked;
   };
   const emails = (drafts || []).filter((d) => d.kind === "email" && !d.addresses_only && d.body.trim());
+  // Markdown the reviewer edited by hand is used as it is, ahead of any
+  // Markdown made from an email body.
+  const edited = emails.find((d) => d.markdown?.trim());
+  if (edited) return { text: edited.markdown!.trim(), from: edited.name, sent: !!edited.sent, edited: true };
   const email = emails.find((d) => d.sent) ?? emails[0];
   if (email) {
     const text = pubpeerMarkdown(email.body, email.citation?.plain);

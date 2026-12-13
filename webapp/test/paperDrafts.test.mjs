@@ -5,7 +5,7 @@ import path from "node:path";
 import { METHOD_NOTE, afterAll, expect, test } from "vitest";
 
 import { latestPubpeerComment } from "../lib/websiteFinding.ts";
-import { METHOD_NOTE, dropOnRequestAvailability, emailHtml, joinCodeBlocks, withMethodNote, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerMarkdownOf, pubpeerSearchUrl, repoClosing, ticked, withRepoLink } from "../lib/draftLinks.ts";
+import { METHOD_NOTE, dropOnRequestAvailability, emailFromMarkdown, emailHtml, joinCodeBlocks, withMethodNote, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerMarkdownOf, pubpeerSearchUrl, repoClosing, ticked, withRepoLink } from "../lib/draftLinks.ts";
 import {
   jobArgv, jobFile, listDrafts, paperXmlAddresses, readJob, recordSent, saveDraft, startJob,
 } from "../lib/paperDrafts.ts";
@@ -124,6 +124,9 @@ test("saving edits ticks, adds an address, and marks the draft sent", async () =
   assert.equal("name" in stored, false);
   assert.equal(stored.to[0].verified, true, "fields the reviewer does not edit stay");
   assert.equal((await saveDraft(dir, name, { sent: false }, "Remy")).sent, null);
+  assert.equal((await saveDraft(dir, name, { markdown: "## Edited" }, "Remy")).markdown, "## Edited");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "drafts", name), "utf8")).markdown, "## Edited");
+  assert.equal("markdown" in (await saveDraft(dir, name, { markdown: null }, "Remy")), false, "null drops the edited Markdown");
   await assert.rejects(saveDraft(dir, name, { cc: [{ email: "nope", selected: true }] }, "R"), /Not an email address/);
   await assert.rejects(saveDraft(dir, "../../etc/passwd", {}, "R"), /No such draft/);
   await assert.rejects(saveDraft(dir, "email-20991231-000000.json", {}, "R"), /No such draft/);
@@ -256,6 +259,9 @@ test("pubpeerMarkdownOf: the sent email, else the newest email, else the newest 
   expect(pubpeerMarkdownOf([{ ...email("email-4", body("Addr.")), addresses_only: true }, comment("pubpeer-2", " C. ")]))
     .toEqual({ text: "C.", from: "pubpeer-2", sent: false });
   expect(pubpeerMarkdownOf([])).toBeNull();
+  expect(pubpeerMarkdownOf([email("email-3", body("New.")), { ...email("email-2", body("Sent one."), { at: "x", by: "Dan" }), markdown: "## Hand edited\n" }],
+                           "https://github.com/O/R", true))
+    .toEqual({ text: "## Hand edited", from: "email-2", sent: true, edited: true });
   expect(pubpeerMarkdownOf(undefined)).toBeNull();
 });
 
@@ -310,4 +316,14 @@ test("adjacent code blocks are joined unless languages differ; the on-request se
   expect(dropOnRequestAvailability("Values. The Data Availability Statement says the data are available from the corresponding author upon reasonable request.\n\nNext."))
     .toBe("Values.\n\nNext.");
   expect(pubpeerMarkdown("A.\n\nThe Data Availability Statement says the data are available upon request from the first author.\n\nB.")).toBe("A.\n\nB.");
+});
+
+test("emailFromMarkdown keeps the email's greeting, citation, plan to post and sign-off; pubpeerMarkdown gives the Markdown back", () => {
+  const body = "Dear Editors,\n\nI am writing about X.\n\nOld findings.\n\n    old = 1;\n\nI plan to post this on PubPeer.\n\nBest regards,\n-- Dan";
+  const md = "New findings with a [link](https://x.org).\n\nThe MATLAB code:\n\n```matlab\nrng('default');\nu = rand(3, 1);\n```\n\n> *a quote*\n\n![figure](https://i.org/a.png)\n\nI ask the authors to clarify.";
+  const out = emailFromMarkdown(md, body, "I am writing about X.");
+  expect(out).toBe("Dear Editors,\n\nI am writing about X.\n\nNew findings with a [link](https://x.org).\n\nThe MATLAB code:\n\n"
+    + "    rng('default');\n    u = rand(3, 1);\n\n> *a quote*\n\n![figure](https://i.org/a.png)\n\n"
+    + "I ask the editors to assess this matter, and the authors to clarify.\n\nI plan to post this on PubPeer.\n\nBest regards,\n-- Dan");
+  expect(pubpeerMarkdown(out, "I am writing about X.")).toBe(md);
 });

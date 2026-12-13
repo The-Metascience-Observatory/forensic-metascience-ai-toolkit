@@ -7,11 +7,12 @@ import { mutate } from "swr";
 import { emailSentKey } from "./MarkEmailSent";
 
 import { readReviewer } from "@/app/ReviewerChip";
-import { MAILTO_SAFE_LENGTH, emailHtml, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerSearchUrl, ticked, withMethodNote, withRepoLink, type Recipient } from "@/lib/draftLinks";
+import { MAILTO_SAFE_LENGTH, emailFromMarkdown, emailHtml, gmailUrl, mailtoUrl, pubpeerMarkdown, pubpeerSearchUrl, ticked, withMethodNote, withRepoLink, type Recipient } from "@/lib/draftLinks";
 import { rngCards } from "@/lib/websiteCards";
 import { errorMessage, postJson } from "@/lib/getJson";
 import { draftsKey, jobBusy, type Draft, type DraftJob, type DraftKind, type DraftsView } from "@/lib/useDrafts";
 import { CopyButton } from "./CopyButton";
+import { Markdown } from "./Markdown";
 import type { SentRecord } from "@/lib/paperDrafts";
 import { usePublisher } from "@/lib/usePublisher";
 
@@ -25,9 +26,10 @@ const MARK: Record<string, string> = { pending: "·", running: "…", done: "✓
 /** How long typing has to pause before the draft is saved. */
 export const AUTOSAVE_MS = 1200;
 
-type Fields = { to: Recipient[]; cc: Recipient[]; subject: string; body: string };
+/** `markdown`: the PubPeer Markdown as edited; null while it is made from the body. */
+type Fields = { to: Recipient[]; cc: Recipient[]; subject: string; body: string; markdown: string | null };
 const rows = (r: { email: string; selected: boolean }[]) => r.map((c) => ({ email: c.email, selected: c.selected }));
-const fieldsOf = (d: Draft): Fields => ({ to: rows(d.to), cc: rows(d.cc), subject: d.subject, body: d.body });
+const fieldsOf = (d: Draft): Fields => ({ to: rows(d.to), cc: rows(d.cc), subject: d.subject, body: d.body, markdown: d.markdown ?? null });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The newest draft of a kind, its job, and the start of a new one. Opening
@@ -169,13 +171,18 @@ function DraftEditor({ project, dir, draft, onSaved, readOnly = false }: {
   const [cc, setCc] = useState<Recipient[]>(() => rows(draft.cc));
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
+  const [markdown, setMarkdown] = useState<string | null>(draft.markdown ?? null);
+  // Which of the email's two texts is in the editor (the Markdown first, Dan
+  // 2026-12-12), and the Markdown's preview.
+  const [tab, setTab] = useState<"body" | "markdown">("markdown");
+  const [preview, setPreview] = useState(false);
   const [added, setAdded] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // The edits whose autosave failed: not retried until something changes.
   const [failed, setFailed] = useState<string | null>(null);
   const email = draft.kind === "email";
-  const local: Fields = { to, cc, subject, body };
+  const local: Fields = { to, cc, subject, body, markdown };
   const snap = JSON.stringify(local);
   const dirty = !same(local, fieldsOf(draft));
 
@@ -190,11 +197,12 @@ function DraftEditor({ project, dir, draft, onSaved, readOnly = false }: {
     if (same(prev.cc, cc) && !same(prev.cc, next.cc)) setCc(next.cc);
     if (prev.subject === subject && prev.subject !== next.subject) setSubject(next.subject);
     if (prev.body === body && prev.body !== next.body) setBody(next.body);
+    if (prev.markdown === markdown && prev.markdown !== next.markdown) setMarkdown(next.markdown);
     // Runs on a new draft only; the fields are read as they are then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
-  const payload = () => ({ project, dir, name: draft.name, reviewer: readReviewer(), to, cc, subject, body });
+  const payload = () => ({ project, dir, name: draft.name, reviewer: readReviewer(), to, cc, subject, body, markdown });
   const post = async (extra: Record<string, unknown>, auto = false) => {
     setBusy(true); setErr(null);
     try {
@@ -241,6 +249,10 @@ function DraftEditor({ project, dir, draft, onSaved, readOnly = false }: {
   const status = busy ? "Saving…" : failed === snap ? "Not saved" : dirty ? "Unsaved changes" : "All changes saved";
 
   const toList = ticked(to), ccList = ticked(cc);
+  // The email as a PubPeer comment: the reviewer's edited Markdown, else made
+  // from the body as it stands.
+  const madeMarkdown = (rngCards(project).length ? withMethodNote : (s: string) => s)(withRepoLink(pubpeerMarkdown(body, draft.citation?.plain)));
+  const pubpeerText = markdown ?? madeMarkdown;
   const mailto = mailtoUrl(toList, ccList, subject, body);
   const toggle = (rows: Recipient[], set: (r: Recipient[]) => void, i: number) =>
     set(rows.map((r, j) => (j === i ? { ...r, selected: !r.selected } : r)));
@@ -305,11 +317,39 @@ function DraftEditor({ project, dir, draft, onSaved, readOnly = false }: {
           <input value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" />
         </label>
       )}
-      <label className="draft-field">
-        {email ? "Body" : "Comment"}
-        <textarea className="readme-edit draft-body" value={body} onChange={(e) => setBody(e.target.value)}
-                  aria-label={email ? "Email body" : "PubPeer comment"} spellCheck />
-      </label>
+      {email && (
+        <div className="draft-tabs" role="tablist" aria-label="Edit the email as Markdown or as its body">
+          <button type="button" role="tab" aria-selected={tab === "markdown"} className={tab === "markdown" ? "primary" : undefined}
+                  onClick={() => setTab("markdown")} data-markdown-tab
+                  title="The findings in Markdown, as posted on PubPeer. Editing it rewrites the email body to match.">
+            Markdown
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "body"} className={tab === "body" ? "primary" : undefined}
+                  onClick={() => setTab("body")} title="The email as it is sent">Email body</button>
+        </div>
+      )}
+      {email && tab === "markdown" ? (
+        <div className="draft-field">
+          <span className="draft-md-bar">
+            <span>Markdown</span>
+            <label className="muted draft-small"><input type="checkbox" checked={preview} onChange={(e) => setPreview(e.target.checked)} /> Preview</label>
+          </span>
+          {preview ? <Markdown className="draft-md-preview">{pubpeerText}</Markdown> : (
+            <textarea className="readme-edit draft-body mono" value={pubpeerText} aria-label="Markdown" spellCheck
+                      onChange={(e) => { setMarkdown(e.target.value); setBody(emailFromMarkdown(e.target.value, body, draft.citation?.plain)); }} />
+          )}
+          <span className="muted draft-small">
+            Edits here also change the email body: its greeting, opening citation, plan to post and sign-off stay, and the rest follows this text.
+            Editing the email body instead makes this Markdown again from the body.
+          </span>
+        </div>
+      ) : (
+        <label className="draft-field">
+          {email ? "Body" : "Comment"}
+          <textarea className="readme-edit draft-body" value={body} onChange={(e) => { setBody(e.target.value); if (email) setMarkdown(null); }}
+                    aria-label={email ? "Email body" : "PubPeer comment"} spellCheck />
+        </label>
+      )}
       <p className="muted draft-small">{body.trim().split(/\s+/).filter(Boolean).length} words · {draft.model === "hand" ? "written by hand" : `drafted by ${draft.model}`}
         {draft.who ? ` for ${draft.who}` : ""} on {draft.created_at.slice(0, 10)}
         {draft.edited ? ` · edited by ${draft.edited.by}` : ""}</p>
@@ -335,8 +375,8 @@ function DraftEditor({ project, dir, draft, onSaved, readOnly = false }: {
             <CopyFormatted html={emailHtml(body, draft.citation, draft.footer)} text={body} />
             <CopyButton text={subject} label="Copy subject" />
             <CopyButton text={body} label="Copy body" />
-            <CopyButton text={(rngCards(project).length ? withMethodNote : (s: string) => s)(withRepoLink(pubpeerMarkdown(body, draft.citation?.plain)))} label="Copy Markdown for PubPeer"
-                        title="The email as a PubPeer comment in Markdown: no greeting, opening citation, plan to post or sign-off; code in a fenced block" />
+            <CopyButton text={pubpeerText} label="Copy Markdown for PubPeer"
+                        title={markdown !== null ? "The Markdown as you edited it (the Markdown tab)" : "The email as a PubPeer comment in Markdown: no greeting, opening citation, plan to post or sign-off; code in a fenced block"} />
             {draft.paper.doi && (
               <a className="button-link" href={pubpeerSearchUrl(draft.paper.doi)} target="_blank" rel="noreferrer"
                  title="Open the article on PubPeer. You paste and post the comment.">Open on PubPeer</a>

@@ -31,8 +31,8 @@ test("a README without a Summary gives nothing, and a later section is never bor
 });
 
 test("the triage note drops its title line and keeps the rest", () => {
-  assert.equal(triageNote("# Triage: A paper\n\nCategory: C\nDecision: repo\n\n- **What matched:** x\n"),
-    "Category: C\nDecision: repo\n\n- **What matched:** x");
-  assert.equal(triageNote("Category: A\n"), "Category: A");
+  assert.equal(triageNote("# Triage: A paper\n\nVerdict: finding\nDecision: repo\n\n- **What matched:** x\n"),
+    "Verdict: finding\nDecision: repo\n\n- **What matched:** x");
+  assert.equal(triageNote("Verdict: disclosed_use\n"), "Verdict: disclosed_use");
   assert.equal(triageNote(""), "");
 });

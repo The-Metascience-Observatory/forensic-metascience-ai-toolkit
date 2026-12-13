@@ -470,7 +470,8 @@ export function Reviewer({ project, slug, dir }: {
               <CopyButton style={{ gridRow: 3, gridColumn: 2 }} label="Copy PubPeer Markdown" done="Copied"
                           text={pubpeerMd?.text ?? ""} disabled={!pubpeerMd}
                           title={pubpeerMd
-                            ? `Copy the PubPeer comment in Markdown, made from ${pubpeerMd.from}${pubpeerMd.sent ? " (sent)" : ""}: no greeting, citation, plan to post or sign-off; code fenced. Paste it on PubPeer.`
+                            ? pubpeerMd.edited ? `Copy the PubPeer Markdown you edited in ${pubpeerMd.from}${pubpeerMd.sent ? " (sent)" : ""} (its PubPeer Markdown tab). Paste it on PubPeer.`
+                              : `Copy the PubPeer comment in Markdown, made from ${pubpeerMd.from}${pubpeerMd.sent ? " (sent)" : ""}: no greeting, citation, plan to post or sign-off; code fenced. Paste it on PubPeer.`
                             : "No email or PubPeer draft for this paper yet"} />
               {!readOnly && <button style={{ gridRow: 2, gridColumn: 1 }} onClick={writePubpeer} data-write-pubpeer
                       disabled={writing || (!draftsView.view && !draftsView.error)}

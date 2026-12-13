@@ -79,6 +79,9 @@ export interface Draft {
    *  `db` is how recording it in the findings database went (email only). */
   sent: { at: string; by: string; db?: SentRecord } | null;
   edited?: { at: string; by: string };
+  /** The PubPeer Markdown as the reviewer edited it (email only). Absent:
+   *  the Markdown is made from the body each time. */
+  markdown?: string;
 }
 
 export const jobFile = (paperAbs: string, kind: DraftKind) => path.join(paperAbs, DRAFTS_DIR, `job-${kind}.json`);
@@ -233,6 +236,8 @@ export interface DraftEdit {
   cc?: { email: string; selected: boolean }[];
   subject?: string;
   body?: string;
+  /** The edited PubPeer Markdown; null drops it (made from the body again). */
+  markdown?: string | null;
   /** true marks the draft sent or posted; false clears the mark. */
   sent?: boolean;
 }
@@ -267,7 +272,11 @@ export async function saveDraft(paperAbs: string, name: string, edit: DraftEdit,
     if (edit.body.length > 50_000) throw new Error("The draft is too long");
     d.body = edit.body;
   }
-  if (edit.to || edit.cc || typeof edit.subject === "string" || typeof edit.body === "string") d.edited = { at, by };
+  if (typeof edit.markdown === "string") {
+    if (edit.markdown.length > 50_000) throw new Error("The Markdown is too long");
+    d.markdown = edit.markdown;
+  } else if (edit.markdown === null) delete d.markdown;
+  if (edit.to || edit.cc || typeof edit.subject === "string" || typeof edit.body === "string" || edit.markdown !== undefined) d.edited = { at, by };
   if (edit.sent === true) d.sent = { at, by };
   if (edit.sent === false) d.sent = null;
   const { name: _omit, ...stored } = d as Draft & { name?: string };

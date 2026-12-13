@@ -59,6 +59,8 @@ test("a viewer's draft pane starts no draft when there is none", async () => {
 test("a viewer reads an existing draft; nothing can be edited, sent or saved", async () => {
   const { container } = render(<DraftPane readOnly project="p" dir="10.1--x" kind="email" view={view([EMAIL])} exclude={[]}
                                           onView={() => {}} onClose={() => {}} />);
+  expect((screen.getByLabelText("Markdown") as HTMLTextAreaElement).matches(":disabled")).toBe(true);
+  fireEvent.click(screen.getByRole("tab", { name: "Email body" }));
   const body = screen.getByLabelText("Email body") as HTMLTextAreaElement;
   expect(body.value).toMatch(/Figure 5 matches/);
   expect(body.matches(":disabled")).toBe(true);

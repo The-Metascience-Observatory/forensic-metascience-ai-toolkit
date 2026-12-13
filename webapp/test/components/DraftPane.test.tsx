@@ -115,6 +115,7 @@ test("edits save on their own once typing pauses, and the draft can be marked se
   render(<Harness start={view([EMAIL])} />);
   expect(status()).toBe("All changes saved");
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "Email body" }));
   fireEvent.change(screen.getByLabelText("Email body"), { target: { value: "Shorter." } });
   fireEvent.change(screen.getByLabelText("Add an address"), { target: { value: "new@uni.edu" } });
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -137,11 +138,42 @@ test("edits save on their own once typing pauses, and the draft can be marked se
   await screen.findByRole("button", { name: "Email sent" });
 }, 10000);
 
+test("the email opens on its Markdown; Markdown edits rewrite the body, body edits remake the Markdown", async () => {
+  const all = stubFetchFull((c) => echo(c, { markdown: (c.body.markdown as string | null) ?? undefined }));
+  const saves = () => all.filter((c) => c.url === "/api/drafts/save");
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  render(<Harness start={view([EMAIL])} />);
+  expect(screen.getByRole("tab", { name: "Markdown" }).getAttribute("aria-selected")).toBe("true");
+  const md = () => screen.getByLabelText("Markdown") as HTMLTextAreaElement;
+  expect(md().value).toMatch(/Figure 5 matches\./);
+  expect(md().value).not.toMatch(/Dear Editors/);
+  const edited = "## Edited\n\n```matlab\nx = 1;\n```\n\nI ask the authors to share the data.";
+  fireEvent.change(md(), { target: { value: edited } });
+  await waitFor(() => expect(saves().length).toBe(1), SLOW);
+  expect(saves()[0].body).toMatchObject({ markdown: edited,
+    body: "Dear Editors,\n\n## Edited\n\n    x = 1;\n\nI ask the editors to assess this matter, and the authors to share the data." });
+  fireEvent.click(screen.getByRole("button", { name: "Copy Markdown for PubPeer" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(edited));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Preview" }));
+  expect(screen.getByRole("heading", { name: "Edited" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Preview" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Email body" }));
+  const body = screen.getByLabelText("Email body") as HTMLTextAreaElement;
+  expect(body.value).toMatch(/^Dear Editors,\n\n## Edited\n\n {4}x = 1;/);
+  fireEvent.change(body, { target: { value: "Dear Editors,\n\nNew findings." } });
+  await waitFor(() => expect(saves().length).toBe(2), SLOW);
+  expect(saves()[1].body.markdown).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "Markdown" }));
+  expect(md().value).toBe("New findings.");
+}, 10000);
+
 test("typing that goes on while a save is in flight is kept, and saved next", async () => {
   let release: () => void = () => {};
   const calls = stubFetchFull((c) => calls.length === 1
     ? new Promise((r) => { release = () => r(echo(c)); }) : echo(c));
   render(<Harness start={view([EMAIL])} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Email body" }));
   const box = screen.getByLabelText("Email body") as HTMLTextAreaElement;
   fireEvent.change(box, { target: { value: "One" } });
   await waitFor(() => expect(calls.length).toBe(1), SLOW);
@@ -157,6 +189,7 @@ test("typing that goes on while a save is in flight is kept, and saved next", as
 test("a failed autosave says so and is not retried until asked or edited", async () => {
   const calls = stubFetchFull(() => Response.json({ error: "disk full" }, { status: 500 }));
   render(<Harness start={view([EMAIL])} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Email body" }));
   fireEvent.change(screen.getByLabelText("Email body"), { target: { value: "x" } });
   await waitFor(() => expect(status()).toBe("Not saved"), SLOW);
   expect(screen.getByRole("alert").textContent).toMatch(/Not saved: .*disk full/);
@@ -172,6 +205,7 @@ test("leaving with unsaved edits saves them on the way out; closing the tab warn
   const clean = new Event("beforeunload", { cancelable: true });
   window.dispatchEvent(clean);
   expect(clean.defaultPrevented).toBe(false);
+  fireEvent.click(screen.getByRole("tab", { name: "Email body" }));
   fireEvent.change(screen.getByLabelText("Email body"), { target: { value: "Half typed" } });
   const leaving = new Event("beforeunload", { cancelable: true });
   window.dispatchEvent(leaving);

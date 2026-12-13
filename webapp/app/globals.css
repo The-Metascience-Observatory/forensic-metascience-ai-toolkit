@@ -749,6 +749,13 @@ button.edge-strong { border-color: var(--edge-strong); }
 .draft-field input { font-weight: 400; }
 .draft-body { min-height: 300px; border: 1px solid var(--line); border-radius: 4px; font: 13px/1.55 system-ui, sans-serif; resize: vertical; }
 .draft-small { font-size: 11px; margin: 0; }
+.draft-tabs { display: flex; gap: 6px; }
+.draft-tabs button { margin-top: 0 !important; font-size: 12px !important; }
+.draft-md-bar { display: flex; align-items: center; gap: 10px; }
+.draft-md-bar button { margin-top: 0 !important; font-size: 12px !important; }
+.draft-md-bar label { font-weight: 400; display: inline-flex; align-items: center; gap: 4px; }
+.draft-body.mono { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.draft-md-preview { min-height: 300px; border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; font-weight: 400; }
 .draft-note { margin: 0; padding: 6px 10px; border-left: 3px solid var(--sev-suspicious); background: var(--bg); }
 .draft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .draft-actions button, .draft-actions a.button-link { margin-top: 0 !important; font-size: 12px !important; }

@@ -128,10 +128,10 @@ test("the summary block: README bullets, else the triage note, else nothing", ()
   expect(open).toHaveBeenCalledOnce();
   a.unmount();
 
-  const b = render(<RepoSummary info={{ repo: null, readme: null, sha256: null, summary_md: "", triage_md: "Category: C\n\n- matched", embargoed: false }}
+  const b = render(<RepoSummary info={{ repo: null, readme: null, sha256: null, summary_md: "", triage_md: "Verdict: finding\n\n- matched", embargoed: false }}
                                 readmeOpen={false} onReadme={open} />);
   expect(document.querySelector("[data-repo-summary]")?.getAttribute("data-repo-summary")).toBe("triage");
-  expect(document.querySelector(".repo-summary")?.textContent).toMatch(/Triage note[\s\S]*no reproduction repo[\s\S]*Category: C/);
+  expect(document.querySelector(".repo-summary")?.textContent).toMatch(/Triage note[\s\S]*no reproduction repo[\s\S]*Verdict: finding/);
   b.unmount();
 
   // No repo and no note: the buttons are still drawn, greyed, in their places.

@@ -23,8 +23,8 @@ export async function POST(req: Request) {
   try {
     const paperAbs = await paperAbsDir(body.project, body.dir);
     const who = identity(req)?.name || String(body.reviewer || "");
-    const { to, cc, subject, body: text, sent } = body;
-    let draft = await saveDraft(paperAbs, body.name, { to, cc, subject, body: text, sent }, who);
+    const { to, cc, subject, body: text, markdown, sent } = body;
+    let draft = await saveDraft(paperAbs, body.name, { to, cc, subject, body: text, markdown, sent }, who);
     // With a findings publisher (lib/publisher.ts), an email marked sent or a
     // PubPeer comment marked posted (or either unmarked) is also recorded
     // there; the draft says how that went. Nothing is pushed anywhere.

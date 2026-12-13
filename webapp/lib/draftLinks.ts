@@ -59,10 +59,15 @@ export function emailHtml(body: string, citation?: { plain?: string; html?: stri
 }
 
 /** The code paragraph of a PubPeer comment, linking the repository (Dan,
- *  2026-12-11; the toolkit's `drafts.pubpeer_repo_closing`). */
-export const repoClosing = (repoUrl: string): string =>
+ *  2026-12-11; the toolkit's `drafts.pubpeer_repo_closing`), naming the model
+ *  that wrote the repository when known (Dan, 2026-12-12). */
+export const repoClosing = (repoUrl: string, model?: string | null): string =>
   `[Code to reproduce these findings can be found in this Github repository](${repoUrl}). `
-  + "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.";
+  + "Note that the README.md in that repository, which contains more granular information, was written by "
+  + (model ? `an AI model, ${model}.` : "an AI model.");
+
+// The model named in a draft's own code paragraph ("written by an AI model, Claude Opus 5.5.").
+const README_MODEL = /written by an AI model, (Claude [A-Za-z]+ [\d.]*\d(?: and Claude [A-Za-z]+ [\d.]*\d)*)\./;
 
 /** How the findings were found: the paragraph before the code paragraph (the
  *  toolkit's `drafts.METHOD_NOTE`; Dan, 2026-12-11). */
@@ -90,7 +95,8 @@ export function withRepoLink(md: string, repoUrl?: string | null): string {
   const at = paras.findIndex((p) => CODE_PARAGRAPH.test(p.trim()));
   const url = repoUrl || (at >= 0 ? paras[at].match(LINKED)?.[1] : undefined);
   if (!url) return md;
-  if (at >= 0) paras[at] = repoClosing(url);
+  const model = at >= 0 ? paras[at].match(README_MODEL)?.[1] : undefined;   // keep the draft's own model
+  if (at >= 0) paras[at] = repoClosing(url, model);
   else paras.push(repoClosing(url));
   return paras.join("\n\n");
 }

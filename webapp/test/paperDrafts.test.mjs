@@ -277,8 +277,12 @@ test("withRepoLink: a public repository replaces the .zip or on-request sentence
   expect(METHOD_NOTE).toContain("[code I developed](https://github.com/The-Metascience-Observatory/metascience-observatory-rng-detector)");
   const old = "These findings were found using a code I developed for finding unreported random number generator usage in scientific papers and datasets. The initial findings from the code were first reviewed by an AI model and then were reviewed by myself personally in detail.";
   expect(withMethodNote(`Finding.\n\n${old}\n\n${zip}`)).toBe(`Finding.\n\n${M}${zip}`);
-  expect(repoClosing(url)).toBe("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). "
+  expect(repoClosing(url, "Claude Sonnet 5.5")).toBe("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). "
     + "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.");
+  expect(repoClosing(url)).toMatch(/was written by an AI model\.$/);
+  // a draft's own model is kept when its code paragraph is reworded
+  expect(withRepoLink(`Finding.\n\n${repoClosing("https://github.com/o/old", "Claude Opus 5.5")}`, url))
+    .toBe(`Finding.\n\n${repoClosing(url, "Claude Opus 5.5")}`);
   // no visibility known: the email's own GitHub link is reworded, not dropped
   expect(withRepoLink("Finding.\n\n[On Github you can find code to reproduce these findings.](https://github.com/o/old) Please look.", ""))
     .toBe(`Finding.\n\n${repoClosing("https://github.com/o/old")}`);

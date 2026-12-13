@@ -509,23 +509,49 @@ METHOD_NOTE = (f"These findings were found using a [code I developed]({RNG_DETEC
                "were first reviewed by an AI model and then were reviewed by myself personally in detail.")
 
 
-def repo_closing(repo_url: str) -> str:
+def repo_closing(repo_url: str, model: str = "") -> str:
     """The method paragraph, then the code paragraph: the repository linked
     when known, else the .zip."""
-    return METHOD_NOTE + "\n\n" + (pubpeer_repo_closing(repo_url) if repo_url else ATTACH_CLOSING)
+    return METHOD_NOTE + "\n\n" + (pubpeer_repo_closing(repo_url, model) if repo_url else ATTACH_CLOSING)
 
 
-def pubpeer_repo_closing(repo_url: str) -> str:
+_MODEL_NAME = re.compile(r"\bClaude (Opus|Sonnet|Haiku|Fable) (\d+(?:\.\d+)?)\b")
+
+
+def repo_model(repo: Path | None) -> str:
+    """The AI model(s) that wrote a reproduction repository, from its commit
+    trailers ("Co-Authored-By: Claude Opus 5.5 ...") and README, e.g.
+    "Claude Opus 5.5", or "Claude Sonnet 5.5 and Claude Opus 5.5"; "" when
+    neither names one (Dan, 2026-12-12: say which model made the repo)."""
+    if not repo or not repo.is_dir():
+        return ""
+    found: list[str] = []
+    try:
+        log = subprocess.run(["git", "-C", str(repo), "log", "--format=%b"], capture_output=True,
+                             text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        log = ""
+    readme = repo / "README.md"
+    text = log + "\n" + (readme.read_text(encoding="utf-8", errors="replace") if readme.is_file() else "")
+    for m in _MODEL_NAME.finditer(text):
+        name = f"Claude {m.group(1)} {m.group(2)}"
+        if name not in found:
+            found.append(name)
+    return " and ".join(found)
+
+
+def pubpeer_repo_closing(repo_url: str, model: str = "") -> str:
     """The code paragraph linking the repository, in emails and PubPeer
     comments alike (Dan, 2026-12-11): one linked sentence and the note on the
-    README's author. The webapp's `lib/draftLinks.ts` `repoClosing` writes the
-    same."""
+    README's author, naming `model` (`repo_model`) when known. The webapp's
+    `lib/draftLinks.ts` `repoClosing` writes the same."""
+    who = f"an AI model, {model}" if model else "an AI model"
     return (f"[Code to reproduce these findings can be found in this Github repository]({repo_url}). "
-            "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.")
+            f"Note that the README.md in that repository, which contains more granular information, was written by {who}.")
 
 
 def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = "",
-                  image: bool = False, copy: bool = False) -> str:
+                  image: bool = False, copy: bool = False, model: str = "") -> str:
     """The fixed end of every email, after the model's text: where the code
     is, the plan to post, the sign-off and the sender's footer. The sign-off
     is `sign` (the "Name in emails" setting) when set, else the sender's
@@ -537,7 +563,7 @@ def email_closing(repo_url: str, who: str, footer_lines: list[str], sign: str = 
     if image:
         parts.append(IMAGE_CLOSING)
     elif not copy:  # a copy-paste email shows its cells in a screenshot
-        parts.append(repo_closing(repo_url))
+        parts.append(repo_closing(repo_url, model))
     parts.append(CLOSING_PLAN)
     parts.append("\n".join(["Best regards,", f"-- {first}", *footer_lines]))
     return "\n\n".join(parts)
@@ -605,7 +631,7 @@ def ask_authors_only(paragraph: str) -> str:
 
 
 def pubpeer_from_email(main: str, citation_plain: str = "", repo_url: str = "",
-                       image: bool = False, copy: bool = False) -> str:
+                       image: bool = False, copy: bool = False, model: str = "") -> str:
     """The PubPeer comment (Markdown) made from an email's main text (its
     body before the fixed closing)."""
     out = []
@@ -627,7 +653,7 @@ def pubpeer_from_email(main: str, citation_plain: str = "", repo_url: str = "",
     out = [join_code_blocks("\n\n".join(out))] if out else out
     if not (image or copy):
         out.append(METHOD_NOTE)
-        out.append(pubpeer_repo_closing(repo_url) if repo_url else "The code to reproduce these findings is available on request.")
+        out.append(pubpeer_repo_closing(repo_url, model) if repo_url else "The code to reproduce these findings is available on request.")
     return "\n\n".join(out).strip()
 
 
@@ -1238,14 +1264,18 @@ _RULES = """- Describe inconsistencies, never intent. Banned words: fabricated,
   scripts or README given (never invented beyond what they show): the
   seed, the generator calls, the scaling and rounding, with a short comment
   on each line saying which column or value it makes (e.g. `% column
-  "Unrectified 10 Vpp"`). Give it IN FULL when it is 50 lines or fewer:
+  "Unrectified 10 Vpp"`). Write it as a clear, procedural walk-through, as
+  simple as possible: the steps in the order the draws are made, one step
+  per line or short group, plain loops and named constants rather than
+  clever one-liners or helper functions (Dan, 2026-12-12). Give it IN FULL
+  when it is about 150 lines or fewer:
   every call that draws from the generator, in order, so the block runs
   as shown and reproduces the values. Never replace draws with a comment
   such as "# pain and swelling: stream 540-719" -- skipped draws shift
-  everything after them. Only when the full code is over 50 lines, keep
+  everything after them. Only when the full code is over about 150 lines, keep
   the lines that show the method and replace the repetitive rest with one
   comment line saying what is left out (e.g. `% ... 17 more columns`), so
-  the block stays at 50 lines or fewer. Introduce
+  the block stays at about 150 lines or fewer. Introduce
   it with a sentence such as "The MATLAB code to reproduce the columns looks
   like this:", naming its language (Python, R, MATLAB, Stata). Indent each code line by four spaces, with a blank line before
   and after the block and none inside it. The code does not count towards
@@ -1258,6 +1288,17 @@ _RULES = """- Describe inconsistencies, never intent. Banned words: fabricated,
   element"), and whether the paper says anywhere that they were simulated;
   when the notes give no such statement, say you found none and that the
   text and caption present them as measurements.
+- When the notes report that the paper's own reported statistics were
+  recomputed from the matched values (means, SDs, correlations, Cronbach's
+  alpha, test statistics, p-values, n; e.g. a README's checks.py results),
+  say so in one or two sentences after the paragraph on how exactly the
+  values match: which reported tables, figures or numbers are reproduced
+  from these values and how closely (e.g. "The means, SDs and Cronbach's
+  alphas in Tables 2-4 are recomputed exactly from this file."), and name
+  any reported numbers the notes say do not follow from them. Mention what
+  the notes say was not recomputed only if they say it. Take this only from
+  the notes; leave it out when they do not report such a check. This
+  sentence does not count towards the word limit.
 - Then, when PAPER TEXT is given, end the finding with a paragraph of its
   own (a blank line before it; in an email it is the paragraph just before
   the one asking the editors and authors), of one to three sentences, on
@@ -1981,6 +2022,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
             return {"ok": True, "declined": declined}
         stamp = _now().strftime("%Y%m%d-%H%M%S")
         cite = citation(facts)
+        readme_model = repo_model(_repo_dir(paper_dir))
         foot = footer if isinstance(footer, dict) and kind == "email" else {}
         foot_plain = [str(x) for x in foot.get("plain") or []]
         body = str(out.get("body") or "").strip()
@@ -1991,7 +2033,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
             if kind == "email" and any(c.get("email") == SPRINGER_NATURE_ETHICS for c in to):
                 main = greet_springer_ethics(main)
             body = main + "\n\n" + email_closing("" if (image or copy) else repo_url, who, foot_plain, sign,
-                                                 image=bool(image), copy=bool(copy))
+                                                 image=bool(image), copy=bool(copy), model=readme_model)
         draft = {
             "kind": kind, "created_at": _iso(_now()), "who": who, "model": draft_model, "via": via,
             "paper": {k: facts.get(k) for k in ("title", "doi", "journal", "handling_editor")},
@@ -2017,7 +2059,7 @@ def run(paper_dir: str | Path, kind: str = "email", authors: list[str] | None = 
             pp = {**draft, "kind": "pubpeer", "to": [], "subject": "", "citation": {}, "footer": {},
                   "contacts_note": "", "from_email": path.name,
                   "body": pubpeer_from_email(main, cite.get("plain", ""), "" if (image or copy) else repo_url,
-                                             bool(image), bool(copy))}
+                                             bool(image), bool(copy), readme_model)}
             _write_json(paper_dir / DRAFTS_DIRNAME / f"pubpeer-{stamp}.json", pp)
         job.step("draft", "done", f"{path.name} (via {via})")
         job.finish("done", result=path.name)

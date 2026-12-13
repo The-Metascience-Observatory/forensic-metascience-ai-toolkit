@@ -206,10 +206,11 @@ class TestSubjectAndFooter:
         assert D.rng_subject(want) == want
 
     def test_the_fixed_closing(self):
-        c = D.email_closing("https://github.com/o/r", "Dan Elton", ["Founder and Director, The Metascience Observatory"])
+        c = D.email_closing("https://github.com/o/r", "Dan Elton", ["Founder and Director, The Metascience Observatory"],
+                            model="Claude Opus 5.5")
         assert c == (D.METHOD_NOTE + "\n\n"
                      "[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). "
-                     "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.\n\n"
+                     "Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Opus 5.5.\n\n"
                      + D.CLOSING_PLAN + "\n\nBest regards,\n-- Dan\nFounder and Director, The Metascience Observatory")
         assert ".zip" not in c
         assert D.ATTACH_CLOSING in D.email_closing("", "", [])
@@ -356,7 +357,7 @@ class TestEmail:
         prompt = cli.calls[-1]["prompt"]
         assert "REPRODUCTION SCRIPT replay.R" in prompt and "rnorm(270)" in prompt
         assert "replay.py" not in prompt and "analysis.R" not in prompt
-        assert "IN FULL when it is 50 lines or fewer" in cli.calls[-1]["argv"][cli.calls[-1]["argv"].index("--append-system-prompt") + 1]
+        assert "IN FULL\n  when it is about 150 lines or fewer" in cli.calls[-1]["argv"][cli.calls[-1]["argv"].index("--append-system-prompt") + 1]
 
     def test_a_failed_lookup_still_drafts(self, tmp_path):
         def cli(argv, text):
@@ -812,7 +813,8 @@ def test_pubpeer_from_email():
     assert "```r\nset.seed(1)\nz <- rnorm(30)  # Fig. 2 dots\n```" in out
     assert "I ask the authors to clarify" in out and "the editors" not in out, "a comment asks the authors only"
     assert out.endswith(D.pubpeer_repo_closing("https://github.com/o/r"))
-    assert D.pubpeer_repo_closing("https://github.com/o/r") == ("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.")
+    assert D.pubpeer_repo_closing("https://github.com/o/r", "Claude Sonnet 5.5") == ("[Code to reproduce these findings can be found in this Github repository](https://github.com/o/r). Note that the README.md in that repository, which contains more granular information, was written by an AI model, Claude Sonnet 5.5.")
+    assert D.pubpeer_repo_closing("https://github.com/o/r").endswith("was written by an AI model.")
     assert D.pubpeer_from_email("A.", "", "").endswith("available on request.")
     assert D.pubpeer_from_email("A.", "", "", image=True) == "A."
     assert D._code_lang("rng('default');\nx = rand(3, 1);  % col") == "matlab"
@@ -901,3 +903,16 @@ def test_the_greeting_names_the_springer_nature_team():
         "Dear Springer Nature Research Integrity Team and author Ranfeng Wang,"
     assert g("Dear Journal of Orthopaedic Surgery and Research editors and author Ravi Shankar Reddy,") == \
         "Dear Journal of Orthopaedic Surgery and Research editors, Springer Nature Research Integrity Team, and author Ravi Shankar Reddy,"
+
+
+def test_repo_model_reads_commit_trailers_and_readme(tmp_path):
+    import subprocess
+    assert D.repo_model(None) == "" and D.repo_model(tmp_path / "none") == ""
+    r = tmp_path / "repo"; r.mkdir()
+    subprocess.run(["git", "init", "-q", str(r)], check=True)
+    (r / "README.md").write_text("Prepared with AI assistance (Claude Opus 5.5).\n")
+    assert D.repo_model(r) == "Claude Opus 5.5"
+    subprocess.run(["git", "-C", str(r), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(r), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m",
+                    "x\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"], check=True)
+    assert D.repo_model(r) == "Claude Sonnet 5.5 and Claude Opus 5.5"

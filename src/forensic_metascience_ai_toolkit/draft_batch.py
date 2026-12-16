@@ -103,11 +103,14 @@ def sender(who: str | None = None) -> dict:
 #: `borderline` papers stay at the top level of their screen folder and go on to a person;
 #: the rest are sorted into `likely_innocent/` or `screen_artefacts/`. The same list as the RNG
 #: detector's `rngdetect/report/triage_note.py`.
-VERDICTS = ("finding", "borderline", "disclosed_use", "other_innocent", "plot_jitter", "graphic_element",
-            "loose_fit")
+VERDICTS = ("finding", "borderline", "disclosed_use", "not_data", "other_innocent", "plot_jitter",
+            "graphic_element", "below_threshold", "loose_fit")
 FINDING_VERDICTS = ("finding", "borderline")
 #: The verdicts that are not findings: what an innocent or artefact RNG match is.
-ARTEFACT_TYPES = ("plot_jitter", "graphic_element", "loose_fit", "other_innocent", "disclosed_use")
+#: `below_threshold` (2026-12-16) is set from the chance figure; `loose_fit` is the old agent-judged
+#: chance fit, still read in older notes.
+ARTEFACT_TYPES = ("plot_jitter", "graphic_element", "below_threshold", "loose_fit", "not_data", "other_innocent",
+                  "disclosed_use")
 _VERDICT = re.compile(r"^[-*\s]*\**Verdict:?\**:?\s*`?(" + "|".join(VERDICTS) + r")\b", re.M | re.I)
 
 

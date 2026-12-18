@@ -51,16 +51,33 @@ def test_sender_from_settings_and_profile(tmp_path, monkeypatch):
     assert B.sender("Remy")["model"] == "sonnet", "no profile: the webapp's default"
 
 
-def test_every_batch_draft_is_api_only(tmp_path, monkeypatch):
+def test_batch_drafts_use_the_cli_by_default_and_api_only_on_request(tmp_path, monkeypatch):
     seen = []
 
     class P:
         stdout, stderr = '{"ok": false, "error": "x"}', ""
     monkeypatch.setattr(B.subprocess, "run", lambda argv, **k: seen.append(argv) or P())
     d = _paper(tmp_path, "c", "C")
-    B.draft_one(d, tmp_path, {"name": "Dan", "footer": {"plain": [], "html": []}}, "sonnet", "python", 5)
-    drafts_call = [a for a in seen if "forensic_metascience_ai_toolkit.drafts" in a]
-    assert drafts_call and "--api-only" in drafts_call[0]
+    who = {"name": "Dan", "footer": {"plain": [], "html": []}}
+    B.draft_one(d, tmp_path, who, "sonnet", "python", 5)
+    B.draft_one(d, tmp_path, who, "sonnet", "python", 5, "api")
+    default, api = [a for a in seen if "forensic_metascience_ai_toolkit.drafts" in a]
+    assert "--api-only" not in default and default[default.index("--backend") + 1] == "cli"
+    assert "--api-only" in api
+
+
+def test_draft_one_cli_backend_uses_the_cli_only(tmp_path, monkeypatch):
+    import forensic_metascience_ai_toolkit.draft_batch as B
+    seen = []
+
+    class P:
+        stdout, stderr = '{"ok": false, "error": "x"}', ""
+    monkeypatch.setattr(B.subprocess, "run", lambda argv, **k: seen.append(argv) or P())
+    d = _paper(tmp_path, "c", "C")
+    B.draft_one(d, tmp_path, {"name": "Dan", "footer": {"plain": [], "html": []}}, "opus", "python", 5, "cli")
+    argv = [a for a in seen if "forensic_metascience_ai_toolkit.drafts" in a][0]
+    assert "--api-only" not in argv and argv[argv.index("--backend") + 1] == "cli"
+    assert argv[argv.index("--model") + 1] == "opus"
 
 
 def test_verdict_reads_the_triage_notes_line(tmp_path):

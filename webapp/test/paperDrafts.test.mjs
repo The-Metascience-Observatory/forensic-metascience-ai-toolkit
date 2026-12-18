@@ -36,11 +36,11 @@ test("the job argv keeps only well-formed addresses, ids and a GitHub URL", () =
   assert.equal(jobArgv("/p", { ...OPTS, repoUrl: "https://evil.example/x" }).includes("https://evil.example/x"), false);
 });
 
-test("the job argv names the backend only when the user pinned API or CLI", () => {
+test("the job argv names the backend the user picked (drafts.py defaults to the CLI)", () => {
   const backend = (b) => { const a = jobArgv("/p", { ...OPTS, backend: b }); return a.includes("--backend") ? a[a.indexOf("--backend") + 1] : null; };
   assert.equal(backend("api"), "api");
   assert.equal(backend("cli"), "cli");
-  assert.equal(backend("auto"), null, "drafts.py's default: the API, the CLI when it fails");
+  assert.equal(backend("auto"), "auto", "API then CLI only when picked; drafts.py's default is the CLI");
   assert.equal(backend(undefined), null);
   assert.equal(backend("--dangerously-skip-permissions"), null);
 });

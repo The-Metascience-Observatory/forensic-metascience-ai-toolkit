@@ -12,13 +12,14 @@ sender's name, footer and drafting model from the webapp's settings.
 
     python -m forensic_metascience_ai_toolkit.draft_batch SCREEN_DIR
         [--workers 10] [--only DIR ...] [--new-only] [--model sonnet|opus]
-        [--who NAME] [--dry-run]
+        [--who NAME] [--backend api|cli] [--dry-run]
 
-Every draft here uses the Anthropic API ONLY (`drafts.py --api-only`): with no
-key, or when the API fails (credit used up, limits, outage), the paper's draft
-fails and is reported; the claude CLI is never used for these automatic drafts
-(a safety mechanism, Dan 2026-11-20). The review page's "Draft email" button
-keeps its CLI fallback.
+By default every draft here runs through the `claude -p` CLI on the machine's
+Claude Code login, never the API (`drafts.py --backend cli`; Dan 2026-12-15:
+always the Claude Code CLI). `--backend api` uses the Anthropic API ONLY
+(`drafts.py --api-only`): when the API fails (credit used up, limits, outage),
+the paper's draft fails and is reported, with no CLI fallback. The review page's "Draft
+email" button keeps its own API-then-CLI fallback.
 
 `--new-only` skips a paper that already has an email draft (what the screen
 driver uses after triage, so a paper is drafted once). A paper whose email was
@@ -190,10 +191,12 @@ def skip_reason(d: Path, new_only: bool) -> str:
     return ""
 
 
-def draft_one(d: Path, screen: Path, who: dict, model: str, python: str, timeout: int) -> dict:
+def draft_one(d: Path, screen: Path, who: dict, model: str, python: str, timeout: int,
+              backend: str = "cli") -> dict:
     argv = [python, "-m", "forensic_metascience_ai_toolkit.drafts", str(d), "--kind", "email",
             "--who", who["name"], "--repo-url", repo_url(d), "--contacts-dir", str(screen),
-            "--footer", json.dumps(who["footer"]), "--model", model, "--api-only"]
+            "--footer", json.dumps(who["footer"]), "--model", model,
+            *(["--backend", "cli"] if backend == "cli" else ["--api-only"])]
     t0 = time.time()
     try:
         p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
@@ -223,6 +226,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model", choices=("sonnet", "opus"), default=None,
                     help="drafting model (default: the sender's Settings choice)")
     ap.add_argument("--who", default=None, help="sender name (default: the webapp's first admin)")
+    ap.add_argument("--backend", choices=("api", "cli"), default="cli",
+                    help="cli (default; Dan, 2026-12-15): the `claude -p` CLI on the Claude Code login only; "
+                         "api: the Anthropic API only")
     ap.add_argument("--timeout", type=int, default=1800, help="seconds per paper")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
@@ -246,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     results = []
     with ThreadPoolExecutor(max_workers=max(1, a.workers)) as pool:
-        for r in pool.map(lambda d: draft_one(d, screen, who, model, sys.executable, a.timeout), todo):
+        for r in pool.map(lambda d: draft_one(d, screen, who, model, sys.executable, a.timeout, a.backend), todo):
             results.append(r)
             print(f"  {'ok  ' if r['ok'] else 'FAIL'} {r['paper']}  {r['draft'] or r['error'][:200]}"
                   f"  {r['via']}  {r['minutes']} min", flush=True)

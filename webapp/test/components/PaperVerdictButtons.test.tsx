@@ -11,7 +11,7 @@ test("five verdicts; choosing one saves it", () => {
   const onVerdict = vi.fn();
   render(<PaperVerdictButtons paper={{}} onVerdict={onVerdict} />);
   const names = screen.getAllByRole("button").map((b) => b.textContent);
-  expect(names).toEqual(["Actual issue", "Minor issue", "Borderline disclosure issue", "Unsure", "Not an issue"]);
+  expect(names).toEqual(["Actual issue", "Minor issue", "Very minor issue", "Borderline disclosure issue", "Unsure", "Not an issue"]);
   fireEvent.click(screen.getByRole("button", { name: "Borderline disclosure issue" }));
   expect(onVerdict).toHaveBeenCalledWith("borderline_disclosure");
   expect(screen.getByRole("button", { name: "Actual issue" }).getAttribute("title")).toMatch(/data appear different/);

@@ -124,7 +124,7 @@ DECISIONS_BY_PRODUCER: dict[str, tuple[str, ...]] = {
 }
 # Paper verdicts with no finding-level counterpart (`workbench.repository.PAPER_VERDICTS`;
 # Dan, 2026-12-11), so a `__paper__` event may store them.
-PAPER_ONLY_DECISIONS = ("borderline_disclosure",)
+PAPER_ONLY_DECISIONS = ("borderline_disclosure", "very_minor")  # very_minor: Dan, 2026-12-16
 ALL_DECISIONS = frozenset(
     NUMERIC_DECISIONS + IMAGE_DECISIONS + LEGACY_DECISIONS + PAPER_ONLY_DECISIONS
     + tuple(d for v in DECISIONS_BY_PRODUCER.values() for d in v))

@@ -241,15 +241,15 @@ function pubpeerNum(p: Paper): number {
 }
 
 const REVIEW_STATUS_RANK: Record<string, number> = { unreviewed: 0, in_progress: 1, complete: 2 };
-const PAPER_VERDICT_RANK: Record<string, number> = { false_positive: 1, unsure: 2, borderline_disclosure: 3, correct_minor: 4, true_issue: 5 };
+const PAPER_VERDICT_RANK: Record<string, number> = { false_positive: 1, unsure: 2, borderline_disclosure: 3, very_minor: 4, correct_minor: 5, true_issue: 6 };
 
 /** The "Reviewed?" column as a number: unreviewed < in progress < complete,
  *  then by verdict (none < false positive < unsure < borderline disclosure issue <
- *  minor issue < true issue < reviewers disagree). Same order as the server (`workbench/repository._review_rank`). */
+ *  very minor issue < minor issue < true issue < reviewers disagree). Same order as the server (`workbench/repository._review_rank`). */
 export function reviewNum(p: Paper): number {
   const rv = p.review || ({} as Paper["review"]);
   const status = rv.paper_status || (rv.reviewed ? "in_progress" : "unreviewed");
-  const verdict = rv.verdict_conflict ? 6 : PAPER_VERDICT_RANK[String(rv.verdict)] || 0;
+  const verdict = rv.verdict_conflict ? 7 : PAPER_VERDICT_RANK[String(rv.verdict)] || 0;
   return (REVIEW_STATUS_RANK[status] ?? 1) * 10 + verdict;
 }
 

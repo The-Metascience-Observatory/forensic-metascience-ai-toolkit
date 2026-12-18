@@ -72,15 +72,57 @@ export function SpreadsheetPane({ project, slug, dir, artefact, label, jumpNonce
   const sheet = view.sheet;
   const setSheet = (value: string) => setSelection({ ...view, identity, sheet: value });
 
-  const highlights = useMemo(
-    () => JSON.stringify(artefact.cells || []),
-    [artefact.cells],
-  );
-
   // Copy/paste cells carry a role: those findings get the whole sheet, with
   // every concerning group's cells as a layer of its own colour.
   const whole = (artefact.cells || []).some((c: any) => c && typeof c === "object" && c.role);
   const file = view.file;
+
+  // The cells to mark on the ordinary (one-finding) sheet view: the open
+  // finding's, plus every other finding's cells in the SAME file. The server
+  // keeps the ones on the sheet in view, so a reviewer who switches to another
+  // sheet tab sees that sheet's findings marked rather than a bare grid
+  // (2026-12-16: four RNG findings on four sheets of one Source_data.xlsx,
+  // and the Fig5k / Fig6c tabs showed nothing while Fig5a was the open one).
+  const highlights = useMemo(() => {
+    const own = (artefact.cells || []).filter((c) => c && typeof c === "object");
+    const seen = new Set(own.map((c) => JSON.stringify(c)));
+    const others: unknown[] = [];
+    for (const src of layerSources || []) {
+      if (src.id === issueId) continue;
+      for (const a of (src.artefacts || []) as SheetArtefact[]) {
+        if (!a || (a.relpath || a.basename) !== ownFile) continue;
+        for (const c of a.cells || []) {
+          if (!c || typeof c !== "object") continue;
+          const k = JSON.stringify(c);
+          if (seen.has(k)) continue;
+          seen.add(k); others.push(c);
+        }
+      }
+    }
+    return JSON.stringify([...own, ...others]);
+  }, [artefact.cells, layerSources, issueId, ownFile]);
+  // The open finding's own cells, as "r:c" keys of the sheet in view, to tell
+  // them from another finding's (drawn lighter). A record is one cell
+  // (`row` 1-based, `col` 0-based) or an inclusive range (`row_end`/`col_end`).
+  const active = grid?.sheet || sheet;
+  const ownKeys = useMemo(() => {
+    const out = new Set<string>();
+    for (const c of (artefact.cells || []) as { row?: number; col?: number; row_end?: number; col_end?: number; sheet?: string }[]) {
+      if (!c || typeof c.row !== "number" || typeof c.col !== "number") continue;
+      if (c.sheet && active && String(c.sheet) !== String(active)) continue;
+      const r2 = typeof c.row_end === "number" ? Math.max(c.row, c.row_end) : c.row;
+      const c2 = typeof c.col_end === "number" ? Math.max(c.col, c.col_end) : c.col;
+      if ((r2 - c.row + 1) * (c2 - c.col + 1) > 200_000) continue;
+      for (let r = c.row; r <= r2; r++) for (let cc = c.col; cc <= c2; cc++) out.add(`${r >= 1 ? r - 1 : r}:${cc}`);
+    }
+    return out;
+  }, [artefact.cells, active]);
+  // Sheets of this file that some finding names cells on (a dot on their tabs).
+  const markedSheets = useMemo(() => {
+    const out = new Set<string>();
+    for (const c of JSON.parse(highlights) as { sheet?: string }[]) if (c?.sheet) out.add(String(c.sheet));
+    return out;
+  }, [highlights]);
   const tabs = useMemo(() => {
     const out = new Map<string, SheetTab>();
     let n = 0;
@@ -152,15 +194,16 @@ export function SpreadsheetPane({ project, slug, dir, artefact, label, jumpNonce
 
   useEffect(() => {
     if (whole) return;
-    const q = new URLSearchParams({
-      project, slug, dir, f: artefact.relpath || artefact.basename || "",
-    });
-    if (sheet) q.set("sheet", sheet);
-    if (highlights && highlights !== "[]") q.set("highlights", highlights);
     const controller = new AbortController();
     let cancel = false;
     setGrid(null); setErr(null);
-    fetch(`/api/sheet?${q}`, { signal: controller.signal })
+    // POST: the cells of every finding in the file are too long for a URL.
+    fetch("/api/sheet", {
+      method: "POST", signal: controller.signal,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ project, slug, dir, f: artefact.relpath || artefact.basename || "",
+                             sheet: sheet || undefined, highlights: JSON.parse(highlights) }),
+    })
       .then(async (r) => {
         const body = await r.json();
         if (!r.ok) throw new Error(body.error || r.statusText);
@@ -177,12 +220,17 @@ export function SpreadsheetPane({ project, slug, dir, artefact, label, jumpNonce
 
   // Cell -> highlight role. A copy/paste grid names each cell's role (`k`:
   // `a` first copy, `b` second, `edit` second with an edited digit, `v` a
-  // recurring value); every other grid has none and keeps the plain mark.
+  // recurring value); every other grid has none and keeps the plain mark,
+  // lighter (`hit-other`) for a cell only another finding names.
+  const hasOwn = (artefact.cells || []).length > 0;
   const mark = useMemo(() => {
     const s = new Map<string, string>();
-    for (const h of grid?.highlights || []) s.set(`${h.r}:${h.c}`, h.k ? `hit hit-${h.k}` : "hit");
+    for (const h of grid?.highlights || []) {
+      const key = `${h.r}:${h.c}`;
+      s.set(key, h.k ? `hit hit-${h.k}` : hasOwn && !ownKeys.has(key) ? "hit hit-other" : "hit");
+    }
     return s;
-  }, [grid]);
+  }, [grid, ownKeys, hasOwn]);
 
   // Bring the first marked cell to the middle of the grid, across as well as
   // down: the marked columns are often far to the right of column A. Only the
@@ -190,7 +238,7 @@ export function SpreadsheetPane({ project, slug, dir, artefact, label, jumpNonce
   useEffect(() => {
     if (whole) return;
     const box = scroller.current;
-    const cell = box?.querySelector<HTMLElement>("td.hit");
+    const cell = box?.querySelector<HTMLElement>("td.hit:not(.hit-other)") || box?.querySelector<HTMLElement>("td.hit");
     if (!box || !cell) return;
     const b = box.getBoundingClientRect(), c = cell.getBoundingClientRect();
     box.scrollTop += c.top - b.top - (b.height - c.height) / 2;
@@ -260,7 +308,9 @@ export function SpreadsheetPane({ project, slug, dir, artefact, label, jumpNonce
               {artefact.basename}
             </strong>
             <span className="muted">
-              {artefact.sheet ? `sheet ${artefact.sheet}` : ""}
+              {grid?.sheet || artefact.sheet ? `sheet ${grid?.sheet || artefact.sheet}` : ""}
+              {grid?.sheet && artefact.sheet && grid.sheet !== artefact.sheet
+                ? ` (${label || "the open finding"} is on ${artefact.sheet})` : ""}
               {artefact.confidence === "file" ? " · file located; cells not recorded" : ""}
             </span>
           </>
@@ -300,11 +350,18 @@ export function SpreadsheetPane({ project, slug, dir, artefact, label, jumpNonce
                       borderBottom: "1px solid var(--line)", overflowX: "auto" }}>
           {grid.sheets.map((name: string) => (
             <button key={name} onClick={() => setSheet(name)}
+                    title={markedSheets.has(name) ? `${name}: a finding names cells on this sheet` : name}
                     style={{
-                      fontSize: 11,
+                      fontSize: 11, display: "inline-flex", alignItems: "center", gap: 4,
                       background: name === grid.sheet ? "var(--accent)" : "transparent",
                       color: name === grid.sheet ? "var(--on-accent)" : "inherit",
-                    }}>{name}</button>
+                    }}>
+              {name}
+              {markedSheets.has(name) && (
+                <span aria-label="has marked cells" style={{ width: 7, height: 7, borderRadius: 4, flex: "none",
+                                                              background: "var(--sev-suspicious)" }} />
+              )}
+            </button>
           ))}
         </div>
       )}

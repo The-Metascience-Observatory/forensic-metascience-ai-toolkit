@@ -202,10 +202,12 @@ def test_papers_table_sort_values_for_viewed_pubpeer_and_review():
     order = [{'review': {}},
              {'review': {'reviewed': True}},
              {'review': {'paper_status': 'complete', 'verdict': 'false_positive'}},
+             {'review': {'paper_status': 'complete', 'verdict': 'very_minor'}},
+             {'review': {'paper_status': 'complete', 'verdict': 'correct_minor'}},
              {'review': {'paper_status': 'complete', 'verdict': 'true_issue'}},
              {'review': {'paper_status': 'complete', 'verdict_conflict': True}}]
     ranks = [R._review_rank(r) for r in order]
-    assert ranks == sorted(ranks) and len(set(ranks)) == 5
+    assert ranks == sorted(ranks) and len(set(ranks)) == 7
 
 
 def test_untriaged_top_level_papers_are_listed_as_awaiting_triage(tmp_path):

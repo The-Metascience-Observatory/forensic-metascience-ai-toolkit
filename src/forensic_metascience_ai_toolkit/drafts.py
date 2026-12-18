@@ -2125,9 +2125,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--image-finding", default="", help="JSON file: the image duplication to draft about")
     ap.add_argument("--api-only", action="store_true",
                     help="use only the Anthropic API: no claude CLI fallback (automatic drafts)")
-    ap.add_argument("--backend", choices=("auto", "api", "cli"), default="auto",
-                    help="auto: the API, the claude CLI when it fails; api: the API only; "
-                         "cli: the claude CLI only (the reviewer's Settings choice)")
+    ap.add_argument("--backend", choices=("auto", "api", "cli"), default="cli",
+                    help="cli (default; Dan, 2026-12-15): the claude CLI only; auto: the API, the "
+                         "claude CLI when it fails; api: the API only (the reviewer's Settings choice)")
     ap.add_argument("--addresses-only", action="store_true",
                     help="email only: look up the addresses and write the citation line, no drafting")
     ap.add_argument("--blank", action="store_true",

@@ -66,14 +66,15 @@ _local_metadata_cache: dict = {}
 #: A reviewer's verdict on the paper as a whole, stored as the decision of
 #: its `__paper__` event (and as `extra.verdict`): the data appear different
 #: from what the paper states / a minor issue (`correct_minor`) / a borderline
-#: disclosure issue (`borderline_disclosure`, Dan 2026-12-11) / unsure /
+#: disclosure issue (`borderline_disclosure`, Dan 2026-12-11) / a very minor issue
+#: (`very_minor`, Dan 2026-12-16) / unsure /
 #: not an issue. Paper events join no
 #: finding, so publication never reads them.
-PAPER_VERDICTS = ('true_issue', 'correct_minor', 'borderline_disclosure', 'unsure', 'false_positive')
+PAPER_VERDICTS = ('true_issue', 'correct_minor', 'very_minor', 'borderline_disclosure', 'unsure', 'false_positive')
 
 
 _REVIEW_STATUS_RANK = {'unreviewed': 0, 'in_progress': 1, 'complete': 2}
-_VERDICT_RANK = {'false_positive': 1, 'unsure': 2, 'borderline_disclosure': 3, 'correct_minor': 4, 'true_issue': 5}
+_VERDICT_RANK = {'false_positive': 1, 'unsure': 2, 'borderline_disclosure': 3, 'very_minor': 4, 'correct_minor': 5, 'true_issue': 6}
 
 
 def _viewed_rank(r):
@@ -101,10 +102,10 @@ def _pubpeer_rank(r):
 def _review_rank(r):
     """The "Reviewed?" column as a number: unreviewed < in progress <
     complete, then by verdict (none < false positive < unsure < borderline
-    disclosure issue < minor issue < true issue < reviewers disagree) -- the order the cell reads in."""
+    disclosure issue < very minor issue < minor issue < true issue < reviewers disagree) -- the order the cell reads in."""
     rv = r.get('review') or {}
     status = rv.get('paper_status') or ('in_progress' if rv.get('reviewed') else 'unreviewed')
-    verdict = 6 if rv.get('verdict_conflict') else _VERDICT_RANK.get(rv.get('verdict'), 0)
+    verdict = 7 if rv.get('verdict_conflict') else _VERDICT_RANK.get(rv.get('verdict'), 0)
     return _REVIEW_STATUS_RANK.get(status, 1) * 10 + verdict
 
 

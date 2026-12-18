@@ -766,8 +766,10 @@ def test_backend_flag_reaches_run(tmp_path, monkeypatch):
     assert seen["cli_only"] and not seen["api_only"]
     D.main([str(tmp_path), "--backend", "api"])
     assert seen["api_only"] and not seen["cli_only"]
-    D.main([str(tmp_path)])
+    D.main([str(tmp_path), "--backend", "auto"])
     assert not seen["api_only"] and not seen["cli_only"]
+    D.main([str(tmp_path)])                      # the Claude Code CLI by default (Dan, 2026-12-15)
+    assert seen["cli_only"] and not seen["api_only"]
 
 
 _JATS = """<?xml version="1.0"?>

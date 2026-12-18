@@ -256,7 +256,7 @@ export async function commitAndPush(repoAbs: string, who: string, run: Run = run
 
 /** An absolute path on someone's machine, as a POSIX extended regex for
  *  `git grep -E` and `git log -G`. */
-export const LOCAL_PATH_RE = String.raw`/home/|/media/|/Users/|Dropbox/|[A-Z]:\\Users`;
+export const LOCAL_PATH_RE = String.raw`(^|[^A-Za-z0-9_.-])/(home|media|Users|mnt)/|Dropbox/|[A-Z]:\\Users`;
 /** File names (not paths) of run logs that must not be published: they carry
  *  local paths, hostnames and the agent's raw output. */
 const RUN_LOG_RE = /^run_meta.*\.json$|screen.*log|stdout.*\.txt$|\.log$/i;
@@ -341,6 +341,13 @@ export async function makePublic(
   if (state.readmeDirty || state.otherDirty.length) throw new Error("There are uncommitted changes. Commit and push them first.");
   if (state.ahead === null) throw new Error("The branch does not track a branch on GitHub; push it first");
   if (state.ahead > 0) throw new Error(`${state.ahead} commit(s) are not on GitHub yet. Push them first.`);
+  // `ahead` counts against the local copy of origin, which a history rewrite
+  // also rewrites: ask GitHub itself, so the old history is never what goes public.
+  const head = (await run(["git", "-C", repoAbs, "rev-parse", "HEAD"])).trim();
+  const onGitHub = (await run(["git", "-C", repoAbs, "ls-remote", "origin", "HEAD"], { timeoutMs: 30_000 })).split(/\s/)[0];
+  if (onGitHub !== head) {
+    throw new Error("GitHub's copy is not this commit (its history may predate a rewrite). Push or replace it first.");
+  }
   await run(makePublicArgv(state.name), { timeoutMs: 60_000 });
   const now = await visibility(state.name, run, true);
   if (now !== "PUBLIC") throw new Error(`GitHub reports the repository as ${now} after the change`);

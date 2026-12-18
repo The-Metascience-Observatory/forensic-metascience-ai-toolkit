@@ -177,7 +177,7 @@ export function jobArgv(paperAbs: string, o: JobOptions): string[] {
     "--footer", JSON.stringify(o.footer && o.footer.plain.length === o.footer.html.length
       ? { plain: o.footer.plain.slice(0, 12), html: o.footer.html.slice(0, 12) } : { plain: [], html: [] }),
     ...(isModel(o.model) ? ["--model", o.model] : []),
-    ...(isBackend(o.backend) && o.backend !== "auto" ? ["--backend", o.backend] : []),
+    ...(isBackend(o.backend) ? ["--backend", o.backend] : []),
     ...(o.image ? ["--image-finding", imageFile(paperAbs, o.kind)] : []),
     ...(o.addressesOnly && o.kind === "email" ? ["--addresses-only"] : []),
   ];

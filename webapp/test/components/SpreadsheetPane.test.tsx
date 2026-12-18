@@ -9,15 +9,20 @@ afterEach(() => vi.unstubAllGlobals());
 const SHEETS = ["Fig. 1a", "Fig. 1b", "Fig. 1d"];
 function stub() {
   const asked: string[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-    const sheet = new URL(url, "http://x").searchParams.get("sheet") || SHEETS[0];
+  const bodies: any[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    bodies.push(body);
+    const sheet = body.sheet || SHEETS[0];
     asked.push(sheet);
-    return Response.json({ sheets: SHEETS, sheet, rows: [["a", "b"], ["1", "2"]],
-      highlights: sheet === "Fig. 1b" ? [{ r: 1, c: 1 }] : [] });
+    // The server keeps the highlights on the sheet in view (`_highlight_index`).
+    const hl = (body.highlights || []).filter((h: any) => !h.sheet || h.sheet === sheet)
+      .map((h: any) => ({ r: h.row - 1, c: h.col }));
+    return Response.json({ sheets: SHEETS, sheet, rows: [["a", "b"], ["1", "2"]], highlights: hl });
   }));
-  return asked;
+  return Object.assign(asked, { bodies });
 }
-const art = { relpath: "supplementary/x.xlsx", basename: "x.xlsx", sheet: "Fig. 1b", found: true, cells: [{ row: 2, col: 2 }] };
+const art = { relpath: "supplementary/x.xlsx", basename: "x.xlsx", sheet: "Fig. 1b", found: true, cells: [{ row: 2, col: 1, sheet: "Fig. 1b" }] };
 const pane = (jumpNonce: number) => (
   <SpreadsheetPane project="p" slug="s" dir="d" label="F1" artefact={art as never} jumpNonce={jumpNonce} />
 );
@@ -33,7 +38,28 @@ test("a click on the finding brings its sheet back after the reviewer browsed an
   rerender(pane(2));
   await waitFor(() => expect(front()).toBe("Fig. 1b"));
   expect(document.querySelectorAll("td.hit")).toHaveLength(1);
-  expect(asked).toEqual(["Fig. 1b", "Fig. 1d", "Fig. 1b"]);
+  expect([...asked]).toEqual(["Fig. 1b", "Fig. 1d", "Fig. 1b"]);
+});
+
+test("another finding's cells in the same file are marked, lighter, on the sheet tab the reviewer opens", async () => {
+  const asked = stub();
+  const other = { ...art, sheet: "Fig. 1d", cells: [{ row: 1, col: 0, sheet: "Fig. 1d" }, { row: 2, col: 0, sheet: "Fig. 1d" }] };
+  render(<SpreadsheetPane project="p" slug="s" dir="d" label="F1" artefact={art as never} issueId="F1"
+                          layerSources={[{ id: "F1", label: "F1", artefacts: [art] }, { id: "F2", label: "F2", artefacts: [other] },
+                                         { id: "F3", label: "F3", artefacts: [{ ...other, relpath: "supplementary/y.xlsx", cells: [{ row: 1, col: 1, sheet: "Fig. 1d" }] }] }]} />);
+  await waitFor(() => expect(front()).toBe("Fig. 1b"));
+  // Every finding's cells in THIS file go to the server; another file's do not.
+  expect(asked.bodies[0].highlights).toEqual([...art.cells, ...other.cells]);
+  expect(document.querySelectorAll("td.hit")).toHaveLength(1);
+  expect(document.querySelectorAll("td.hit-other")).toHaveLength(0);
+  // The tab of a sheet some finding marks carries a dot.
+  expect(screen.getByRole("button", { name: /Fig\. 1d/ }).querySelector("[aria-label='has marked cells']")).not.toBeNull();
+  expect(screen.getByRole("button", { name: /Fig\. 1a/ }).querySelector("[aria-label='has marked cells']")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Fig\. 1d/ }));
+  await waitFor(() => expect(front()).toContain("Fig. 1d"));
+  await waitFor(() => expect(document.querySelectorAll("td.hit")).toHaveLength(2));
+  expect(document.querySelectorAll("td.hit.hit-other")).toHaveLength(2);
+  expect(screen.getByText(/sheet Fig\. 1d \(F1 is on Fig\. 1b\)/)).toBeTruthy();
 });
 
 test("a copy/paste preview marks skipped rows and colours each copy by its role", async () => {

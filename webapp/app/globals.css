@@ -217,6 +217,8 @@ table.sheet { border-collapse: collapse; font-size: 11px; font-family: ui-monosp
 table.sheet td { border: 1px solid var(--line); padding: 2px 6px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 table.sheet td.rowhead { color: var(--muted); background: var(--hover); text-align: right; }
 table.sheet td.hit { background: rgba(224, 176, 74, 0.35); outline: 1px solid var(--sev-suspicious); }
+/* A cell another finding names (not the open one): the same mark, lighter. */
+table.sheet td.hit-other { background: rgba(224, 176, 74, 0.16); outline: 1px dashed var(--sev-suspicious); }
 /* Copy/paste roles: first copy, second copy, second copy with an edited digit. */
 table.sheet td.hit-a, table.sheet td.hit-v { background: rgba(120, 175, 240, 0.30); }
 table.sheet td.hit-b { background: rgba(60, 130, 230, 0.45); }

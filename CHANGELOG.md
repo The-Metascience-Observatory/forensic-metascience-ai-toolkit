@@ -14,8 +14,7 @@ that tree had uncommitted edits.
 - The move of the review webapp to its own repository
   (`metascience-observatory-review-platform`, prepared 2026-12-05 below) is
   abandoned (Dan). The webapp lives in this repository's `webapp/`, which is
-  the copy in use and hosted (cleanup.sciencejanitor.org,
-  `sciencejanitor-webapp.service`). `AGENTS.md`, `webapp/README.md` and the
+  the copy in use and hosted. `AGENTS.md`, `webapp/README.md` and the
   comments of `webapp_location.py` and `webapp/lib/toolkitRoot.ts` say so.
   The lookup itself is unchanged: `webapp/` always wins.
 

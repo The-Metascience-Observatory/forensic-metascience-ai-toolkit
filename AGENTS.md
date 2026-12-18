@@ -369,9 +369,9 @@ Readers of a converted document's `legacy` block (`db_push`, `discovery`,
   with and hosted** (Dan, 2026-12-11). A move to its own repository
   (`metascience-observatory-review-platform`) was started on 2026-12-05 and
   abandoned: that repository is frozen at the split and must not be edited or
-  deployed. The hosted instance (cleanup.sciencejanitor.org) runs
-  `npm run start:hosted` from this `webapp/` under the systemd user unit
-  `sciencejanitor-webapp.service`; redeploy only when Dan says so: stop the
+  deployed. The hosted instance (its address is private: never write it in this
+  repository) runs `npm run start:hosted` from this `webapp/` under a systemd
+  user unit; redeploy only when Dan says so: stop the
   unit, `cd webapp && npm run build`, start the unit.
   Normal project/paper/finding/image/copy-paste/history reads use a private local
   SQLite cache; they do not spawn a CLI process, recursively scan folders, or

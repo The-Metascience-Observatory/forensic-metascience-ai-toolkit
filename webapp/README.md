@@ -399,8 +399,8 @@ shows it (see the website repo's `AGENTS.md`, "Display dates").
 ## Hosting
 
 This folder, the toolkit's `webapp/`, is the review app that is in use and
-hosted (cleanup.sciencejanitor.org, systemd user unit
-`sciencejanitor-webapp.service`, `npm run start:hosted`). The separate
+hosted (a systemd user unit, `npm run start:hosted`; the address is private
+and is not written here). The separate
 `metascience-observatory-review-platform` repository was an abandoned split
 (2026-12-05) and is not deployed.
 

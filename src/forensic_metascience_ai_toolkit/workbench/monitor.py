@@ -1,6 +1,7 @@
 """Nonrecursive local watches, independent of the network synchronization lane."""
 from bisect import bisect_left
 from pathlib import Path
+import tempfile
 import time
 
 from .catalog import project_for_root
@@ -23,6 +24,21 @@ def under(paths, changed):
         while at < len(paths) and paths[at].startswith(prefix):
             found.add(paths[at]); at += 1
     return found
+
+
+def shared_folders():
+    """(temporary folders, folders never watched).
+
+    A watch is one folder, not its subtree, so it fires on every entry made
+    or removed directly inside. The temporary folder and the home folder get
+    such entries from every program on the machine, all the time, and none of
+    them is a paper. On 2026-12-18 the cache held 14 roots of deleted test
+    folders under /tmp; the watch climbed to /tmp and /tmp/claude-1000, which
+    changed every second, and each change was a reconcile pass that starved
+    the request threads until no page loaded."""
+    temporary = {Path(p).resolve() for p in (tempfile.gettempdir(), '/tmp', '/var/tmp') if Path(p).is_dir()}
+    home = Path.home().resolve()
+    return temporary, temporary | {home, *home.parents}
 
 
 class FileMonitor:
@@ -101,12 +117,19 @@ class FileMonitor:
             parent = Path(file).parent
             if shelved and inside(parent, shelved) and not inside(parent, active): continue
             wanted.add(parent)
+        temporary, never = shared_folders()
         paths = set()
         for path in wanted:
+            if any(t == path or t in path.parents for t in temporary):
+                # A folder under the temporary folder is watched while it
+                # exists and not through its parents: a deleted one is found
+                # again by the five-minute pass, never by watching /tmp.
+                if path.is_dir(): paths.add(str(path))
+                continue
             # Watch parents too, so removing/recreating a mapped folder is seen.
             while not path.is_dir() and path != path.parent: path = path.parent
             paths.update((str(path), str(path.parent)))
-        return sorted(paths)
+        return sorted(paths - {str(p) for p in never})
 
     def changed(self, changes):
         paths = {Path(path) for _, path in changes}

@@ -58,6 +58,8 @@ class Service(ImageServiceMixin):
             self.thumbnails=None
         self._projects=None
         self._projects_lock=threading.Lock()
+        self._paper_dirs_cache=None
+        self._paper_folders_cache=None
         self.jobs={}
         self.jobs_lock=threading.Lock()
         if image_available():
@@ -193,10 +195,53 @@ class Service(ImageServiceMixin):
             self._projects=(version,result)
             return result
 
+    def _revisions(self, *scopes):
+        marks=','.join('?' for _ in scopes)
+        return tuple(self.catalog.reader.execute(f'select scope,revision from cache_revisions where scope in ({marks}) order by scope',scopes).fetchall())
+
+    def _paper_dirs(self):
+        """(project, dir) of every shared paper record, kept until a record changes.
+
+        Read with `json_extract`, never by decoding the bodies: the file watch
+        asked for this on every change batch, and decoding 47,318 papers
+        (22 MB) each time was most of its 0.8 s (2026-12-18)."""
+        key=self._revisions('records')
+        cached=self._paper_dirs_cache
+        if cached and cached[0]==key: return cached[1]
+        corpora={p['id']:p['name'] for p in self.catalog.records('corpora')}
+        pairs=[(corpora.get(corpus),directory) for corpus,directory in self.catalog.reader.execute(
+            "select json_extract(body,'$.corpus_id'),json_extract(body,'$.dir') from records where entity='papers'")]
+        pairs=[(project,directory) for project,directory in pairs if project and directory]
+        self._paper_dirs_cache=(key,pairs)
+        return pairs
+
+    def _paper_folders(self):
+        """{folder: [(project, dir)]} for the papers of active projects, and the
+        folders sorted, kept until a record, root, mapping or flag changes.
+
+        A paper's folder is its mapped one, else `<root>/<dir>` under each of
+        its project's roots: where `reconcile_files` used to look for every
+        paper on every change batch."""
+        key=self._revisions('records','local')
+        cached=self._paper_folders_cache
+        if cached and cached[0]==key: return cached[1],cached[2]
+        from .project_admin import archived_projects
+        archived=archived_projects(self.catalog)
+        mapped={(p,d):path for p,d,path in self.catalog.reader.execute('select project,dir,path from papers_local')}
+        roots={}
+        for r in self.catalog.roots(): roots.setdefault(r['project'],[]).append(Path(r['path']))
+        index={}
+        for project,directory in self._paper_dirs():
+            if project in archived: continue
+            path=mapped.get((project,directory))
+            for folder in [str(Path(path))] if path is not None else [str(base/directory) for base in roots.get(project,())]:
+                index.setdefault(folder,[]).append((project,directory))
+        ordered=sorted(index)
+        self._paper_folders_cache=(key,index,ordered)
+        return index,ordered
+
     def reconcile_files(self, changed_paths=None):
         """Poll known paper mappings only. Watcher losses cannot strand availability."""
-        papers=self.catalog.records('papers')
-        corpora={p['id']:p['name'] for p in self.catalog.records('corpora')}
         # Archived projects are not rescanned: a full pass stat'ed ~28,000
         # paper folders every five minutes. Opening one still checks on demand.
         from .project_admin import archived_projects
@@ -204,26 +249,23 @@ class Service(ImageServiceMixin):
         changed=False
         if changed_paths is not None:
             # A folder is affected when it IS a changed path, CONTAINS one, or
-            # lies INSIDE one. Sets make that one lookup per folder level,
-            # instead of every changed path against every paper (and a
-            # database read per paper before the test).
+            # lies INSIDE one. The folder index answers that per changed path;
+            # the loop over every paper it replaced held the interpreter for
+            # 0.8 s per batch, and a watched folder that changes every second
+            # (/tmp, 2026-12-18) then starved every request thread.
+            from .monitor import under
+            index,ordered=self._paper_folders()
             changed_set={Path(p) for p in changed_paths}
-            touched=changed_set|{p.parent for p in changed_set}
-            mapped={(p,d):path for p,d,path in self.catalog.reader.execute('select project,dir,path from papers_local')} if papers else {}
-            roots={}
-            for r in self.catalog.roots(): roots.setdefault(r['project'],[]).append(Path(r['path']))
-            def affected(project,directory):
-                for folder in [Path(mapped[(project,directory)])] if (project,directory) in mapped else [base/directory for base in roots.get(project,())]:
-                    if folder in touched or any(a in changed_set for a in folder.parents): return True
-                return False
-        for paper in papers:
+            hits=under(ordered,changed_set)|{str(p) for p in changed_set}|{str(p.parent) for p in changed_set}
+            papers=list(dict.fromkeys(pair for folder in sorted(hits) for pair in index.get(folder,())))
+        else:
+            papers=self._paper_dirs()
+        for project,directory in papers:
             # A full pass touches every paper folder on disk (minutes on a large
             # catalog). Shutdown must not wait for it: 2026-09-26 a Ctrl-C on
             # `npm run dev` left this service orphaned, mid-pass, for good.
             if self.stop.is_set(): break
-            project=corpora.get(paper['corpus_id']); directory=paper.get('dir')
-            if not project or not directory or project in archived: continue
-            if changed_paths is not None and not affected(project,directory): continue
+            if project in archived: continue
             try:
                 folder=self.catalog.paper_path(project,directory)
                 suffixes={p.suffix.lower() for p in folder.iterdir() if p.is_file()}

@@ -519,7 +519,8 @@ class TestImageFinding:
 
     def test_without_an_image_the_source_data_prompt_is_unchanged(self):
         for kind in ("email", "pubpeer"):
-            assert D.system_prompt(kind) == D._SYSTEM[kind] + "\n" + D.DECLINE_RULE + D.ONE_LINE_RULE
+            assert D.system_prompt(kind) == D._SYSTEM[kind] + "\n" + D.DECLINE_RULE + D.ONE_LINE_RULE + D.OVERLAY_RULE
+            assert D.OVERLAY_RULE not in D.system_prompt(kind, image=True)
             assert "IMAGE FINDING" not in D._SYSTEM[kind]
 
 
